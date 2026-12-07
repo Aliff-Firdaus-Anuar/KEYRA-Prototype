@@ -28,7 +28,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
-  const [ssoStatus, setSsoStatus] = useState<{ configured: boolean; login_url?: string } | null>(null);
+  const [ssoStatus, setSsoStatus] = useState<{ configured: boolean; app_mode?: string; login_url?: string } | null>(null);
   const [error, setError] = useState(() => {
     const ssoErr = searchParams.get("sso_error");
     if (ssoErr === "account_disabled") return "Your Glenmarie account is currently disabled.";
@@ -46,7 +46,7 @@ export function LoginPage() {
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<{ configured: boolean; login_url?: string }>("/api/auth/microsoft/status")
+    apiFetch<{ configured: boolean; app_mode?: string; login_url?: string }>("/api/auth/microsoft/status")
       .then((res) => {
         if (!cancelled) setSsoStatus(res);
       })
@@ -405,37 +405,39 @@ export function LoginPage() {
             )}
           </form>
 
-          <div className="demo-drawer">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ width: "100%", justifyContent: "space-between", padding: "0 0.25rem" }}
-              onClick={() => setDemoOpen((v) => !v)}
-              aria-expanded={demoOpen}
-            >
-              <span>Quick Demo Role Fill (@glenmarieproperties.com)</span>
-              {demoOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
+          {ssoStatus?.app_mode !== "production" && (
+            <div className="demo-drawer">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ width: "100%", justifyContent: "space-between", padding: "0 0.25rem" }}
+                onClick={() => setDemoOpen((v) => !v)}
+                aria-expanded={demoOpen}
+              >
+                <span>Quick Demo Role Fill (@glenmarieproperties.com)</span>
+                {demoOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
 
-            {demoOpen && (
-              <div className="demo-role-grid">
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.username}
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ justifyContent: "flex-start" }}
-                    onClick={() => {
-                      setMode("signin");
-                      setUsername(acc.username);
-                    }}
-                  >
-                    {acc.role}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+              {demoOpen && (
+                <div className="demo-role-grid">
+                  {DEMO_ACCOUNTS.map((acc) => (
+                    <button
+                      key={acc.username}
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ justifyContent: "flex-start" }}
+                      onClick={() => {
+                        setMode("signin");
+                        setUsername(acc.username);
+                      }}
+                    >
+                      {acc.role}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </main>
     </div>

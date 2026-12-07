@@ -70,7 +70,8 @@ KEYRA V3/
 ├── README.md                        # Project overview & module index
 ├── .gitignore                       # Blocks GlenmarieV3Data/, .env, DBs, build outputs
 ├── .env.example                     # Safe documented environment template
-├── docs/                            # Phase 0 specifications (PRD, Architecture, DB, etc.)
+├── docs/                            # Phase 0 specs + MICROSOFT_365_SETUP.md + PRODUCTION_ROLLOUT.md
+├── deploy/                          # Caddyfile, nginx-keyra.conf & Windows Task Scheduler PS1 pack
 ├── backend/
 │   ├── pyproject.toml
 │   ├── requirements.txt
@@ -83,6 +84,7 @@ KEYRA V3/
 │   │   │   └── rag/                 # Ingestion, chunker, metadata filter, cache, hybrid search, rerank
 │   │   ├── agents/                  # Copilot router, read-only SQL tools, draft tools, guardrails, PII masker
 │   │   ├── routes/                  # Thin HTTP & SSE routers with Auth/RBAC dependencies
+│   │   ├── tools/                   # bootstrap_production.py, hourly_backup.py, restore_data.py, seed_demo.py, run_golden_eval.py
 │   │   └── mcp/                     # Least-privilege local MCP server (stdio / localhost HTTP)
 │   └── tests/                       # Isolated pytest unit, API, RBAC/IDOR, security & golden eval tests
 ├── frontend/

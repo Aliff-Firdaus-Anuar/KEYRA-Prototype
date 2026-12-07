@@ -31,6 +31,15 @@ def get_allowed_domain() -> str:
     return os.environ.get("KEYRA_ALLOWED_DOMAIN", "glenmarieproperties.com").strip().lower()
 
 
+def get_app_mode() -> str:
+    raw = os.environ.get("KEYRA_MODE", "demo").strip().lower()
+    return "production" if raw == "production" else "demo"
+
+
+def is_production_mode() -> bool:
+    return get_app_mode() == "production"
+
+
 def get_frontend_dist() -> Path:
     return REPO_ROOT / "frontend" / "dist"
 
@@ -45,7 +54,10 @@ def ensure_storage() -> Path:
 
 def get_telegram_config() -> dict:
     token = os.environ.get("KEYRA_TELEGRAM_BOT_TOKEN", "").strip()
-    raw_ids = os.environ.get("KEYRA_TELEGRAM_ADMIN_CHAT_IDS", "").strip()
+    raw_ids = (
+        os.environ.get("KEYRA_TELEGRAM_ADMIN_CHAT_IDS", "").strip()
+        or os.environ.get("KEYRA_TELEGRAM_ADMIN_CHAT_ID", "").strip()
+    )
     chat_ids = [cid.strip() for cid in raw_ids.split(",") if cid.strip()]
     return {
         "configured": bool(token and chat_ids),
@@ -56,17 +68,27 @@ def get_telegram_config() -> dict:
 
 def get_microsoft_sso_secret() -> str:
     """Return Azure Entra client secret for server-side token exchange only; never serialize to API responses."""
-    return os.environ.get("KEYRA_AZURE_CLIENT_SECRET", "").strip()
+    return (
+        os.environ.get("KEYRA_AZURE_CLIENT_SECRET", "").strip()
+        or os.environ.get("KEYRA_MS_CLIENT_SECRET", "").strip()
+    )
 
 
 def get_microsoft_sso_config() -> dict:
-    tenant_id = os.environ.get("KEYRA_AZURE_TENANT_ID", "").strip()
-    client_id = os.environ.get("KEYRA_AZURE_CLIENT_ID", "").strip()
+    tenant_id = (
+        os.environ.get("KEYRA_AZURE_TENANT_ID", "").strip()
+        or os.environ.get("KEYRA_MS_TENANT_ID", "").strip()
+    )
+    client_id = (
+        os.environ.get("KEYRA_AZURE_CLIENT_ID", "").strip()
+        or os.environ.get("KEYRA_MS_CLIENT_ID", "").strip()
+    )
     has_secret = bool(get_microsoft_sso_secret())
-    redirect_uri = os.environ.get(
-        "KEYRA_AZURE_REDIRECT_URI",
-        "http://127.0.0.1:8030/api/auth/microsoft/callback",
-    ).strip()
+    redirect_uri = (
+        os.environ.get("KEYRA_AZURE_REDIRECT_URI", "").strip()
+        or os.environ.get("KEYRA_MS_REDIRECT_URI", "").strip()
+        or "http://127.0.0.1:8030/api/auth/microsoft/callback"
+    )
     configured = bool(tenant_id and client_id and has_secret)
     return {
         "configured": configured,
@@ -74,6 +96,7 @@ def get_microsoft_sso_config() -> dict:
         "client_id": client_id,
         "redirect_uri": redirect_uri,
         "allowed_domain": get_allowed_domain(),
+        "app_mode": get_app_mode(),
         "mode": "entra_live" if configured else "ics_and_domain_ready",
         "login_url": "/api/auth/microsoft/login",
     }

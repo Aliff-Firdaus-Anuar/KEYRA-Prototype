@@ -14,6 +14,7 @@ from db.schema import init_db
 from routes import admin_users, analytics, approvals, auth, copilot, finance, identity, leasing, maintenance, operations, portal, portfolio, reports, system_ops, tasks, training, war_room, workspaces
 from services import backup_service
 from services.errors import AppError
+from tools import bootstrap_production
 from tools.seed_demo import seed_if_empty
 
 
@@ -21,7 +22,9 @@ from tools.seed_demo import seed_if_empty
 async def lifespan(_: FastAPI):
     config.ensure_storage()
     init_db()
-    if os.environ.get("KEYRA_AUTO_SEED", "1") == "1":
+    if config.is_production_mode():
+        bootstrap_production.bootstrap_production()
+    elif os.environ.get("KEYRA_AUTO_SEED", "1") == "1":
         seed_if_empty()
     backup_service.start_hourly_scheduler()
     try:
@@ -43,6 +46,12 @@ async def security_headers(request: Request, call_next):
         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
         "script-src 'self'; font-src 'self' data:; connect-src 'self';"
     )
+    if (
+        config.is_production_mode()
+        or request.headers.get("x-forwarded-proto", "").lower() == "https"
+        or request.url.scheme == "https"
+    ):
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 
@@ -53,7 +62,7 @@ async def app_error_handler(_: Request, exc: AppError):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "version": "3.0.0", "phase": 5}
+    return {"status": "ok", "version": "3.0.0", "phase": 5, "mode": config.get_app_mode()}
 
 
 app.include_router(auth.router)

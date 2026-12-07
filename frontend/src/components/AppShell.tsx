@@ -111,6 +111,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => es.close();
   }, [user, qc]);
 
+  const healthQ = useQuery({
+    queryKey: ["app-health"],
+    queryFn: () => apiFetch<{ status: string; mode?: string }>("/api/health"),
+    staleTime: 60_000,
+  });
   const summaryQ = useQuery({
     queryKey: ["dashboard-summary"],
     queryFn: () => apiFetch<{ summary: DashboardSummary }>("/api/dashboard/summary"),
@@ -262,7 +267,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
               <span className="status-pill">
                 <span className="pulse-dot" aria-hidden="true" />
-                <span>On-Premise Local Node · RM 0 Cloud</span>
+                <span>{healthQ.data?.mode === "production" ? "Production Node · RM 0 Cloud" : "On-Premise Local Node · RM 0 Cloud"}</span>
               </span>
             </div>
 

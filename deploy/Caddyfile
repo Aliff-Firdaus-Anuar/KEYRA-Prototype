@@ -1,0 +1,27 @@
+# KEYRA V3 — Caddy HTTPS Reverse Proxy for Glenmarie Properties
+# Serve over LAN/VPN or public TLS for https://keyra.glenmarieproperties.com
+
+keyra.glenmarieproperties.com {
+    encode gzip zstd
+
+    request_body {
+        max_size 50MB
+    }
+
+    # Disable buffering for real-time Server-Sent Events (/api/events/stream)
+    @sse path /api/events/stream
+    handle @sse {
+        reverse_proxy 127.0.0.1:8030 {
+            flush_interval -1
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-For {remote_host}
+        }
+    }
+
+    handle {
+        reverse_proxy 127.0.0.1:8030 {
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-For {remote_host}
+        }
+    }
+}
