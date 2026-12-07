@@ -561,6 +561,42 @@ CREATE TABLE IF NOT EXISTS visitor_preregistrations (
     created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_visitor_date ON visitor_preregistrations(visit_date, status);
+
+CREATE TABLE IF NOT EXISTS workspaces (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    department_code TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    skill_slug TEXT NOT NULL DEFAULT '',
+    visibility TEXT NOT NULL DEFAULT 'department'
+        CHECK (visibility IN ('department','open','private')),
+    created_by INTEGER REFERENCES users(id),
+    created_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workspace_members (
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    access_level TEXT NOT NULL DEFAULT 'viewer'
+        CHECK (access_level IN ('owner','editor','viewer')),
+    invited_by INTEGER REFERENCES users(id),
+    joined_at REAL NOT NULL,
+    PRIMARY KEY (workspace_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS workspace_posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    author_id INTEGER REFERENCES users(id),
+    kind TEXT NOT NULL DEFAULT 'brief'
+        CHECK (kind IN ('brief','decision','task','handoff')),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    pinned INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ws_posts ON workspace_posts(workspace_id, id DESC);
 """
 
 

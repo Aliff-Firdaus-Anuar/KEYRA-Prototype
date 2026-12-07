@@ -18,6 +18,8 @@ import { CopilotPage } from "./features/copilot/CopilotPage";
 import { AdminPage } from "./features/admin/AdminPage";
 import { VaultPage } from "./features/vault/VaultPage";
 import { SystemOpsPage } from "./features/systemops/SystemOpsPage";
+import { WorkspacesPage } from "./features/workspaces/WorkspacesPage";
+import { AnalyticsPage } from "./features/analytics/AnalyticsPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -63,6 +65,15 @@ function AppRoutes() {
 
       {/* Protected Operational Workspaces */}
       <Route path="/dashboard" element={<ProtectedApp><DashboardPage /></ProtectedApp>} />
+      <Route
+        path="/analytics"
+        element={
+          <ProtectedApp>
+            {user?.role !== "maintenance_tech" ? <AnalyticsPage /> : <Navigate to="/dashboard" replace />}
+          </ProtectedApp>
+        }
+      />
+      <Route path="/workspaces" element={<ProtectedApp><WorkspacesPage /></ProtectedApp>} />
       <Route path="/properties" element={<ProtectedApp><PropertiesPage /></ProtectedApp>} />
       <Route path="/tenancies" element={<ProtectedApp><TenanciesPage /></ProtectedApp>} />
       <Route path="/maintenance" element={<ProtectedApp><MaintenancePage /></ProtectedApp>} />

@@ -1,0 +1,193 @@
+"""Department Workspaces & Cross-Department Sharing/Invite service."""
+from __future__ import annotations
+
+from db.connection import session
+from repositories import audit_repo, users_repo, workspaces_repo
+from services import auth_service, security, system_ops_service
+from services.errors import AppError
+from services.rag import rag_service
+
+VALID_ACCESS_LEVELS = frozenset({"owner", "editor", "viewer"})
+VALID_POST_KINDS = frozenset({"brief", "decision", "task", "handoff"})
+
+
+def _can_access_workspace(ws: dict, actor: dict, membership: dict | None) -> bool:
+    if actor.get("role") in ("super_admin", "pmo_manager"):
+        return True
+    if ws.get("visibility") == "open":
+        return True
+    if ws.get("department_code") == actor.get("department"):
+        return True
+    return membership is not None
+
+
+def _can_manage_workspace(ws: dict, actor: dict, membership: dict | None) -> bool:
+    if actor.get("role") in ("super_admin", "pmo_manager"):
+        return True
+    if membership and membership.get("access_level") == "owner":
+        return True
+    return ws.get("department_code") == actor.get("department")
+
+
+def _can_post(ws: dict, actor: dict, membership: dict | None) -> bool:
+    if _can_manage_workspace(ws, actor, membership):
+        return True
+    if membership and membership.get("access_level") in ("owner", "editor"):
+        return True
+    return ws.get("visibility") == "open"
+
+
+def list_workspaces_for_actor(actor: dict) -> list[dict]:
+    workspaces_repo.ensure_default_workspaces()
+    all_ws = workspaces_repo.list_workspaces()
+    visible: list[dict] = []
+    for ws in all_ws:
+        membership = workspaces_repo.get_membership(ws["id"], actor["id"])
+        if not _can_access_workspace(ws, actor, membership):
+            continue
+        my_access = "admin" if actor.get("role") in ("super_admin", "pmo_manager") else (
+            membership["access_level"]
+            if membership
+            else ("department" if ws["department_code"] == actor.get("department") else "open")
+        )
+        visible.append(
+            {
+                **ws,
+                "my_access": my_access,
+                "can_manage": _can_manage_workspace(ws, actor, membership),
+                "can_post": _can_post(ws, actor, membership),
+                "is_shared_invite": membership is not None and ws["department_code"] != actor.get("department"),
+            }
+        )
+    return visible
+
+
+def get_workspace_detail(workspace_id: int, actor: dict) -> dict:
+    workspaces_repo.ensure_default_workspaces()
+    ws = workspaces_repo.get_workspace(workspace_id)
+    if not ws:
+        raise AppError(404, "Workspace not found.", "NOT_FOUND")
+    membership = workspaces_repo.get_membership(workspace_id, actor["id"])
+    if not _can_access_workspace(ws, actor, membership):
+        raise AppError(403, "Forbidden: you do not have access to this department workspace.", "FORBIDDEN")
+
+    members = workspaces_repo.list_members(workspace_id)
+    posts = workspaces_repo.list_posts(workspace_id)
+    skills = {s["slug"]: s for s in system_ops_service.list_installed_skills()}
+    dept_docs = rag_service.list_documents(actor, department=ws["department_code"])
+
+    return {
+        "workspace": {
+            **ws,
+            "can_manage": _can_manage_workspace(ws, actor, membership),
+            "can_post": _can_post(ws, actor, membership),
+        },
+        "members": members,
+        "posts": posts,
+        "skill": skills.get(ws.get("skill_slug") or ""),
+        "vault_doc_count": len(dept_docs),
+    }
+
+
+def invite_member(workspace_id: int, email_or_username: str, access_level: str, actor: dict, ip: str = "") -> dict:
+    if access_level not in VALID_ACCESS_LEVELS:
+        raise AppError(422, "Invalid workspace access_level.", "INVALID_ACCESS_LEVEL")
+    ws = workspaces_repo.get_workspace(workspace_id)
+    if not ws:
+        raise AppError(404, "Workspace not found.", "NOT_FOUND")
+    actor_mem = workspaces_repo.get_membership(workspace_id, actor["id"])
+    if not _can_manage_workspace(ws, actor, actor_mem):
+        raise AppError(403, "Forbidden: only department leads or managers can share this workspace.", "FORBIDDEN")
+
+    target_email = auth_service.normalize_company_email(email_or_username)
+    with session(write=True) as con:
+        target_user = users_repo.get_by_email_with_hash(con, target_email)
+        if not target_user or target_user.get("status") != "active":
+            raise AppError(404, f"Active colleague '{target_email}' not found.", "USER_NOT_FOUND")
+        workspaces_repo.upsert_member(
+            con,
+            workspace_id=workspace_id,
+            user_id=target_user["id"],
+            access_level=access_level,
+            invited_by=actor["id"],
+        )
+        if target_user["id"] != actor["id"]:
+            workspaces_repo.insert_invite_notification(
+                con,
+                user_id=target_user["id"],
+                workspace_id=workspace_id,
+                workspace_name=ws["name"],
+                inviter_name=actor["name"],
+            )
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="workspace_member_invited",
+            resource_type="workspace",
+            resource_id=workspace_id,
+            detail_redacted=f"invited={target_email} level={access_level}",
+            ip=ip,
+        )
+    return {"members": workspaces_repo.list_members(workspace_id)}
+
+
+def remove_member(workspace_id: int, target_user_id: int, actor: dict, ip: str = "") -> None:
+    ws = workspaces_repo.get_workspace(workspace_id)
+    if not ws:
+        raise AppError(404, "Workspace not found.", "NOT_FOUND")
+    actor_mem = workspaces_repo.get_membership(workspace_id, actor["id"])
+    if not _can_manage_workspace(ws, actor, actor_mem):
+        raise AppError(403, "Forbidden: only workspace owners or managers can revoke sharing.", "FORBIDDEN")
+
+    with session(write=True) as con:
+        deleted = workspaces_repo.delete_member(con, workspace_id, target_user_id)
+        if not deleted:
+            raise AppError(404, "Shared member entry not found.", "NOT_FOUND")
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="workspace_member_removed",
+            resource_type="workspace",
+            resource_id=workspace_id,
+            detail_redacted=f"removed_user_id={target_user_id}",
+            ip=ip,
+        )
+
+
+def create_post(workspace_id: int, kind: str, title: str, body: str, actor: dict, ip: str = "") -> dict:
+    if kind not in VALID_POST_KINDS:
+        raise AppError(422, "Invalid post kind.", "INVALID_KIND")
+    clean_title = security.sanitize_cell(title).strip()
+    clean_body = security.sanitize_cell(body).strip()
+    if len(clean_title) < 2:
+        raise AppError(422, "Title must be at least 2 characters.", "INVALID_TITLE")
+
+    ws = workspaces_repo.get_workspace(workspace_id)
+    if not ws:
+        raise AppError(404, "Workspace not found.", "NOT_FOUND")
+    actor_mem = workspaces_repo.get_membership(workspace_id, actor["id"])
+    if not _can_post(ws, actor, actor_mem):
+        raise AppError(403, "Viewers cannot publish posts in this workspace.", "FORBIDDEN")
+
+    with session(write=True) as con:
+        post_id = workspaces_repo.insert_post(
+            con,
+            workspace_id=workspace_id,
+            author_id=actor["id"],
+            kind=kind,
+            title=clean_title,
+            body=clean_body,
+        )
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="workspace_post_created",
+            resource_type="workspace",
+            resource_id=workspace_id,
+            detail_redacted=f"post_id={post_id} kind={kind}",
+            ip=ip,
+        )
+    return {"post_id": post_id, "posts": workspaces_repo.list_posts(workspace_id)}

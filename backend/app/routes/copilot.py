@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from agents import copilot, tools
 from routes.deps import client_ip, require_roles, require_stepup, require_user
 from services import voice_service
-from services.rag import rag_service
+from services.rag import rag_service, suggest_service
 
 router = APIRouter(tags=["copilot"])
 _DOC_MANAGERS = ("super_admin", "pmo_manager")
@@ -30,6 +30,14 @@ class FeedbackIn(BaseModel):
 class DocAccessIn(BaseModel):
     access_tier: str = Field(min_length=3, max_length=30)
     department: str = Field(min_length=2, max_length=40)
+
+
+@router.get("/api/copilot/suggest")
+def suggest_query(
+    q: str = Query(default="", max_length=400),
+    actor: dict = Depends(require_user),
+) -> dict:
+    return suggest_service.suggest_query(q, actor)
 
 
 @router.get("/api/copilot/conversations")

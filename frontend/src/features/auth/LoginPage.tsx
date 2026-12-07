@@ -4,13 +4,15 @@ import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, Lock } from "lucide-rea
 import { apiFetch, ApiError } from "../../api/client";
 import { useAuth } from "./AuthContext";
 
+const COMPANY_DOMAIN = "@glenmarieproperties.com";
+
 const DEMO_ACCOUNTS = [
-  { role: "Super Admin", email: "admin@glenmarieproperties.com" },
-  { role: "PMO Manager", email: "pmo@glenmarieproperties.com" },
-  { role: "Leasing Officer", email: "leasing@glenmarieproperties.com" },
-  { role: "Maintenance Tech", email: "maint@glenmarieproperties.com" },
-  { role: "Finance Officer", email: "finance@glenmarieproperties.com" },
-  { role: "Front Desk", email: "desk@glenmarieproperties.com" },
+  { role: "Super Admin", username: "admin" },
+  { role: "PMO Manager", username: "pmo" },
+  { role: "Leasing Officer", username: "leasing" },
+  { role: "Maintenance Tech", username: "maint" },
+  { role: "Finance Officer", username: "finance" },
+  { role: "Front Desk", username: "desk" },
 ];
 
 export function LoginPage() {
@@ -21,7 +23,7 @@ export function LoginPage() {
   const nextPath = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/dashboard";
 
   const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -36,19 +38,40 @@ export function LoginPage() {
 
   const isLight = document.documentElement.getAttribute("data-theme") === "light";
 
+  function handleUsernameChange(raw: string) {
+    const cleaned = raw.replace(/\s+/g, "");
+    const lower = cleaned.toLowerCase();
+    if (lower.endsWith(COMPANY_DOMAIN)) {
+      setUsername(cleaned.slice(0, cleaned.length - COMPANY_DOMAIN.length));
+    } else {
+      setUsername(cleaned);
+    }
+  }
+
+  function resolvedEmail(): string {
+    const u = username.trim().toLowerCase();
+    if (!u) return "";
+    return u.includes("@") ? u : `${u}${COMPANY_DOMAIN}`;
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError("");
     setNotice("");
+    const finalEmail = resolvedEmail();
+    if (!finalEmail) {
+      setError("Enter your Glenmarie username.");
+      return;
+    }
     setBusy(true);
     try {
       if (mode === "signin") {
-        await login(email, password);
+        await login(finalEmail, password);
         navigate(nextPath, { replace: true });
       } else {
         const res = await apiFetch<{ message: string }>("/api/auth/signup", {
           method: "POST",
-          body: JSON.stringify({ email, name, password }),
+          body: JSON.stringify({ email: finalEmail, name, password }),
         });
         setNotice(res.message);
         setMode("signin");
@@ -165,16 +188,53 @@ export function LoginPage() {
             )}
 
             <div className="field">
-              <label htmlFor="auth-email">Company Email</label>
-              <input
-                id="auth-email"
-                type="email"
-                className="input"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@glenmarieproperties.com"
-                required
-              />
+              <label htmlFor="auth-email">Company Username</label>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "stretch",
+                  borderRadius: "var(--radius-sm)",
+                  border: "1px solid var(--border-strong)",
+                  background: "var(--surface-solid)",
+                  overflow: "hidden",
+                }}
+              >
+                <input
+                  id="auth-email"
+                  type="text"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => handleUsernameChange(e.target.value)}
+                  placeholder="e.g. admin or nurul.huda"
+                  required
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    border: 0,
+                    background: "transparent",
+                    padding: "0.62rem 0.78rem",
+                    outline: "none",
+                  }}
+                />
+                <span
+                  aria-label="Company domain suffix"
+                  className="mono"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    padding: "0 0.78rem",
+                    fontSize: "0.8rem",
+                    fontWeight: 600,
+                    color: "var(--primary)",
+                    background: "var(--surface-2)",
+                    borderLeft: "1px solid var(--border)",
+                    userSelect: "none",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  @glenmarieproperties.com
+                </span>
+              </div>
             </div>
 
             <div className="field">
@@ -224,13 +284,13 @@ export function LoginPage() {
               <div className="demo-role-grid">
                 {DEMO_ACCOUNTS.map((acc) => (
                   <button
-                    key={acc.email}
+                    key={acc.username}
                     type="button"
                     className="btn btn-sm"
                     style={{ justifyContent: "flex-start" }}
                     onClick={() => {
                       setMode("signin");
-                      setEmail(acc.email);
+                      setUsername(acc.username);
                     }}
                   >
                     {acc.role}

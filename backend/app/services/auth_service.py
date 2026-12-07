@@ -27,10 +27,20 @@ MAX_LOGIN_FAILURES = 5
 LOCKOUT_SECONDS = 5 * 60
 
 _EMAIL_RE = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$")
+_USERNAME_RE = re.compile(r"^[a-z0-9._%+-]+$")
+
+
+def normalize_company_email(raw: str) -> str:
+    """Resolve bare username (e.g. 'nurul.huda') to '@<allowed_domain>' cleanly."""
+    cleaned = (raw or "").strip().lower()
+    if cleaned and "@" not in cleaned and _USERNAME_RE.fullmatch(cleaned):
+        domain = config.get_allowed_domain() or "glenmarieproperties.com"
+        return f"{cleaned}@{domain}"
+    return cleaned
 
 
 def _clean_email(raw: str) -> str:
-    email = (raw or "").strip().lower()
+    email = normalize_company_email(raw)
     if not email or len(email) > 254 or not _EMAIL_RE.fullmatch(email):
         raise AppError(422, "Enter a valid company email address.", "INVALID_EMAIL")
     allowed = config.get_allowed_domain()
@@ -77,7 +87,7 @@ def signup(email: str, name: str, password: str, ip: str = "") -> dict:
 
 
 def login(email: str, password: str, ip: str = "", user_agent: str = "") -> tuple[str, str, dict]:
-    clean_email = (email or "").strip().lower()
+    clean_email = normalize_company_email(email)
     if not clean_email or not password:
         raise AppError(401, "Invalid email or password.", "INVALID_CREDENTIALS")
 

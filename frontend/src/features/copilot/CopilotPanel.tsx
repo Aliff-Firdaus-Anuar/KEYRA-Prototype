@@ -1,5 +1,5 @@
-import { useRef, useState, type FormEvent } from "react";
-import { Mic, MicOff, Send, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Mic, MicOff, Send, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import type { AiCard, CopilotChatResponse, RagSource } from "../../types";
 import { InteractiveAiCards } from "../../components/InteractiveAiCards";
@@ -38,7 +38,31 @@ export function CopilotPanel({
   const [voiceLang, setVoiceLang] = useState<"en-MY" | "ms-MY">("en-MY");
   const [error, setError] = useState("");
   const [rated, setRated] = useState<Record<number, number>>({});
+  const [suggest, setSuggest] = useState<{ corrected: string; changed: boolean; suggestions: string[] } | null>(null);
   const recRef = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => {
+    const trimmed = input.trim();
+    if (trimmed.length < 3 || busy) {
+      setSuggest(null);
+      return;
+    }
+    let cancelled = false;
+    const handle = window.setTimeout(async () => {
+      try {
+        const res = await apiFetch<{ corrected: string; changed: boolean; suggestions: string[] }>(
+          `/api/copilot/suggest?q=${encodeURIComponent(trimmed)}`,
+        );
+        if (!cancelled) setSuggest(res);
+      } catch {
+        if (!cancelled) setSuggest(null);
+      }
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [input, busy]);
 
   function toggleVoice() {
     if (listening) {
@@ -226,6 +250,40 @@ export function CopilotPanel({
           ))
         )}
       </div>
+
+      {suggest && (suggest.changed || suggest.suggestions.length > 0) && (
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "0.4rem",
+            alignItems: "center",
+            padding: "0.45rem 0 0.25rem",
+          }}
+        >
+          {suggest.changed && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ borderColor: "var(--border-brass)", color: "var(--primary)" }}
+              onClick={() => setInput(suggest.corrected)}
+            >
+              <Sparkles size={12} /> Did you mean: &ldquo;{suggest.corrected}&rdquo;?
+            </button>
+          )}
+          {suggest.suggestions.slice(0, 3).map((s) => (
+            <button
+              key={s}
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ fontSize: "0.76rem", border: "1px solid var(--border)" }}
+              onClick={() => setInput(s)}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
 
       <form onSubmit={onSubmit} className="row-actions" style={{ borderTop: "1px solid var(--border)", paddingTop: "0.75rem" }}>
         <button

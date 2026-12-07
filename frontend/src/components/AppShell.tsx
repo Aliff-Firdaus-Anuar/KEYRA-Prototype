@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  BarChart3,
   Bell,
   Building2,
   CheckSquare,
@@ -19,6 +20,7 @@ import {
   Shield,
   Sparkles,
   Sun,
+  Users,
   Wrench,
   X,
 } from "lucide-react";
@@ -111,7 +113,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navGroups = [
     {
       label: "Command",
-      items: [{ to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, badge: 0, show: true }],
+      items: [
+        { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, badge: 0, show: true },
+        { to: "/analytics", label: "BI Analytics Studio", icon: BarChart3, badge: 0, show: canSeeFinance },
+      ],
     },
     {
       label: "Portfolio & Leasing",
@@ -124,6 +129,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     {
       label: "Operations & Governance",
       items: [
+        { to: "/workspaces", label: "Dept Workspaces", icon: Users, badge: 0, show: true },
         { to: "/maintenance", label: "Maintenance & SLAs", icon: Wrench, badge: 0, show: true },
         { to: "/operations", label: "Operations Desk", icon: ClipboardCheck, badge: 0, show: true },
         { to: "/approvals", label: "Approval Inbox", icon: CheckSquare, badge: pendingCount, show: true },
