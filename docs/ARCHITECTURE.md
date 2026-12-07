@@ -10,8 +10,8 @@
 flowchart TB
     subgraph FE["Frontend · React 19 + TypeScript + Vite"]
         SHELL["Unified Shell & Role-Aware Nav"]
-        PAGES["Domain Modules<br/>Dashboard · Properties · Tenancies · Maintenance<br/>Operations · Finance · Approvals · Admin"]
-        DRAWER["Persistent Copilot Drawer + /copilot<br/>Interactive Cards · Live Voice"]
+        PAGES["Domain & Enterprise Modules<br/>Dashboard · Analytics BI · Properties · Tenancies · Finance<br/>Maintenance · Operations · Approvals · Workspaces · Tasks<br/>Vault · Copilot · Training · War Room · Security Ops · Profile"]
+        DRAWER["Persistent Copilot Drawer + /copilot + Live SSE Stream<br/>Auto-Correct · Interactive Cards · Outlook/Teams .ics"]
     end
 
     subgraph BE["Backend · FastAPI (Python 3.14)"]
@@ -93,10 +93,11 @@ KEYRA V3/
 │       ├── styles/                  # tokens.css, base.css, components.css (Architectural Luxury v3)
 │       ├── api/                     # Typed fetch client + TanStack Query hooks
 │       ├── components/              # Shell, Nav, DataTable, StatusBadge, SlaTimer, InteractiveAiCards
-│       ├── features/                # dashboard, properties, tenancies, maintenance, operations, finance, approvals, copilot, admin
+│       ├── features/                # dashboard, analytics, workspaces, tasks, vault, warroom, training, systemops, profile, admin, copilot, intro
 │       └── types/                   # Shared TypeScript interfaces matching Pydantic schemas
+├── .agents/skills/                  # 20 installed governance, audit, bug-hunter, export & department skills
 ├── golden/                          # Bilingual EN/BM RAG & SQL-tool golden benchmark dataset
-└── sample_data/                     # Synthetic Glenmarie SOPs & dummy rent-roll spreadsheets
+└── sample_data/                     # Synthetic Glenmarie SOPs (.docx, .xlsx, .pdf, .md) auto-indexed as Markdown
 ```
 
 ---
@@ -131,10 +132,8 @@ flowchart LR
 | PBKDF2-SHA256 auth, lockouts, `HttpOnly`/`SameSite=Strict` sessions, step-up re-auth | **KEEP & PORT** | Port core auth & extend with 6-role department RBAC (`backend/app/services/auth.py`) |
 | Bilingual EN/BM query expansion, shorthand correction, procedure chunker | **KEEP & UPGRADE** | Port into `backend/app/services/rag/` with DB-backed chunks, metadata filters & caching |
 | Confidential Policy Vault (30-min unlock, atomic writes) | **KEEP & PORT** | Preserve for `super_admin` sensitive circulars, legal disputes, and board docs |
-| Formula-safe `.xlsx` workbook builder & PDF generator | **KEEP & EXPAND** | Adapt from chat/task reports to Arrears, Deposit Ledger, SLA & Board Pack exports |
-| SHA-256 verified GFS automated backups & restore | **KEEP & PORT** | Port verbatim to protect `GlenmarieV3Data/` |
+| Formula-safe `.xlsx` workbook, `.docx` brief & PDF generator | **KEEP & EXPAND** | Serves Board Packs across `.xlsx`, `.docx`, and `.pdf` with `Cache-Control: no-store` |
+| SHA-256 verified GFS automated backups & restore | **KEEP & PORT** | Runs hourly automated GFS snapshots (`backup_service.py`) + live `/system-ops` monitoring |
 | Offline `faster-whisper` voice & media attachment transcription | **KEEP & PORT** | Preserve for Live Voice and voice-note maintenance intake |
-| Microsoft 365 Entra/Outlook Calendar & Telegram redacted digest | **KEEP (OPT-IN)** | Wire Outlook Calendar to Lease Viewings & PM Schedules; Telegram to SLA/Security digests |
-| Local MCP server (`mcp_server.py`) | **KEEP & UPGRADE** | Replace generic task tools with scoped Property/Unit/Work-Order read & draft tools |
-| Generic `tasks` table as primary work tracker | **REPLACE** | Replaced by domain-specific `work_orders`, `pm_schedules`, `lease_checklists`, `approval_requests` |
-| `unified_training.py` (1,460 lines), `skill_catalogue.py`, dev-role `ai_team.py` | **RETIRE** | Removed from V3 to keep codebase clean, maintainable, and 100% focused on property ops |
+| Microsoft 365 Entra/Outlook Calendar & Telegram redacted digest | **KEEP (OPT-IN)** | Domain directory preview, `.ics` Outlook/Teams invites, and PDPA-redacted Telegram feed |
+| Task Hub, Curated AI Training Studio & HITL AI War Room | **EVOLVED V3.5+** | Shortcut Task Hub, human-curated Q&A Training Studio (`export.jsonl`), and 6-specialist HITL War Room |

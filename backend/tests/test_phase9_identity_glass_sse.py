@@ -87,3 +87,37 @@ def test_sse_event_bus_roundtrip():
             event_bus.unsubscribe(sub)
 
     asyncio.run(_run())
+
+
+def test_task_delete_idor_blocked(client):
+    login_as(client, "admin@glenmarieproperties.com")
+    r = client.post("/api/tasks", json={"title": "Admin confidential task #management"})
+    assert r.status_code == 201
+    tid = r.json()["task"]["id"]
+
+    # Another non-manager staff member cannot delete admin's task
+    login_as(client, "desk@glenmarieproperties.com")
+    denied = client.delete(f"/api/tasks/{tid}")
+    assert denied.status_code == 403
+
+    # Owner / admin can delete cleanly
+    login_as(client, "admin@glenmarieproperties.com")
+    ok = client.delete(f"/api/tasks/{tid}")
+    assert ok.status_code == 200
+
+
+def test_sample_data_dummy_docs_indexed_as_markdown(client):
+    login_as(client, "admin@glenmarieproperties.com")
+    docs = client.get("/api/documents").json()["documents"]
+    by_name = {d["filename"]: d for d in docs}
+    expected = (
+        "Glenmarie_Facility_Booking_And_Security_SOP_DUMMY.docx",
+        "Glenmarie_Contractor_And_Vendor_Directory_DUMMY.xlsx",
+        "Glenmarie_Renovation_FitOut_Guidelines_DUMMY.pdf",
+        "Glenmarie_Emergency_And_Fire_Evacuation_Guide_DUMMY.md",
+    )
+    for name in expected:
+        assert name in by_name, f"Missing sample SOP {name}"
+        md = client.get(f"/api/documents/{by_name[name]['id']}/markdown")
+        assert md.status_code == 200
+        assert len(md.json()["document"]["markdown"]) > 50

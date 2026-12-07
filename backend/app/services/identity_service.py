@@ -1,15 +1,38 @@
 """@glenmarieproperties.com Identity Auto-Detection, Staff Profile & Activity History service."""
 from __future__ import annotations
 
+import threading
+import time
+from collections import defaultdict, deque
+
 import config
 from db.connection import session
 from repositories import audit_repo, users_repo
 from services import auth_service, event_bus, security
 from services.errors import AppError
 
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+_PREVIEW_LIMIT = 30
+_PREVIEW_WINDOW_SEC = 60.0
 
-def directory_preview(username_or_email: str) -> dict:
+
+def _check_preview_rate(ip: str) -> None:
+    key = ip or "unknown"
+    now = time.time()
+    cutoff = now - _PREVIEW_WINDOW_SEC
+    with _RATE_LOCK:
+        dq = _RATE_BUCKETS[key]
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if len(dq) >= _PREVIEW_LIMIT:
+            raise AppError(429, "Too many directory lookup requests. Please wait a minute.", "RATE_LIMITED")
+        dq.append(now)
+
+
+def directory_preview(username_or_email: str, *, ip: str = "") -> dict:
     """Resolve an active @glenmarieproperties.com staff profile summary by username or email."""
+    _check_preview_rate(ip)
     raw = (username_or_email or "").strip().lower()
     if len(raw) < 2:
         return {"detected": False}

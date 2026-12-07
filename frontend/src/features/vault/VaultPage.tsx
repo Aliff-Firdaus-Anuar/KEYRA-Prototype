@@ -343,9 +343,11 @@ export function VaultPage() {
               {docs.map((doc) => (
                 <tr key={doc.id}>
                   <td>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", maxWidth: "16.5rem" }}>
                       <FileText size={15} style={{ color: "var(--primary)", flexShrink: 0 }} />
-                      <span style={{ fontWeight: 600 }}>{doc.filename}</span>
+                      <span style={{ fontWeight: 600, overflowWrap: "anywhere", wordBreak: "break-word" }}>
+                        {doc.filename}
+                      </span>
                     </div>
                   </td>
                   <td className="mono">{doc.department}</td>

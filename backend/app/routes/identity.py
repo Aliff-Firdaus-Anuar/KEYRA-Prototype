@@ -21,8 +21,8 @@ class ProfilePatchIn(BaseModel):
 
 
 @router.get("/api/identity/directory-preview")
-def directory_preview(username: str = Query(default="", max_length=254)) -> dict:
-    return identity_service.directory_preview(username)
+def directory_preview(request: Request, username: str = Query(default="", max_length=254)) -> dict:
+    return identity_service.directory_preview(username, ip=client_ip(request))
 
 
 @router.get("/api/identity/me")

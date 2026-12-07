@@ -236,9 +236,9 @@ def _synthesize_answer(question: str, lang: str, cards: list[dict], sources: lis
         top = sources[0]
         snippet = " ".join(top["text"].splitlines()[:10]).strip()
         lines.append(f"SOP Reference [{top['citation']}] ({top['filename']}): {snippet}")
-        if len(sources) > 1 and sources[1]["score"] >= top["score"] * 0.55:
-            s2 = sources[1]
-            snip2 = " ".join(s2["text"].splitlines()[:8]).strip()
-            lines.append(f"Additional Reference [{s2['citation']}] ({s2['filename']}): {snip2}")
+        for extra in sources[1:3]:
+            if extra["score"] >= top["score"] * 0.48:
+                snip_x = " ".join(extra["text"].splitlines()[:8]).strip()
+                lines.append(f"Additional Reference [{extra['citation']}] ({extra['filename']}): {snip_x}")
 
     return "\n\n".join(lines) if lines else "Done."

@@ -180,9 +180,16 @@ def update_task(task_id: int, payload: dict, actor: dict, ip: str = "") -> dict:
 
 
 def delete_task(task_id: int, actor: dict, ip: str = "") -> None:
+    existing = tasks_repo.get_task(task_id)
+    if not existing:
+        raise AppError(404, "Task not found.", "NOT_FOUND")
+    is_manager = actor.get("role") in ("super_admin", "pmo_manager")
+    is_owner = actor.get("id") in (existing.get("created_by"), existing.get("assignee_id"))
+    if not (is_manager or is_owner):
+        raise AppError(403, "Forbidden: you can only delete your own tasks.", "FORBIDDEN")
+
     with session(write=True) as con:
-        if not tasks_repo.delete_task(con, task_id):
-            raise AppError(404, "Task not found.", "NOT_FOUND")
+        tasks_repo.delete_task(con, task_id)
         audit_repo.record_audit(
             con,
             actor_id=actor["id"],

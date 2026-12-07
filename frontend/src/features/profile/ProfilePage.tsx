@@ -111,19 +111,22 @@ export function ProfilePage() {
             {p && <span className="badge badge-ok">{p.role}</span>}
           </div>
 
-          <div className="kv-grid">
-            <div>
+          <div className="kv-grid" style={{ gap: "1rem 1.75rem" }}>
+            <div style={{ minWidth: 0 }}>
               <div className="kv-label">Corporate Email</div>
-              <div className="kv-val mono" style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                <Mail size={13} style={{ color: "var(--primary)" }} />
-                {p?.email ?? "..."}
+              <div
+                className="kv-val mono"
+                style={{ display: "flex", alignItems: "center", gap: "0.35rem", overflowWrap: "anywhere" }}
+              >
+                <Mail size={13} style={{ color: "var(--primary)", flexShrink: 0 }} />
+                <span>{p?.email ?? "..."}</span>
               </div>
             </div>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div className="kv-label">Department</div>
               <div className="kv-val mono" style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                <Building2 size={13} style={{ color: "var(--primary)" }} />
-                {p?.department ?? "..."}
+                <Building2 size={13} style={{ color: "var(--primary)", flexShrink: 0 }} />
+                <span>{p?.department ?? "..."}</span>
               </div>
             </div>
             <div>

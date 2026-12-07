@@ -418,11 +418,12 @@ def search(
         c_low = c["text"].lower()
         phrase_bonus = 0.15 if any(p in c_low for p in q_phrases) else 0.0
         file_bonus = 0.04 if overlap > 0.0 and any(t in c["filename"].lower() for t in q_set) else 0.0
+        authority_bonus = -0.22 if c.get("doc_type") == "sample_template" else 0.0
         fts_gated = fts_norm * min(1.0, overlap * 2.5)
         if sem > 0.0:
-            score = 0.45 * sem + 0.35 * overlap + 0.20 * fts_gated + phrase_bonus + file_bonus
+            score = 0.45 * sem + 0.35 * overlap + 0.20 * fts_gated + phrase_bonus + file_bonus + authority_bonus
         else:
-            score = 0.65 * overlap + 0.35 * fts_gated + phrase_bonus + file_bonus
+            score = 0.65 * overlap + 0.35 * fts_gated + phrase_bonus + file_bonus + authority_bonus
 
         if overlap >= 0.22 or sem >= 0.45:
             scored.append((round(score, 4), c))
