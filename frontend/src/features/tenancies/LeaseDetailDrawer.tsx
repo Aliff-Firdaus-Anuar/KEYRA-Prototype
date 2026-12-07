@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, X } from "lucide-react";
+import { Download, Eye, X } from "lucide-react";
 import { apiFetch, ApiError, formatRM } from "../../api/client";
 import type { DepositEntry, Lease, LeaseChecklistStep, LeaseNotice } from "../../types";
 import { useAuth } from "../auth/AuthContext";
@@ -108,6 +108,16 @@ export function LeaseDetailDrawer({ leaseId, onClose }: { leaseId: number | null
             <h2 className="modal-title" style={{ marginTop: 4 }}>
               {d ? `${d.lease.lease_no} · ${d.lease.unit_code}` : "Loading lease..."}
             </h2>
+            {d && (
+              <div className="row-actions" style={{ marginTop: "0.55rem" }}>
+                <a className="btn btn-sm" href={`/api/reports/leases/${d.lease.id}/settlement.pdf?lang=en`} download>
+                  <Download size={13} /> Settlement PDF (EN)
+                </a>
+                <a className="btn btn-sm" href={`/api/reports/leases/${d.lease.id}/settlement.pdf?lang=ms`} download>
+                  <Download size={13} /> Penyata Deposit PDF (BM)
+                </a>
+              </div>
+            )}
           </div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">
             <X size={18} />

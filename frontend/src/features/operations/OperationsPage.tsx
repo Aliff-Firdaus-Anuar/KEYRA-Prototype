@@ -21,7 +21,7 @@ export function OperationsPage() {
   const isManager = ["super_admin", "pmo_manager"].includes(user?.role ?? "");
   const canOps = ["super_admin", "pmo_manager", "front_desk"].includes(user?.role ?? "");
 
-  const [tab, setTab] = useState<"permits" | "bookings" | "parking">("permits");
+  const [tab, setTab] = useState<"permits" | "bookings" | "parking" | "visitors">("permits");
   const [error, setError] = useState("");
   const [showPermitModal, setShowPermitModal] = useState(false);
   const [showBookingModal, setShowBookingModal] = useState(false);
@@ -58,6 +58,37 @@ export function OperationsPage() {
   const facQ = useQuery({ queryKey: ["ops-facilities"], queryFn: () => apiFetch<{ facilities: Facility[] }>("/api/operations/facilities") });
   const bookingsQ = useQuery({ queryKey: ["ops-bookings"], queryFn: () => apiFetch<{ bookings: FacilityBooking[] }>("/api/operations/bookings") });
   const passesQ = useQuery({ queryKey: ["ops-passes"], queryFn: () => apiFetch<{ passes: ParkingPass[] }>("/api/operations/passes") });
+  const visitorsQ = useQuery({
+    queryKey: ["ops-visitors"],
+    queryFn: () =>
+      apiFetch<{
+        visitors: Array<{
+          id: number;
+          reference_no: string;
+          property_code: string;
+          unit_code: string;
+          visitor_name: string;
+          vehicle_plate: string;
+          visit_date: string;
+          purpose: string;
+          status: string;
+        }>;
+      }>("/api/operations/visitors"),
+    enabled: canOps,
+  });
+
+  async function updateVisitorStatus(visitorId: number, status: string) {
+    setError("");
+    try {
+      await apiFetch(`/api/operations/visitors/${visitorId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      await qc.invalidateQueries({ queryKey: ["ops-visitors"] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to update visitor status.");
+    }
+  }
 
   async function advancePermit(p: RenovationPermit) {
     const next = NEXT_PERMIT_STEP[p.step_status];
@@ -214,6 +245,11 @@ export function OperationsPage() {
         <button type="button" className="tab-btn" role="tab" aria-selected={tab === "parking"} onClick={() => setTab("parking")}>
           Parking, RFID & EV ({passesQ.data?.passes.length ?? 0})
         </button>
+        {canOps && (
+          <button type="button" className="tab-btn" role="tab" aria-selected={tab === "visitors"} onClick={() => setTab("visitors")}>
+            Visitor Pre-Regs ({visitorsQ.data?.visitors.length ?? 0})
+          </button>
+        )}
       </div>
 
       {tab === "permits" && (
@@ -315,6 +351,53 @@ export function OperationsPage() {
                     </td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {tab === "visitors" && canOps && (
+        <section className="panel">
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr><th>Ref</th><th>Unit</th><th>Visitor / Contractor</th><th>Plate</th><th>Visit Date</th><th>Purpose</th><th>Status</th><th>Action</th></tr>
+              </thead>
+              <tbody>
+                {visitorsQ.data?.visitors.length ? (
+                  visitorsQ.data.visitors.map((v) => (
+                    <tr key={v.id}>
+                      <td className="mono">{v.reference_no}</td>
+                      <td className="mono">{v.property_code} · {v.unit_code}</td>
+                      <td>{v.visitor_name}</td>
+                      <td className="mono">{v.vehicle_plate || "—"}</td>
+                      <td className="tabular">{v.visit_date}</td>
+                      <td style={{ textTransform: "capitalize" }}>{v.purpose}</td>
+                      <td><StatusBadge status={v.status} /></td>
+                      <td>
+                        <div className="row-actions" style={{ gap: "0.35rem" }}>
+                          {v.status === "expected" && (
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => void updateVisitorStatus(v.id, "checked_in")}>
+                              Check In
+                            </button>
+                          )}
+                          {v.status === "checked_in" && (
+                            <button type="button" className="btn btn-sm" onClick={() => void updateVisitorStatus(v.id, "checked_out")}>
+                              Check Out
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={8} style={{ color: "var(--muted)" }}>
+                      No pre-registered visitors yet. Share /portal links from Unit 360° or the home page.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

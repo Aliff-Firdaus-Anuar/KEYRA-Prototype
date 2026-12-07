@@ -5,7 +5,7 @@ import time
 
 from db.connection import session
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -546,6 +546,21 @@ CREATE TABLE IF NOT EXISTS rag_cache (
     created_at REAL NOT NULL,
     expires_at REAL NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS visitor_preregistrations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reference_no TEXT NOT NULL UNIQUE,
+    property_id INTEGER NOT NULL REFERENCES properties(id),
+    unit_id INTEGER NOT NULL REFERENCES units(id),
+    unit_code TEXT NOT NULL,
+    visitor_name TEXT NOT NULL,
+    vehicle_plate TEXT NOT NULL DEFAULT '',
+    visit_date TEXT NOT NULL,
+    purpose TEXT NOT NULL DEFAULT 'visitor',
+    status TEXT NOT NULL DEFAULT 'expected' CHECK (status IN ('expected','checked_in','checked_out','cancelled')),
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_visitor_date ON visitor_preregistrations(visit_date, status);
 """
 
 

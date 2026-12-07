@@ -259,20 +259,25 @@ export function FinancePage() {
                       <td className="tabular" style={{ fontWeight: 600 }}>{formatRM(inv.balance_rm ?? 0)}</td>
                       <td><StatusBadge status={inv.status} /></td>
                       <td>
-                        {isFinance && inv.status !== "paid" && inv.status !== "void" && (
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => {
-                              setError("");
-                              setPayInvoice(inv);
-                              setPayAmt(String(inv.balance_rm ?? inv.total_rm));
-                              setPayIdempKey(crypto.randomUUID());
-                            }}
-                          >
-                            Record Payment
-                          </button>
-                        )}
+                        <div className="row-actions" style={{ gap: "0.35rem" }}>
+                          <a className="btn btn-sm" href={`/api/reports/invoices/${inv.id}/pdf`} download title="Download Official PDF">
+                            <Download size={12} /> PDF
+                          </a>
+                          {isFinance && inv.status !== "paid" && inv.status !== "void" && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => {
+                                setError("");
+                                setPayInvoice(inv);
+                                setPayAmt(String(inv.balance_rm ?? inv.total_rm));
+                                setPayIdempKey(crypto.randomUUID());
+                              }}
+                            >
+                              Record Payment
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

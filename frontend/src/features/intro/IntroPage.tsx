@@ -105,6 +105,7 @@ export function IntroPage() {
             <a href="#intelligence">Document &amp; AI Studio</a>
             <a href="#trust">Security &amp; PDPA</a>
             <a href="#faq">FAQ</a>
+            <a href="/portal" onClick={(e) => { e.preventDefault(); navigate("/portal"); }}>Tenant QR Portal</a>
           </nav>
 
           <div className="row-actions">

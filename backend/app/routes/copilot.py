@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from agents import copilot, tools
 from routes.deps import client_ip, require_roles, require_stepup, require_user
+from services import voice_service
 from services.rag import rag_service
 
 router = APIRouter(tags=["copilot"])
@@ -82,6 +83,15 @@ async def triage_photo(
     content = await file.read()
     card = tools.tool_triage_defect_photo(content, file.filename or "defect.jpg", note=note, unit_code=unit_code or None)
     return {"card": card}
+
+
+@router.post("/api/copilot/voice-transcribe")
+async def voice_transcribe(
+    file: UploadFile = File(...),
+    _: dict = Depends(require_user),
+) -> dict:
+    content = await file.read()
+    return voice_service.transcribe_audio_bytes(file.filename or "voice.webm", content)
 
 
 @router.get("/api/copilot/runs")

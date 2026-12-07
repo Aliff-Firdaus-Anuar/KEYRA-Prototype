@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 import config
 from db.schema import init_db
-from routes import admin_users, approvals, auth, copilot, finance, leasing, maintenance, operations, portfolio, reports
+from routes import admin_users, approvals, auth, copilot, finance, leasing, maintenance, operations, portal, portfolio, reports
 from services.errors import AppError
 from tools.seed_demo import seed_if_empty
 
@@ -48,7 +48,7 @@ async def app_error_handler(_: Request, exc: AppError):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "version": "3.0.0", "phase": 4}
+    return {"status": "ok", "version": "3.0.0", "phase": 5}
 
 
 app.include_router(auth.router)
@@ -61,6 +61,7 @@ app.include_router(finance.router)
 app.include_router(approvals.router)
 app.include_router(reports.router)
 app.include_router(copilot.router)
+app.include_router(portal.router)
 
 _dist = config.get_frontend_dist()
 if (_dist / "assets").is_dir():

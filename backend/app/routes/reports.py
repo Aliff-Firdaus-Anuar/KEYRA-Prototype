@@ -5,8 +5,8 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from routes.deps import client_ip, require_roles
-from services import backup_service, reports_service
+from routes.deps import client_ip, require_roles, require_user
+from services import alerts_service, backup_service, pdf_studio, reports_service
 
 router = APIRouter(tags=["reports"])
 _REPORT_READERS = ("super_admin", "pmo_manager", "finance_officer")
@@ -21,6 +21,48 @@ def download_board_pack(_: dict = Depends(require_roles(*_REPORT_READERS))) -> R
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.get("/api/reports/board-pack.pdf")
+def download_board_pack_pdf(_: dict = Depends(require_roles(*_REPORT_READERS))) -> Response:
+    pdf_bytes, filename = pdf_studio.render_board_pack_pdf()
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/api/reports/invoices/{invoice_id}/pdf")
+def download_invoice_pdf(
+    invoice_id: int,
+    _: dict = Depends(require_roles(*_REPORT_READERS, "leasing_officer")),
+) -> Response:
+    pdf_bytes, filename = pdf_studio.render_invoice_pdf(invoice_id)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/api/reports/leases/{lease_id}/settlement.pdf")
+def download_settlement_pdf(
+    lease_id: int,
+    lang: str = Query(default="en", pattern="^(en|ms)$"),
+    _: dict = Depends(require_roles(*_REPORT_READERS, "leasing_officer")),
+) -> Response:
+    pdf_bytes, filename = pdf_studio.render_deposit_settlement_pdf(lease_id, lang=lang)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/api/alerts/feed")
+def get_alerts_feed(user: dict = Depends(require_user)) -> dict:
+    return alerts_service.get_proactive_alerts(user)
 
 
 @router.get("/api/reports/executive-brief")

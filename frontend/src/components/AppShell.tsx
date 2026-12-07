@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
@@ -24,12 +24,13 @@ import { apiFetch } from "../api/client";
 import type { DashboardSummary } from "../types";
 import { useAuth } from "../features/auth/AuthContext";
 import { CopilotPanel } from "../features/copilot/CopilotPanel";
+import { AlertCenterDrawer, type AlertsFeedResponse } from "./AlertCenterDrawer";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
 
   const [theme, setTheme] = useState<"dark" | "light">(() => {
@@ -82,6 +83,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       } else if (e.key === "Escape") {
         setPrefsOpen(false);
         setCopilotOpen(false);
+        setAlertsOpen(false);
         setMobileOpen(false);
       }
     }
@@ -94,7 +96,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     queryFn: () => apiFetch<{ summary: DashboardSummary }>("/api/dashboard/summary"),
     staleTime: 20_000,
   });
+  const alertsFeedQ = useQuery({
+    queryKey: ["proactive-alerts"],
+    queryFn: () => apiFetch<AlertsFeedResponse>("/api/alerts/feed"),
+    staleTime: 30_000,
+  });
   const pendingCount = summaryQ.data?.summary.pending_approvals_count ?? 0;
+  const alertTotal = alertsFeedQ.data?.counts.total ?? pendingCount;
   const canSeeFinance = user?.role !== "maintenance_tech";
   const isAdmin = user?.role === "super_admin" || user?.role === "pmo_manager";
 
@@ -239,12 +247,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => navigate("/approvals")}
-                aria-label={`Approval inbox: ${pendingCount} pending`}
-                title="Approval Inbox"
+                onClick={() => setAlertsOpen(true)}
+                aria-label={`Proactive Alert Center: ${alertTotal} alert(s)`}
+                title="Proactive Alert Center"
               >
                 <Bell size={15} />
-                {pendingCount > 0 && <span className="tabular">{pendingCount}</span>}
+                {alertTotal > 0 && <span className="badge badge-warn tabular">{alertTotal}</span>}
               </button>
 
               <button
@@ -363,6 +371,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </aside>
           </div>
         )}
+
+        <AlertCenterDrawer open={alertsOpen} onClose={() => setAlertsOpen(false)} />
       </div>
     </>
   );

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from datetime import date
 
 from db.connection import session
 
@@ -442,3 +443,58 @@ def get_operations_metrics() -> dict:
         "confirmed_bookings_count": int(confirmed_bookings),
         "active_passes_count": int(active_passes),
     }
+
+
+def next_visitor_ref(con: sqlite3.Connection) -> str:
+    row = con.execute("SELECT COALESCE(MAX(id), 0) + 1 AS nxt FROM visitor_preregistrations").fetchone()
+    return f"VIS-{date.today().year}-{int(row['nxt']):04d}"
+
+
+def insert_visitor_prereg(
+    con: sqlite3.Connection,
+    *,
+    reference_no: str,
+    property_id: int,
+    unit_id: int,
+    unit_code: str,
+    visitor_name: str,
+    vehicle_plate: str,
+    visit_date: str,
+    purpose: str,
+) -> int:
+    cur = con.execute(
+        """
+        INSERT INTO visitor_preregistrations(
+            reference_no, property_id, unit_id, unit_code, visitor_name, vehicle_plate, visit_date, purpose, status, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'expected', ?)
+        """,
+        (reference_no, property_id, unit_id, unit_code, visitor_name, vehicle_plate, visit_date, purpose, time.time()),
+    )
+    return int(cur.lastrowid)
+
+
+def list_visitor_preregs(*, status: str | None = None) -> list[dict]:
+    clause = "WHERE v.status = ?" if status else ""
+    params = (status,) if status else ()
+    with session() as con:
+        rows = con.execute(
+            f"""
+            SELECT v.*, p.code AS property_code
+            FROM visitor_preregistrations v
+            JOIN properties p ON p.id = v.property_id
+            {clause}
+            ORDER BY v.id DESC
+            LIMIT 100
+            """,
+            params,
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def update_visitor_prereg_status(con: sqlite3.Connection, visitor_id: int, status: str) -> dict | None:
+    con.execute("UPDATE visitor_preregistrations SET status = ? WHERE id = ?", (status, visitor_id))
+    row = con.execute(
+        "SELECT v.*, p.code AS property_code FROM visitor_preregistrations v JOIN properties p ON p.id = v.property_id WHERE v.id = ?",
+        (visitor_id,),
+    ).fetchone()
+    return dict(row) if row else None

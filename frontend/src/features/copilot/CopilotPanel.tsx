@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Send, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { Mic, MicOff, Send, ThumbsDown, ThumbsUp } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import type { AiCard, CopilotChatResponse, RagSource } from "../../types";
 import { InteractiveAiCards } from "../../components/InteractiveAiCards";
@@ -34,8 +34,57 @@ export function CopilotPanel({
   const [activeConvId, setActiveConvId] = useState<number | null>(conversationId);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<"en-MY" | "ms-MY">("en-MY");
   const [error, setError] = useState("");
   const [rated, setRated] = useState<Record<number, number>>({});
+  const recRef = useRef<{ stop: () => void } | null>(null);
+
+  function toggleVoice() {
+    if (listening) {
+      recRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const w = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setError("Live voice dictation requires Chrome or Edge Web Speech support; please type your question below.");
+      return;
+    }
+    setError("");
+    const rec = new SpeechRec();
+    rec.lang = voiceLang;
+    rec.interimResults = false;
+    rec.onresult = (ev) => {
+      const text = ev.results?.[0]?.[0]?.transcript || "";
+      if (text) setInput((prev) => (prev ? `${prev} ${text}` : text));
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    recRef.current = rec;
+    setListening(true);
+    rec.start();
+  }
 
   async function sendQuestion(qText: string) {
     const q = qText.trim();
@@ -179,6 +228,24 @@ export function CopilotPanel({
       </div>
 
       <form onSubmit={onSubmit} className="row-actions" style={{ borderTop: "1px solid var(--border)", paddingTop: "0.75rem" }}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => setVoiceLang((l) => (l === "en-MY" ? "ms-MY" : "en-MY"))}
+          title="Switch voice dictation language (EN / BM)"
+          aria-label="Toggle voice language"
+        >
+          {voiceLang === "en-MY" ? "EN" : "BM"}
+        </button>
+        <button
+          type="button"
+          className={`btn btn-sm ${listening ? "btn-danger" : ""}`}
+          onClick={toggleVoice}
+          aria-label={listening ? "Stop voice input" : "Start voice input"}
+          title={listening ? "Stop voice dictation" : "Dictate question"}
+        >
+          {listening ? <MicOff size={15} /> : <Mic size={15} />}
+        </button>
         <input
           className="input"
           style={{ flex: 1 }}

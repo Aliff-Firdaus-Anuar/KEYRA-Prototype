@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { Check, QrCode, X } from "lucide-react";
 import { apiFetch, formatRM } from "../../api/client";
 import type { Unit360 } from "../../types";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -10,6 +11,7 @@ interface Unit360DrawerProps {
 }
 
 export function Unit360Drawer({ unitId, onClose }: Unit360DrawerProps) {
+  const [copiedQr, setCopiedQr] = useState(false);
   const { data, isLoading, error } = useQuery({
     queryKey: ["unit-360", unitId],
     queryFn: () => apiFetch<Unit360>(`/api/units/${unitId}/360`),
@@ -33,6 +35,22 @@ export function Unit360Drawer({ unitId, onClose }: Unit360DrawerProps) {
             <h2 className="modal-title" style={{ marginTop: 4 }}>
               {data ? `${data.property.code} · ${data.unit.unit_code}` : "Loading unit..."}
             </h2>
+            {data && (
+              <div className="row-actions" style={{ marginTop: "0.45rem" }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(`${window.location.origin}/portal/${data.unit.unit_code}`);
+                    setCopiedQr(true);
+                    window.setTimeout(() => setCopiedQr(false), 2000);
+                  }}
+                >
+                  {copiedQr ? <Check size={13} /> : <QrCode size={13} />}
+                  {copiedQr ? "Portal URL Copied" : "Copy Tenant QR Portal Link"}
+                </button>
+              </div>
+            )}
           </div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close drawer">
             <X size={18} />

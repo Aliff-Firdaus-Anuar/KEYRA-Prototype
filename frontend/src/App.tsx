@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { LoginPage } from "./features/auth/LoginPage";
 import { IntroPage } from "./features/intro/IntroPage";
 import { OpeningVideoPage } from "./features/intro/OpeningVideoPage";
+import { TenantPortalPage } from "./features/portal/TenantPortalPage";
 import { AppShell } from "./components/AppShell";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { PropertiesPage } from "./features/properties/PropertiesPage";
@@ -50,10 +51,12 @@ function AppRoutes() {
 
   return (
     <Routes>
-      {/* Public animated showcase, cinema video intro -> chat, and sign-in */}
+      {/* Public animated showcase, cinema video intro -> chat, tenant QR portal, and sign-in */}
       <Route path="/" element={<IntroPage />} />
       <Route path="/intro" element={<IntroPage />} />
       <Route path="/launch" element={<OpeningVideoPage />} />
+      <Route path="/portal" element={<TenantPortalPage />} />
+      <Route path="/portal/:unitCode" element={<TenantPortalPage />} />
       <Route path="/login" element={<LoginPage />} />
 
       {/* Protected Operational Workspaces */}

@@ -70,9 +70,14 @@ export function DashboardPage() {
         </div>
         <div className="row-actions">
           {user?.role !== "maintenance_tech" && (
-            <a className="btn" href="/api/reports/board-pack.xlsx" download>
-              <Download size={15} /> Board Pack (.xlsx)
-            </a>
+            <>
+              <a className="btn" href="/api/reports/board-pack.xlsx" download>
+                <Download size={15} /> Board Pack (.xlsx)
+              </a>
+              <a className="btn" href="/api/reports/board-pack.pdf" download>
+                <Download size={15} /> Board Pack (.pdf)
+              </a>
+            </>
           )}
           <button type="button" className="btn" onClick={() => navigate("/approvals")}>
             Approvals ({s?.pending_approvals_count ?? 0})
