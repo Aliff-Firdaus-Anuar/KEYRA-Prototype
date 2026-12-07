@@ -107,6 +107,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       void qc.invalidateQueries({ queryKey: ["tasks-hub"] });
       void qc.invalidateQueries({ queryKey: ["system-ops-overview"] });
       void qc.invalidateQueries({ queryKey: ["war-room-missions"] });
+      void qc.invalidateQueries({ queryKey: ["bi-dataset"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      void qc.invalidateQueries({ queryKey: ["training-rag-status"] });
     };
     return () => es.close();
   }, [user, qc]);

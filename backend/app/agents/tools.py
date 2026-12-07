@@ -6,7 +6,16 @@ import json
 import re
 from datetime import date, timedelta
 
-from services import approvals_service, finance_service, leasing_service, maintenance_service, portfolio_service
+from services import (
+    analytics_service,
+    approvals_service,
+    finance_service,
+    leasing_service,
+    maintenance_service,
+    portfolio_service,
+    system_ops_service,
+    tasks_service,
+)
 from services.errors import AppError
 from services.rag import ollama_client, readers
 
@@ -318,3 +327,91 @@ def tool_triage_defect_photo(image_bytes: bytes, filename: str, note: str = "", 
     card = tool_triage_maintenance(triage_text, unit_code=unit_code)
     card["vision_notes"] = triage_text[:300]
     return card
+
+
+def tool_portfolio_kpi_snapshot() -> dict:
+    """Return live portfolio KPI metrics and per-property breakdown."""
+    bi = analytics_service.get_bi_dataset()
+    k = bi.get("kpis") or {}
+    props = [
+        {
+            "property_code": p.get("property_code"),
+            "property_name": p.get("property_name"),
+            "occupancy_pct": round(float(p.get("occupancy_pct") or 0.0), 1),
+            "monthly_rent_roll_rm": round(float(p.get("monthly_rent_roll_rm") or 0.0), 2),
+            "arrears_rm": round(float(p.get("arrears_rm") or 0.0), 2),
+        }
+        for p in (bi.get("by_property") or [])[:4]
+    ]
+    return {
+        "type": "PortfolioKpiCard",
+        "occupancy_pct": round(float(k.get("occupancy_pct") or 0.0), 1),
+        "occupied_units": int(k.get("occupied_units") or 0),
+        "total_units": int(k.get("total_units") or 0),
+        "monthly_rent_roll_rm": round(float(k.get("monthly_rent_roll_rm") or 0.0), 2),
+        "total_arrears_rm": round(float(k.get("total_arrears_rm") or 0.0), 2),
+        "total_deposits_rm": round(float(k.get("total_deposits_rm") or 0.0), 2),
+        "open_work_orders": int(k.get("open_work_orders") or 0),
+        "sla_compliance_pct": round(float(k.get("sla_compliance_pct") or 0.0), 1),
+        "by_property": props,
+    }
+
+
+def tool_lease_expiry_radar() -> dict:
+    """Return 90-day expiring leases, pending handovers, and 30-day deposit refunds due."""
+    alerts = leasing_service.get_lifecycle_alerts()
+    expiring = alerts.get("expiring_90d") or []
+    handovers = alerts.get("pending_handovers") or []
+    refunds = alerts.get("refunds_due_30d") or []
+    items = [
+        {
+            "lease_no": it.get("lease_no"),
+            "unit_code": it.get("unit_code"),
+            "tenant_name": it.get("tenant_company") or it.get("tenant_name") or "Tenant",
+            "end_date": it.get("end_date"),
+            "days_remaining": it.get("days_remaining"),
+        }
+        for it in expiring[:5]
+    ]
+    return {
+        "type": "LeaseRadarCard",
+        "expiring_count": len(expiring),
+        "pending_handover_count": len(handovers),
+        "refunds_due_count": len(refunds),
+        "expiring_items": items,
+    }
+
+
+def tool_security_ops_pulse(actor: dict) -> dict | None:
+    """Admin/PMO-only 24h security, backup, skills, and RAG health pulse."""
+    if actor.get("role") not in ("super_admin", "pmo_manager"):
+        return None
+    ov = system_ops_service.get_system_ops_overview()
+    sec = ov.get("security_24h") or {}
+    bkp = ov.get("backup_scheduler") or {}
+    rag = ov.get("rag_stats") or {}
+    return {
+        "type": "SecurityPulseCard",
+        "threat_level": str(sec.get("threat_level") or "normal"),
+        "total_events_24h": int(sec.get("total_events_24h") or 0),
+        "failed_logins_24h": int(sec.get("failed_logins_24h") or 0),
+        "rbac_denials_24h": int(sec.get("rbac_denials_24h") or 0),
+        "active_sessions_count": int(sec.get("active_sessions_count") or 0),
+        "backup_snapshots": int(bkp.get("total_snapshots") or 0),
+        "skills_count": int(ov.get("skills_count") or 0),
+        "documents_total": int(rag.get("documents_total") or 0),
+    }
+
+
+def tool_draft_task_action(text: str, unit_code: str | None = None) -> dict:
+    """Parse task shortcuts into a HITL confirmation card without mutating SQLite."""
+    cleaned = re.sub(r"^/(?:task|todo)\s*", "", (text or "").strip(), flags=re.IGNORECASE)
+    parsed = tasks_service.parse_shortcuts(cleaned)
+    return {
+        "type": "TaskDraftCard",
+        "title": (parsed.get("title") or cleaned or "Follow-up Operational Task")[:160],
+        "category": parsed.get("category") or "operations",
+        "priority": parsed.get("priority") or "normal",
+        "due_date": parsed.get("due_date") or "",
+        "unit_code": parsed.get("unit_code") or unit_code or "",
+    }

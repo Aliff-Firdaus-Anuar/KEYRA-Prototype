@@ -450,8 +450,24 @@ export interface BackupEntry {
 }
 
 export interface AiCard {
-  type: "Unit360Card" | "SlaStatusCard" | "DepositRefundCard" | "ApprovalGateCard" | "DraftNoticeCard";
+  type:
+    | "Unit360Card"
+    | "SlaStatusCard"
+    | "DepositRefundCard"
+    | "ApprovalGateCard"
+    | "DraftNoticeCard"
+    | "PortfolioKpiCard"
+    | "LeaseRadarCard"
+    | "SecurityPulseCard"
+    | "TaskDraftCard";
   [key: string]: unknown;
+}
+
+export interface AgentStep {
+  step: string;
+  tool: string;
+  status: string;
+  detail: string;
 }
 
 export interface RagSource {
@@ -474,6 +490,8 @@ export interface CopilotChatResponse {
   cache_hit: boolean;
   rag_engine?: string;
   contextualized?: boolean;
+  agent_steps?: AgentStep[];
+  follow_ups?: string[];
   lang: "en" | "ms";
   tools_called: string[];
   latency_ms: number;

@@ -166,6 +166,7 @@ def login(email: str, password: str, ip: str = "", user_agent: str = "") -> tupl
                 public_user = users_repo.get_by_id(con, user_row["id"]) or {}
 
     if err is not None:
+        event_bus.publish("security_event", {"kind": "sign_in_failed", "code": err.code})
         raise err
     event_bus.publish("staff_sign_in", {"user_id": public_user.get("id"), "department": public_user.get("department")})
     return raw_token, csrf_token, public_user

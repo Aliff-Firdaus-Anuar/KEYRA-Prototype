@@ -174,8 +174,8 @@ export function IntroPage() {
 
   const tabIndex = activeTab === "copilot" ? 0 : activeTab === "matrix" ? 1 : 2;
 
-  function launchOpeningVideo() {
-    navigate("/launch");
+  function enterCopilotChat() {
+    navigate(user ? "/copilot" : "/login?next=/copilot");
   }
 
   return (
@@ -258,8 +258,8 @@ export function IntroPage() {
               <button
                 type="button"
                 className="keyra-launch-btn"
-                onClick={launchOpeningVideo}
-                aria-label="Play KEYRA opening animation and enter Copilot Chat"
+                onClick={enterCopilotChat}
+                aria-label="Enter KEYRA Agentic Copilot Chat"
               >
                 <span className="keyra-launch-left">
                   <span className="keyra-launch-mark" aria-hidden="true">
@@ -268,7 +268,7 @@ export function IntroPage() {
                   <span>
                     <span className="keyra-launch-title">KEYRA</span>
                     <span className="keyra-launch-sub">
-                      Play Opening Introduction and Enter Copilot Chat
+                      Enter Agentic Copilot Chat (Offline RAG v4 + MCP Tools)
                     </span>
                   </span>
                 </span>
@@ -296,16 +296,16 @@ export function IntroPage() {
               <div className="intro-mascot-copy">
                 <strong>Meet KEYRA, Your Glenmarie AI Operator</strong>
                 <span>
-                  Press the KEYRA launch button to watch the briefing film and step directly into Copilot Chat.
+                  Press Launch KEYRA to step directly into the offline Agentic Copilot Chat with MCP tools &amp; SOP memory.
                 </span>
               </div>
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
-                onClick={launchOpeningVideo}
+                onClick={enterCopilotChat}
                 style={{ flexShrink: 0 }}
               >
-                <Play size={13} /> Watch
+                <MessageSquare size={13} /> Open Chat
               </button>
             </div>
 
@@ -404,9 +404,9 @@ export function IntroPage() {
               )}
 
               <div className="app-frame-foot">
-                <span>Press KEYRA to watch the briefing film and launch Chat</span>
-                <button type="button" className="btn btn-primary" onClick={launchOpeningVideo}>
-                  <Play size={13} />
+                <span>Launch KEYRA to query live ledgers, MCP tools &amp; SOPs</span>
+                <button type="button" className="btn btn-primary" onClick={enterCopilotChat}>
+                  <MessageSquare size={13} />
                   <span>KEYRA</span>
                 </button>
               </div>
@@ -558,8 +558,8 @@ export function IntroPage() {
             <div className="faq-item">
               <h3>What happens when I press the KEYRA button?</h3>
               <p>
-                KEYRA launches the full-screen introduction briefing video (KEYRA_opening_animation.mp4) with sound and
-                skip controls. When the film finishes, it routes you directly into Copilot Chat.
+                KEYRA takes you straight into the on-premise Agentic Copilot Chat workspace backed by Offline Hybrid
+                RAG v4, live SQLite unit ledgers, and scoped MCP operational tools.
               </p>
             </div>
 
@@ -599,16 +599,16 @@ export function IntroPage() {
             Enter <em>KEYRA</em> and command your portfolio.
           </h2>
           <p>
-            Watch the opening briefing animation and step straight into the verified PropOS Copilot Chat.
+            Step straight into KEYRA Agentic Copilot Chat with offline SOP citations, MCP tools, and live ledgers.
           </p>
-          <button type="button" className="keyra-launch-btn" onClick={launchOpeningVideo}>
+          <button type="button" className="keyra-launch-btn" onClick={enterCopilotChat}>
             <span className="keyra-launch-left">
               <span className="keyra-launch-mark" aria-hidden="true">
-                <Play size={18} fill="currentColor" />
+                <MessageSquare size={18} />
               </span>
               <span>
                 <span className="keyra-launch-title">KEYRA</span>
-                <span className="keyra-launch-sub">Launch Introduction Film and Copilot Chat</span>
+                <span className="keyra-launch-sub">Launch Agentic Copilot Chat</span>
               </span>
             </span>
             <span className="keyra-launch-arrow" aria-hidden="true">

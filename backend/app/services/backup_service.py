@@ -17,6 +17,7 @@ import config
 from db.connection import session
 from db.schema import SCHEMA_VERSION
 from repositories import audit_repo
+from services import event_bus
 from services.errors import AppError
 
 _SAFE_BACKUP_NAME = re.compile(r"^[A-Za-z0-9_.-]+\.zip$")
@@ -86,6 +87,7 @@ def create_backup(actor: dict, ip: str = "") -> dict:
             detail_redacted=f"sha256={digest[:16]}",
             ip=ip,
         )
+    event_bus.publish("security_event", {"kind": "backup_created", "filename": filename})
     return {**manifest, "zip_size_bytes": target_zip.stat().st_size}
 
 

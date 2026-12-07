@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, CheckCircle2, Cpu, DatabaseBackup, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Activity, CheckCircle2, Cpu, DatabaseBackup, FilterX, Radio, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { ClusteredColumnChart, InteractiveDonutChart, LiveAreaTimelineChart } from "../../components/DataViz";
 import type { AuditEvent } from "../../types";
 
 interface SkillEntry {
@@ -55,6 +56,17 @@ interface SystemOpsOverview {
     chat_model: string;
     embed_model: string;
   };
+  telemetry_24h?: {
+    hourly: Array<{
+      hour_label: string;
+      total_events: number;
+      alert_events: number;
+      ai_queries: number;
+      avg_latency_ms: number;
+    }>;
+    action_breakdown_24h: Array<{ action: string; count: number }>;
+    ai_intent_breakdown_24h: Array<{ intent: string; count: number; avg_latency_ms: number }>;
+  };
 }
 
 interface AuditCheckResult {
@@ -71,6 +83,7 @@ export function SystemOpsPage() {
   const isSuper = user?.role === "super_admin";
 
   const [skillCategory, setSkillCategory] = useState("All");
+  const [actionFilter, setActionFilter] = useState<string | null>(null);
   const [auditReport, setAuditReport] = useState<AuditCheckResult | null>(null);
   const [auditing, setAuditing] = useState(false);
   const [backupNotice, setBackupNotice] = useState("");
@@ -112,10 +125,20 @@ export function SystemOpsPage() {
 
   const data = overviewQ.data;
   const sec = data?.security_24h;
+  const tel = data?.telemetry_24h;
   const bkp = data?.backup_scheduler;
   const skills = (data?.skills ?? []).filter(
     (s) => skillCategory === "All" || s.category === skillCategory,
   );
+  const filteredEvents = (sec?.recent_events ?? []).filter(
+    (ev) => !actionFilter || ev.action === actionFilter,
+  );
+  const syncedTime = overviewQ.dataUpdatedAt
+    ? new Date(overviewQ.dataUpdatedAt).toLocaleTimeString()
+    : "Connecting...";
+  const donutPalette = ["var(--primary)", "var(--accent)", "var(--ok)", "var(--warn)", "var(--danger)", "var(--muted)"];
+  const hourly = tel?.hourly ?? [];
+  const totalAi24h = hourly.reduce((acc, h) => acc + h.ai_queries, 0);
 
   const threatBadge =
     sec?.threat_level === "critical"
@@ -136,7 +159,11 @@ export function SystemOpsPage() {
           </p>
         </div>
 
-        <div className="row-actions">
+        <div className="row-actions" style={{ flexWrap: "wrap", gap: "0.45rem" }}>
+          <span className="badge badge-ok" title="Server-Sent Events real-time telemetry stream">
+            <Radio size={12} /> Live 24h Real-Time SSE
+          </span>
+          <span className="badge badge-info mono tabular">Synced {syncedTime}</span>
           <button
             type="button"
             className="btn btn-secondary"
@@ -226,6 +253,75 @@ export function SystemOpsPage() {
         </div>
       </div>
 
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "1.1rem", marginBottom: "1.1rem" }}>
+        <section className="panel" aria-label="24-Hour Security Event Timeline">
+          <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}>
+            <h2 style={{ margin: 0, fontSize: "1rem" }}>24-Hour Security &amp; Intrusion Pulse</h2>
+            <span className="kpi-sub">Hourly SSE stream</span>
+          </div>
+          <LiveAreaTimelineChart
+            labels={hourly.map((h) => h.hour_label)}
+            series={[
+              { key: "events", label: "Audit Events", color: "var(--accent)", values: hourly.map((h) => h.total_events) },
+              { key: "alerts", label: "Failed / Blocked", color: "var(--danger)", values: hourly.map((h) => h.alert_events) },
+            ]}
+          />
+        </section>
+
+        <section className="panel" aria-label="24-Hour AI Copilot Activity">
+          <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}>
+            <h2 style={{ margin: 0, fontSize: "1rem" }}>24-Hour AI Copilot Queries &amp; Latency</h2>
+            <span className="badge badge-info tabular">{totalAi24h} runs / 24h</span>
+          </div>
+          <LiveAreaTimelineChart
+            labels={hourly.map((h) => h.hour_label)}
+            series={[
+              { key: "ai", label: "AI Queries", color: "var(--primary)", values: hourly.map((h) => h.ai_queries) },
+            ]}
+          />
+        </section>
+
+        <section className="panel" aria-label="24-Hour Audit Action Breakdown">
+          <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}>
+            <h2 style={{ margin: 0, fontSize: "1rem" }}>24h Audit Action Mix (Click to Filter)</h2>
+            {actionFilter && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setActionFilter(null)}>
+                <FilterX size={12} /> Clear ({actionFilter})
+              </button>
+            )}
+          </div>
+          <InteractiveDonutChart
+            centerValue={String(sec?.total_events_24h ?? 0)}
+            centerLabel="24h Events"
+            selectedKey={actionFilter}
+            onSelect={(k) => setActionFilter((prev) => (prev === k ? null : k))}
+            slices={(tel?.action_breakdown_24h ?? []).map((a, idx) => ({
+              key: a.action,
+              label: a.action,
+              value: a.count,
+              color: donutPalette[idx % donutPalette.length],
+            }))}
+          />
+        </section>
+
+        <section className="panel" aria-label="Vault Documents & AI Intents">
+          <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}>
+            <h2 style={{ margin: 0, fontSize: "1rem" }}>Vault Coverage by Department</h2>
+            <span className="kpi-sub">Indexed Markdown + Intents</span>
+          </div>
+          <ClusteredColumnChart
+            primaryLabel="Vault Documents"
+            primaryColor="var(--ok)"
+            items={(data?.rag_stats.by_department ?? []).slice(0, 6).map((d) => ({
+              key: d.department,
+              label: d.department,
+              primary: d.count,
+              primaryText: String(d.count),
+            }))}
+          />
+        </section>
+      </div>
+
       <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="24-Hour Security Event Feed">
         <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.85rem" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -252,7 +348,7 @@ export function SystemOpsPage() {
               </tr>
             </thead>
             <tbody>
-              {(sec?.recent_events ?? []).slice(0, 18).map((ev) => (
+              {filteredEvents.slice(0, 18).map((ev) => (
                 <tr key={ev.id}>
                   <td className="mono tabular">{new Date(ev.ts * 1000).toLocaleString()}</td>
                   <td>{ev.actor_email || "system"}</td>
@@ -266,7 +362,7 @@ export function SystemOpsPage() {
                   <td className="mono">{ev.ip || "127.0.0.1"}</td>
                 </tr>
               ))}
-              {sec && sec.recent_events.length === 0 && (
+              {sec && filteredEvents.length === 0 && (
                 <tr>
                   <td colSpan={6} style={{ color: "var(--muted)" }}>
                     No audit events recorded yet.

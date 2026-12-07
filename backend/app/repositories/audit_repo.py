@@ -163,3 +163,91 @@ def count_sample_template_docs() -> int:
             "SELECT COUNT(*) AS c FROM documents WHERE status = 'indexed' AND doc_type = 'sample_template'"
         ).fetchone()
     return int(row["c"]) if row else 0
+
+
+def get_telemetry_timeseries_24h() -> dict:
+    """Build 24 hourly telemetry buckets + action & AI intent breakdowns from audit_log and agent_runs."""
+    from datetime import datetime
+
+    now = time.time()
+    cur_hour_start = int(now // 3600) * 3600
+    window_start = cur_hour_start - 23 * 3600
+
+    buckets: dict[int, dict] = {}
+    for idx in range(24):
+        b_ts = window_start + idx * 3600
+        buckets[b_ts] = {
+            "hour_ts": b_ts,
+            "hour_label": datetime.fromtimestamp(b_ts).strftime("%H:00"),
+            "total_events": 0,
+            "alert_events": 0,
+            "ai_queries": 0,
+            "latency_sum": 0,
+        }
+
+    with session() as con:
+        audit_rows = con.execute(
+            "SELECT ts, action, result FROM audit_log WHERE ts >= ?",
+            (float(window_start),),
+        ).fetchall()
+        agent_rows = con.execute(
+            "SELECT created_at, intent, latency_ms FROM agent_runs WHERE created_at >= ?",
+            (float(window_start),),
+        ).fetchall()
+        action_rows = con.execute(
+            """
+            SELECT action, COUNT(*) AS count
+            FROM audit_log
+            WHERE ts >= ?
+            GROUP BY action
+            ORDER BY count DESC
+            LIMIT 6
+            """,
+            (float(window_start),),
+        ).fetchall()
+        intent_rows = con.execute(
+            """
+            SELECT intent, COUNT(*) AS count, ROUND(AVG(latency_ms), 0) AS avg_latency_ms
+            FROM agent_runs
+            WHERE created_at >= ?
+            GROUP BY intent
+            ORDER BY count DESC
+            LIMIT 6
+            """,
+            (float(window_start),),
+        ).fetchall()
+
+    for r in audit_rows:
+        bts = int(float(r["ts"]) // 3600) * 3600
+        if bts in buckets:
+            buckets[bts]["total_events"] += 1
+            act = str(r["action"] or "")
+            if r["result"] != "ok" or any(k in act for k in ("fail", "denied", "blocked", "lock")):
+                buckets[bts]["alert_events"] += 1
+
+    for r in agent_rows:
+        bts = int(float(r["created_at"]) // 3600) * 3600
+        if bts in buckets:
+            buckets[bts]["ai_queries"] += 1
+            buckets[bts]["latency_sum"] += int(r["latency_ms"] or 0)
+
+    hourly: list[dict] = []
+    for b_ts in sorted(buckets.keys()):
+        b = buckets[b_ts]
+        avg_lat = round(b["latency_sum"] / b["ai_queries"]) if b["ai_queries"] > 0 else 0
+        hourly.append({
+            "hour_label": b["hour_label"],
+            "total_events": b["total_events"],
+            "alert_events": b["alert_events"],
+            "ai_queries": b["ai_queries"],
+            "avg_latency_ms": avg_lat,
+        })
+
+    return {
+        "hourly": hourly,
+        "action_breakdown_24h": [dict(r) for r in action_rows],
+        "ai_intent_breakdown_24h": [
+            {"intent": r["intent"], "count": int(r["count"]), "avg_latency_ms": int(r["avg_latency_ms"] or 0)}
+            for r in intent_rows
+        ],
+    }

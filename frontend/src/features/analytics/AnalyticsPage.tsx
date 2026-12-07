@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, FilterX, SlidersHorizontal } from "lucide-react";
+import { Download, FilterX, Radio, SlidersHorizontal } from "lucide-react";
 import { apiFetch, formatRM } from "../../api/client";
+import { ClusteredColumnChart, InteractiveDonutChart } from "../../components/DataViz";
 import { StatusBadge } from "../../components/StatusBadge";
 import type { OccupancyStatus } from "../../types";
 
@@ -86,7 +87,7 @@ export function AnalyticsPage() {
   const maxPropRent = Math.max(1, ...(d?.by_property ?? []).map((p) => p.monthly_rent_roll_rm));
   const maxArrears = Math.max(1, ...(d?.arrears_buckets ?? []).map((b) => b.amount_rm));
   const maxTradeCost = Math.max(1, ...(d?.maintenance_by_trade ?? []).map((t) => t.est_cost_rm));
-  const totalMixCount = Math.max(1, (d?.occupancy_mix ?? []).reduce((acc, m) => acc + m.count, 0));
+  const totalMixUnits = (d?.occupancy_mix ?? []).reduce((acc, m) => acc + m.count, 0);
 
   function clearSlicers() {
     setPropFilter("");
@@ -106,7 +107,10 @@ export function AnalyticsPage() {
           </p>
         </div>
 
-        <div className="row-actions">
+        <div className="row-actions" style={{ flexWrap: "wrap", gap: "0.45rem" }}>
+          <span className="badge badge-ok" title="Cross-filtered BI canvas syncs live via SSE">
+            <Radio size={12} /> Live Real-Time SSE
+          </span>
           <a className="btn" href="/api/reports/board-pack.xlsx" download>
             <Download size={15} /> Excel (.xlsx)
           </a>
@@ -292,61 +296,48 @@ export function AnalyticsPage() {
           </div>
         </section>
 
-        {/* Visual 3: Clickable Occupancy Mix */}
+        {/* Visual 3: Interactive Power BI Donut Mix */}
         <section className="panel" aria-label="Occupancy Mix Breakdown">
           <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.85rem" }}>
-            <h2 style={{ margin: 0, fontSize: "1rem" }}>Unit Status Mix</h2>
-            <span className="kpi-sub">Click status to slice</span>
+            <h2 style={{ margin: 0, fontSize: "1rem" }}>Unit Status Mix Donut</h2>
+            <span className="kpi-sub">Click slice to cross-filter</span>
           </div>
-          <div style={{ display: "flex", height: "14px", borderRadius: "999px", overflow: "hidden", marginBottom: "0.9rem", background: "var(--surface-2)" }}>
-            {(d?.occupancy_mix ?? []).map((m) => (
-              <div
-                key={m.status}
-                title={`${m.status}: ${m.count} units`}
-                style={{
-                  width: `${(m.count / totalMixCount) * 100}%`,
-                  background: STATUS_COLORS[m.status] || "var(--accent)",
-                }}
-              />
-            ))}
+          <InteractiveDonutChart
+            centerValue={String(totalMixUnits)}
+            centerLabel="Total Units"
+            selectedKey={statusFilter || null}
+            onSelect={(st) => setStatusFilter(statusFilter === st ? "" : st)}
+            slices={(d?.occupancy_mix ?? []).map((m) => ({
+              key: m.status,
+              label: m.status,
+              value: m.count,
+              color: STATUS_COLORS[m.status] || "var(--accent)",
+            }))}
+          />
+        </section>
+
+        {/* Visual 3B: Clustered Column Rent Roll vs Arrears */}
+        <section className="panel" aria-label="Rent Roll vs Arrears Column Comparison">
+          <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.85rem" }}>
+            <h2 style={{ margin: 0, fontSize: "1rem" }}>Rent Roll vs Overdue Arrears</h2>
+            <span className="kpi-sub">Click property to cross-filter</span>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-            {(d?.occupancy_mix ?? []).map((m) => {
-              const active = statusFilter === m.status;
-              return (
-                <button
-                  key={m.status}
-                  type="button"
-                  onClick={() => setStatusFilter(active ? "" : m.status)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "0.45rem 0.65rem",
-                    borderRadius: "var(--radius-sm)",
-                    border: active ? "1px solid var(--border-brass)" : "1px solid var(--border)",
-                    background: active ? "var(--primary-soft)" : "var(--bg-elevated)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
-                    <span
-                      style={{
-                        width: "8px",
-                        height: "8px",
-                        borderRadius: "50%",
-                        background: STATUS_COLORS[m.status] || "var(--accent)",
-                      }}
-                    />
-                    <span className="mono">{m.status}</span>
-                  </span>
-                  <span className="mono tabular" style={{ fontSize: "0.82rem" }}>
-                    {m.count} units · {formatRM(m.monthly_rent_rm)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <ClusteredColumnChart
+            primaryLabel="Monthly Rent Roll"
+            secondaryLabel="Overdue Arrears"
+            primaryColor="var(--primary)"
+            secondaryColor="var(--danger)"
+            selectedKey={propFilter || null}
+            onSelect={(code) => setPropFilter(propFilter === code ? "" : code)}
+            items={(d?.by_property ?? []).map((p) => ({
+              key: p.property_code,
+              label: p.property_code,
+              primary: p.monthly_rent_roll_rm,
+              secondary: p.arrears_rm,
+              primaryText: formatRM(p.monthly_rent_roll_rm),
+              secondaryText: formatRM(p.arrears_rm),
+            }))}
+          />
         </section>
 
         {/* Visual 4: Maintenance Spend by Trade */}

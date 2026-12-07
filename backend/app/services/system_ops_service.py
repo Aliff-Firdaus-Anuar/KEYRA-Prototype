@@ -7,7 +7,7 @@ from pathlib import Path
 
 from db.connection import session
 from repositories import audit_repo, rag_repo
-from services import backup_service
+from services import backup_service, event_bus
 from services.rag import ollama_client
 
 _SKILL_CATEGORIES: dict[str, str] = {
@@ -85,6 +85,7 @@ def list_installed_skills() -> list[dict]:
 def get_system_ops_overview() -> dict:
     skills = list_installed_skills()
     sec = audit_repo.get_security_metrics_24h()
+    telemetry = audit_repo.get_telemetry_timeseries_24h()
     rag_stats = audit_repo.get_rag_inventory_stats()
     backup_status = backup_service.get_scheduler_status()
     recent_runs = rag_repo.list_agent_runs(limit=20)
@@ -92,6 +93,7 @@ def get_system_ops_overview() -> dict:
         "skills": skills,
         "skills_count": len(skills),
         "security_24h": sec,
+        "telemetry_24h": telemetry,
         "rag_stats": rag_stats,
         "backup_scheduler": backup_status,
         "recent_agent_runs": recent_runs,
@@ -162,4 +164,5 @@ def run_live_audit(actor: dict, ip: str = "") -> dict:
             detail_redacted=f"overall={overall} skills={len(skills)}",
             ip=ip,
         )
+    event_bus.publish("security_event", {"kind": "system_audit_run", "overall": overall})
     return {"overall": overall, "checked_at": time.time(), "checks": checks}

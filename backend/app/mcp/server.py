@@ -14,7 +14,7 @@ from mcp.server.fastmcp import FastMCP  # noqa: E402
 import config  # noqa: E402
 from db.schema import init_db  # noqa: E402
 from agents import tools  # noqa: E402
-from services import leasing_service, maintenance_service  # noqa: E402
+from services import leasing_service, maintenance_service, training_service  # noqa: E402
 from services.rag import rag_service  # noqa: E402
 
 mcp = FastMCP(
@@ -74,6 +74,28 @@ def keyra_list_open_work_orders() -> list[dict]:
         w for w in maintenance_service.list_work_orders()
         if w["status"] not in ("resolved", "closed")
     ]
+
+
+@mcp.tool()
+def keyra_get_portfolio_kpis() -> dict:
+    """Return live portfolio KPI metrics, rent roll, arrears, and property occupancy breakdown."""
+    _ensure_ready()
+    return tools.tool_portfolio_kpi_snapshot()
+
+
+@mcp.tool()
+def keyra_get_security_pulse() -> dict:
+    """Return 24-hour security telemetry, backup snapshots, and RAG inventory (Super Admin / PMO only)."""
+    _ensure_ready()
+    pulse = tools.tool_security_ops_pulse(_mcp_actor())
+    return pulse or {"error": "Forbidden: Super Admin or PMO Manager role required for security ops telemetry."}
+
+
+@mcp.tool()
+def keyra_get_rag_training_status() -> dict:
+    """Return Offline Advanced RAG v4 status, local Ollama models, and curated training pair metrics."""
+    _ensure_ready()
+    return training_service.get_rag_status()
 
 
 if __name__ == "__main__":

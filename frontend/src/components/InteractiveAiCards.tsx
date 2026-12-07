@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Copy, Send, Wrench } from "lucide-react";
+import { BarChart3, CalendarClock, CheckCircle2, Copy, PlusCircle, Send, ShieldCheck, Wrench } from "lucide-react";
 import { apiFetch, ApiError, formatRM } from "../api/client";
 import type { AiCard } from "../types";
 import { StatusBadge } from "./StatusBadge";
@@ -13,6 +13,27 @@ export function InteractiveAiCards({ cards }: { cards: AiCard[] }) {
   const [noticeDrafts, setNoticeDrafts] = useState<Record<number, string>>({});
 
   if (!cards.length) return null;
+
+  async function createTaskFromCard(c: AiCard) {
+    setActionMsg("");
+    try {
+      const res = await apiFetch<{ task: { id: number; title: string } }>("/api/tasks", {
+        method: "POST",
+        body: JSON.stringify({
+          title: String(c.title || "Operational Task"),
+          category: String(c.category || "operations"),
+          priority: String(c.priority || "normal"),
+          due_date: String(c.due_date || ""),
+          unit_code: String(c.unit_code || ""),
+        }),
+      });
+      setActionMsg(`Added Task #${res.task.id}: ${res.task.title}`);
+      await qc.invalidateQueries({ queryKey: ["tasks-hub"] });
+      await qc.invalidateQueries({ queryKey: ["proactive-alerts"] });
+    } catch (err) {
+      setActionMsg(err instanceof ApiError ? err.message : "Could not create task.");
+    }
+  }
 
   async function createWorkOrderFromCard(c: AiCard) {
     setActionMsg("");
@@ -218,6 +239,140 @@ export function InteractiveAiCards({ cards }: { cards: AiCard[] }) {
                   <span className="tabular">{formatRM(it.amount_rm)}</span>
                 </div>
               ))}
+            </div>
+          );
+        }
+
+        if (c.type === "PortfolioKpiCard") {
+          const props = (c.by_property as Array<{ property_code: string; property_name: string; occupancy_pct: number; monthly_rent_roll_rm: number }>) ?? [];
+          return (
+            <div key={idx} className="ai-card" data-tone="brass">
+              <div className="row-actions" style={{ justifyContent: "space-between" }}>
+                <strong style={{ fontSize: "0.88rem", color: "var(--text-strong)" }}>
+                  <BarChart3 size={14} style={{ marginRight: "0.4rem", verticalAlign: "middle" }} />
+                  Live Portfolio KPI Snapshot
+                </strong>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate("/analytics")}>
+                  Open BI Studio
+                </button>
+              </div>
+              <div className="kv-grid" style={{ padding: "0.5rem 0" }}>
+                <div>
+                  <div className="kv-label">Occupancy</div>
+                  <div className="kv-val tabular">{String(c.occupancy_pct)}% ({String(c.occupied_units)}/{String(c.total_units)})</div>
+                </div>
+                <div>
+                  <div className="kv-label">Monthly Rent Roll</div>
+                  <div className="kv-val tabular">{formatRM(Number(c.monthly_rent_roll_rm))}</div>
+                </div>
+                <div>
+                  <div className="kv-label">Overdue Arrears</div>
+                  <div className="kv-val tabular" style={{ color: Number(c.total_arrears_rm) > 0 ? "var(--danger)" : "var(--ok)" }}>
+                    {formatRM(Number(c.total_arrears_rm))}
+                  </div>
+                </div>
+                <div>
+                  <div className="kv-label">SLA Compliance</div>
+                  <div className="kv-val tabular">{String(c.sla_compliance_pct)}% ({String(c.open_work_orders)} open)</div>
+                </div>
+              </div>
+              {props.map((p) => (
+                <div key={p.property_code} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", color: "var(--muted)" }}>
+                  <span className="mono">{p.property_code} · {p.property_name}</span>
+                  <span className="tabular">{p.occupancy_pct}% · {formatRM(p.monthly_rent_roll_rm)}</span>
+                </div>
+              ))}
+            </div>
+          );
+        }
+
+        if (c.type === "LeaseRadarCard") {
+          const expItems = (c.expiring_items as Array<{ lease_no: string; unit_code: string; tenant_name: string; end_date: string; days_remaining: number }>) ?? [];
+          return (
+            <div key={idx} className="ai-card" data-tone="sky">
+              <div className="row-actions" style={{ justifyContent: "space-between" }}>
+                <strong style={{ fontSize: "0.88rem", color: "var(--text-strong)" }}>
+                  <CalendarClock size={14} style={{ marginRight: "0.4rem", verticalAlign: "middle" }} />
+                  90-Day Lease &amp; Refund Radar
+                </strong>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate("/tenancies")}>
+                  Open Tenancies
+                </button>
+              </div>
+              <div className="row-actions" style={{ gap: "0.45rem", flexWrap: "wrap", padding: "0.35rem 0" }}>
+                <span className="badge badge-warn tabular">Expiring (90d): {String(c.expiring_count)}</span>
+                <span className="badge badge-info tabular">Handovers: {String(c.pending_handover_count)}</span>
+                <span className="badge badge-ok tabular">Refunds (30d): {String(c.refunds_due_count)}</span>
+              </div>
+              {expItems.map((it) => (
+                <div key={it.lease_no} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem", gap: "0.5rem" }}>
+                  <span><strong className="mono">{it.unit_code}</strong> · {it.tenant_name}</span>
+                  <span className="mono tabular" style={{ color: "var(--muted)" }}>{it.end_date} ({it.days_remaining}d)</span>
+                </div>
+              ))}
+            </div>
+          );
+        }
+
+        if (c.type === "SecurityPulseCard") {
+          return (
+            <div key={idx} className="ai-card" data-tone="ok">
+              <div className="row-actions" style={{ justifyContent: "space-between" }}>
+                <strong style={{ fontSize: "0.88rem", color: "var(--text-strong)" }}>
+                  <ShieldCheck size={14} style={{ marginRight: "0.4rem", verticalAlign: "middle" }} />
+                  24h Security &amp; Ops Pulse
+                </strong>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate("/system-ops")}>
+                  Open Security Ops
+                </button>
+              </div>
+              <div className="kv-grid" style={{ padding: "0.45rem 0" }}>
+                <div>
+                  <div className="kv-label">Threat Status</div>
+                  <div className="kv-val mono">{String(c.threat_level).toUpperCase()}</div>
+                </div>
+                <div>
+                  <div className="kv-label">24h Audit / Fails</div>
+                  <div className="kv-val tabular">{String(c.total_events_24h)} events · {String(c.failed_logins_24h)} fails</div>
+                </div>
+                <div>
+                  <div className="kv-label">Backups / Vault</div>
+                  <div className="kv-val tabular">{String(c.backup_snapshots)} zips · {String(c.documents_total)} docs</div>
+                </div>
+                <div>
+                  <div className="kv-label">Skills / Sessions</div>
+                  <div className="kv-val tabular">{String(c.skills_count)} skills · {String(c.active_sessions_count)} active</div>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        if (c.type === "TaskDraftCard") {
+          return (
+            <div key={idx} className="ai-card" data-tone="brass">
+              <div className="row-actions" style={{ justifyContent: "space-between" }}>
+                <strong style={{ fontSize: "0.88rem", color: "var(--text-strong)" }}>
+                  <PlusCircle size={14} style={{ marginRight: "0.4rem", verticalAlign: "middle" }} />
+                  Draft Task Hub Action
+                </strong>
+                <span className="badge badge-warn">Confirm to Save</span>
+              </div>
+              <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{String(c.title)}</div>
+              <div className="row-actions" style={{ gap: "0.4rem", flexWrap: "wrap" }}>
+                <span className="badge badge-info mono">#{String(c.category)}</span>
+                <span className="badge badge-warn">{String(c.priority)}</span>
+                {Boolean(c.due_date) && <span className="badge badge-info mono">@{String(c.due_date)}</span>}
+                {Boolean(c.unit_code) && <span className="badge badge-ok mono">unit:{String(c.unit_code)}</span>}
+              </div>
+              <div className="row-actions" style={{ gap: "0.45rem" }}>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => void createTaskFromCard(c)}>
+                  <PlusCircle size={13} /> Create Task in Hub
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate("/tasks")}>
+                  View Task Hub
+                </button>
+              </div>
             </div>
           );
         }

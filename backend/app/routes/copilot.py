@@ -19,6 +19,7 @@ class ChatIn(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: int | None = Field(default=None, gt=0)
     context_unit_id: int | None = Field(default=None, gt=0)
+    mode: str = Field(default="auto", pattern="^(auto|sop_only|data_tools)$")
 
 
 class FeedbackIn(BaseModel):
@@ -30,6 +31,11 @@ class FeedbackIn(BaseModel):
 class DocAccessIn(BaseModel):
     access_tier: str = Field(min_length=3, max_length=30)
     department: str = Field(min_length=2, max_length=40)
+
+
+@router.get("/api/copilot/capabilities")
+def capabilities(actor: dict = Depends(require_user)) -> dict:
+    return copilot.get_copilot_capabilities(actor)
 
 
 @router.get("/api/copilot/suggest")
@@ -63,6 +69,7 @@ def chat(payload: ChatIn, request: Request, actor: dict = Depends(require_user))
         actor=actor,
         conversation_id=payload.conversation_id,
         context_unit_id=payload.context_unit_id,
+        mode=payload.mode,
         ip=client_ip(request),
     )
 
