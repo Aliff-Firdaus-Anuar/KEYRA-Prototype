@@ -1,481 +1,605 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { ArrowRight, Play, ShieldCheck, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  ArrowRight,
+  Building2,
+  FileCheck2,
+  Lock,
+  MessageSquare,
+  Moon,
+  Play,
+  QrCode,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  Wrench,
+} from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 
-const MARQUEE_ITEMS = [
-  "Live Unit 360° Ledgers",
-  "Bilingual EN · BM · Manglish Copilot",
-  "Escrow Deposit & Arrears Aging",
-  "4-Hour Emergency Maintenance SLA",
-  "Level 2 Human-in-the-Loop Approvals",
-  "6-Role PDPA Vault & Step-Up Auth",
-  "Zero Cloud Fees · 100% On-Premise",
-  "XLSX Board Packs & PDF Lease Extractor",
+type FrameTabKey = "copilot" | "matrix" | "dispatch";
+
+const FLOOR_SAMPLE = [
+  { unit: "G-01", tenant: "Kopi & Co Glenmarie", status: "Occupied", badge: "badge-ok" },
+  { unit: "G-04", tenant: "Aether Pharmacy", status: "Occupied", badge: "badge-ok" },
+  { unit: "1-02", tenant: "Vertex Dental Care", status: "Renovation Hold", badge: "badge-warn" },
+  { unit: "2-01", tenant: "Nexus Cowork Hub", status: "Fit-Out Review", badge: "badge-info" },
 ];
+
+const VENDOR_DISPATCH = [
+  { vendor: "Keller Mechanical HVAC", scope: "Chiller Plant & B2 Ducting", sla: "4h Emergency", badge: "badge-danger" },
+  { vendor: "VoltGrid M&E Services", scope: "Main Switchboard & EV", sla: "24h High", badge: "badge-warn" },
+  { vendor: "ShieldFire Systems", scope: "Sprinkler & BOMBA Panel", sla: "48h Standard", badge: "badge-ok" },
+];
+
+const THESIS_TOKENS: Array<{ text: string; accent?: boolean }> = [
+  { text: "One" },
+  { text: "property" },
+  { text: "operating" },
+  { text: "system" },
+  { text: "connecting" },
+  { text: "local" },
+  { text: "SOP", accent: true },
+  { text: "intelligence,", accent: true },
+  { text: "live" },
+  { text: "unit" },
+  { text: "ledgers," },
+  { text: "four-hour", accent: true },
+  { text: "contractor", accent: true },
+  { text: "dispatch," },
+  { text: "and" },
+  { text: "zero" },
+  { text: "cloud", accent: true },
+  { text: "rent." },
+];
+
+function DigitRoller({ value, active }: { value: string; active: boolean }) {
+  const digits = value.split("");
+  return (
+    <span className="mo-cr" aria-label={value}>
+      {digits.map((ch, idx) => {
+        if (!/[0-9]/.test(ch)) {
+          return (
+            <span key={`ch-${idx}`} aria-hidden="true">
+              {ch}
+            </span>
+          );
+        }
+        const targetDigit = Number(ch);
+        return (
+          <span key={`num-${idx}`} className="mo-cr__col" aria-hidden="true">
+            <span
+              className="mo-cr__strip"
+              style={{
+                transform: active ? `translateY(-${targetDigit}em)` : "translateY(0em)",
+                transitionDelay: `${idx * 70}ms`,
+              }}
+            >
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                <span key={n}>{n}</span>
+              ))}
+            </span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
 
 export function IntroPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [scrollRatio, setScrollRatio] = useState(0);
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
-  const deckRef = useRef<HTMLDivElement | null>(null);
+
+  const [activeTab, setActiveTab] = useState<FrameTabKey>("copilot");
+  const [rollActive, setRollActive] = useState(false);
+  const [litCount, setLitCount] = useState(4);
+  const [theme, setTheme] = useState<"dark" | "light">(
+    () => (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark")
+  );
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      localStorage.setItem("keyra_theme", next);
+    } catch {
+      // Ignore storage failures in private sessions
+    }
+  }
+
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const proofRef = useRef<HTMLDivElement | null>(null);
+  const momentRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    function onScroll() {
-      const doc = document.documentElement;
-      const max = Math.max(1, doc.scrollHeight - doc.clientHeight);
-      setScrollRatio(Math.min(1, Math.max(0, window.scrollY / max)));
+    const el = shellRef.current;
+    if (!el) return;
+
+    function onPointerMove(e: PointerEvent) {
+      if (e.pointerType !== "mouse" || !el) return;
+      const x = Math.round((e.clientX / window.innerWidth) * 100);
+      const y = Math.round((e.clientY / window.innerHeight) * 100);
+      el.style.setProperty("--mx", `${x}%`);
+      el.style.setProperty("--my", `${y}%`);
     }
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    return () => window.removeEventListener("pointermove", onPointerMove);
   }, []);
 
   useEffect(() => {
-    const els = Array.from(document.querySelectorAll(".intro-reveal"));
-    if (!els.length) return;
-    const reduced =
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      document.documentElement.getAttribute("data-motion") === "off";
-    if (reduced || !("IntersectionObserver" in window)) {
-      els.forEach((el) => el.classList.add("is-visible"));
+    const target = proofRef.current;
+    if (!target) return;
+    if (document.documentElement.getAttribute("data-motion") === "off") {
+      setRollActive(true);
       return;
     }
     const io = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            io.unobserve(entry.target);
-          }
-        });
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setRollActive(true);
+          io.disconnect();
+        }
       },
-      { threshold: 0.12 },
+      { threshold: 0.25 }
     );
-    els.forEach((el, i) => {
-      (el as HTMLElement).style.transitionDelay = `${(i % 4) * 65}ms`;
-      io.observe(el);
-    });
+    io.observe(target);
     return () => io.disconnect();
   }, []);
 
-  function onDeckMove(e: MouseEvent<HTMLDivElement>) {
-    if (document.documentElement.getAttribute("data-motion") === "off") return;
-    const rect = deckRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    setTilt({ rx: -ny * 7, ry: nx * 9 });
-  }
+  useEffect(() => {
+    function updateWordHighlight() {
+      if (document.documentElement.getAttribute("data-motion") === "off") {
+        setLitCount(THESIS_TOKENS.length);
+        return;
+      }
+      const sec = momentRef.current;
+      if (!sec) return;
+      const rect = sec.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      const totalTravel = Math.max(1, rect.height - vh * 0.45);
+      const progressed = Math.min(1, Math.max(0, (vh * 0.72 - rect.top) / totalTravel));
+      const count = Math.max(3, Math.round(progressed * THESIS_TOKENS.length));
+      setLitCount(count);
+    }
 
-  function launchKeyraCinema() {
+    updateWordHighlight();
+    window.addEventListener("scroll", updateWordHighlight, { passive: true });
+    window.addEventListener("resize", updateWordHighlight, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", updateWordHighlight);
+      window.removeEventListener("resize", updateWordHighlight);
+    };
+  }, []);
+
+  const tabIndex = activeTab === "copilot" ? 0 : activeTab === "matrix" ? 1 : 2;
+
+  function launchOpeningVideo() {
     navigate("/launch");
   }
 
   return (
-    <div style={{ position: "relative", minHeight: "100vh" }}>
-      {/* Spatial Full-Bleed Motion Backdrop */}
-      <div className="spatial-stage" aria-hidden="true">
-        <video className="spatial-video" autoPlay muted loop playsInline preload="metadata">
-          <source src="/brand/bg-intro.mp4" type="video/mp4" />
+    <div ref={shellRef} className="intro-shell">
+      <div className="intro-backdrop" aria-hidden="true">
+        <video className="intro-backdrop-video" autoPlay muted loop playsInline preload="metadata">
+          <source src="/brand/Background_Introduction_KEYRA.mp4" type="video/mp4" />
         </video>
-        <div className="spatial-scrim" />
-        <div className="spatial-grid" />
+        <div className="intro-backdrop-scrim" />
+        <div className="intro-backdrop-grid" />
       </div>
 
-      {/* Scroll Progress Hairline */}
-      <div
-        className="intro-scroll-bar"
-        aria-hidden="true"
-        style={{ transform: `scaleX(${scrollRatio})` }}
-      />
-
-      {/* Floating Glass Header */}
       <header className="intro-header">
-        <div className="intro-glass-bar">
-          <a href="#top" className="intro-brand" aria-label="KEYRA V3 Home">
+        <div className="intro-header-inner">
+          <Link to="/" className="intro-brand" aria-label="KEYRA V3 Home">
             <img src="/brand/logo-mark.png" alt="KEYRA Mark" />
-            <b>KEYRA V3</b>
-            <span>Glenmarie Properties</span>
-          </a>
+            <div className="intro-brand-text">
+              <b>KEYRA V3</b>
+              <span>Glenmarie Property OS</span>
+            </div>
+          </Link>
 
-          <nav className="intro-nav" aria-label="Showcase sections">
-            <a href="#capabilities">Capabilities</a>
-            <a href="#intelligence">Document &amp; AI Studio</a>
-            <a href="#trust">Security &amp; PDPA</a>
-            <a href="#faq">FAQ</a>
-            <a href="/portal" onClick={(e) => { e.preventDefault(); navigate("/portal"); }}>Tenant QR Portal</a>
+          <nav className="intro-nav" aria-label="Landing Navigation">
+            <a href="#workspace">Workspace</a>
+            <a href="#thesis">System Architecture</a>
+            <a href="#capabilities">Core Modules</a>
+            <a href="#faq">Documentation</a>
           </nav>
 
-          <div className="row-actions">
-            {user ? (
-              <button type="button" className="btn btn-sm" onClick={() => navigate("/dashboard")}>
-                Dashboard
-              </button>
-            ) : (
-              <button type="button" className="btn btn-sm" onClick={() => navigate("/login")}>
-                Staff Sign In
-              </button>
-            )}
-            <button type="button" className="btn btn-primary btn-sm" onClick={launchKeyraCinema}>
-              <Play size={13} fill="currentColor" /> Launch KEYRA
+          <div className="intro-header-actions">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            >
+              {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
             </button>
+            <Link to="/portal" className="btn btn-ghost">
+              <QrCode size={15} />
+              <span>Tenant QR</span>
+            </Link>
+            <Link to={user ? "/dashboard" : "/login"} className="btn btn-secondary">
+              {user ? "Dashboard" : "Staff Sign In"}
+            </Link>
           </div>
         </div>
       </header>
 
       <main id="main-content" className="intro-main">
-        {/* KINETIC HERO STAGE */}
-        <section id="top" className="intro-hero">
-          <div className="intro-reveal is-visible">
-            <div className="intro-eyebrow">
-              <span className="intro-beacon" aria-hidden="true" />
-              <span>Glenmarie Property Operating System · Local AI</span>
+        <section className="intro-hero" aria-labelledby="hero-heading">
+          <div>
+            <div className="intro-eyebrow hero-fade-1">
+              <span className="intro-eyebrow-mark" aria-hidden="true" />
+              <span>Glenmarie Commercial Centre · On-Premise PropOS</span>
             </div>
 
-            <h1 className="intro-h1">
-              One intelligent brain. <em>Every property, lease &amp; RM ringgit.</em>
+            <h1 id="hero-heading" className="intro-h1">
+              <span className="hero-line-mask">
+                <span className="hero-line-inner hero-line-1">Property governance,</span>
+              </span>
+              <span className="hero-line-mask">
+                <span className="hero-line-inner hero-line-2">
+                  <em>verified SOP</em> memory,
+                </span>
+              </span>
+              <span className="hero-line-mask">
+                <span className="hero-line-inner hero-line-3">deterministic ledgers.</span>
+              </span>
             </h1>
 
-            <p className="intro-lead">
-              Meet <strong>KEYRA V3</strong> — Glenmarie Property Group&apos;s private operational cockpit.
-              Query live occupancy, compute exact deposit refunds, dispatch 4-hour emergency SLAs,
-              and ask SOPs in English, Bahasa Melayu, or Manglish — running 100% on your own servers.
+            <p className="intro-lead hero-fade-1">
+              Built for multi-unit property management. KEYRA pairs cited Glenmarie building SOP retrieval via local
+              Ollama Qwen2.5 with deterministic SQLite billing, contractor SLA routing, and strict six-role access
+              control.
             </p>
 
-            {/* LARGE PROMINENT KEYRA LAUNCH BUTTON -> VIDEO -> CHAT */}
-            <div className="intro-cta-row">
-              <div className="keyra-mega-wrap">
-                <div className="keyra-mega-aura" aria-hidden="true" />
-                <button
-                  type="button"
-                  className="keyra-mega-btn"
-                  onClick={launchKeyraCinema}
-                  aria-label="KEYRA — Watch opening animation and enter KEYRA Copilot Chat"
-                >
-                  <span className="keyra-mega-icon" aria-hidden="true">
-                    <Play size={22} fill="currentColor" />
-                  </span>
-                  <span className="keyra-mega-text">
-                    <span className="keyra-mega-word">KEYRA</span>
-                    <span className="keyra-mega-sub">Play Intro Film &amp; Enter Chat →</span>
-                  </span>
-                </button>
-              </div>
-
+            <div className="intro-launch-block hero-fade-2">
               <button
                 type="button"
-                className="btn"
-                onClick={() => navigate(user ? "/dashboard" : "/login")}
+                className="keyra-launch-btn"
+                onClick={launchOpeningVideo}
+                aria-label="Play KEYRA opening animation and enter Copilot Chat"
               >
-                {user ? "Open Management Console" : "Staff Sign In"} <ArrowRight size={15} />
+                <span className="keyra-launch-left">
+                  <span className="keyra-launch-mark" aria-hidden="true">
+                    <Play size={18} fill="currentColor" />
+                  </span>
+                  <span>
+                    <span className="keyra-launch-title">KEYRA</span>
+                    <span className="keyra-launch-sub">
+                      Play Opening Introduction and Enter Copilot Chat
+                    </span>
+                  </span>
+                </span>
+                <span className="keyra-launch-arrow" aria-hidden="true">
+                  <ArrowRight size={17} />
+                </span>
+              </button>
+
+              <div className="intro-secondary-links">
+                <Link to={user ? "/copilot" : "/login?next=/copilot"} className="intro-text-link">
+                  <MessageSquare size={14} />
+                  <span>Direct to Copilot Chat</span>
+                </Link>
+                <Link to="/portal" className="intro-text-link">
+                  <QrCode size={14} />
+                  <span>Tenant QR Fault Portal</span>
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          <div id="workspace" className="app-frame hero-app-enter" aria-label="KEYRA V3 Interactive Preview">
+            <div className="app-frame-bar">
+              <div className="app-frame-title">
+                <div className="app-frame-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+                <span>keyra-v3 / glenmarie-propos</span>
+              </div>
+              <span className="badge badge-ok">Local AI Online</span>
+            </div>
+
+            <div className="app-frame-tabs" role="tablist" aria-label="Workspace Preview Views">
+              <div
+                className="app-tab-indicator"
+                aria-hidden="true"
+                style={{ transform: `translateX(${tabIndex * 100}%)` }}
+              />
+              <button
+                type="button"
+                role="tab"
+                className="app-tab-btn"
+                aria-selected={activeTab === "copilot"}
+                onClick={() => setActiveTab("copilot")}
+              >
+                Copilot Chat
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="app-tab-btn"
+                aria-selected={activeTab === "matrix"}
+                onClick={() => setActiveTab("matrix")}
+              >
+                Floor Matrix
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="app-tab-btn"
+                aria-selected={activeTab === "dispatch"}
+                onClick={() => setActiveTab("dispatch")}
+              >
+                SLA Dispatch
               </button>
             </div>
 
-            <ul className="intro-stats" aria-label="Platform Metrics">
-              <li>
-                <b>6</b>
-                <span>RBAC Staff Roles</span>
-              </li>
-              <li>
-                <b>4h SLA</b>
-                <span>Emergency Escalation</span>
-              </li>
-              <li>
-                <b>EN · BM</b>
-                <span>Bilingual Hybrid RAG v3</span>
-              </li>
-              <li>
-                <b>RM 0</b>
-                <span>Monthly Cloud AI Fees</span>
-              </li>
-            </ul>
-          </div>
-
-          {/* Interactive 3D Floating Preview Deck */}
-          <div
-            ref={deckRef}
-            className="intro-deck intro-reveal is-visible"
-            onMouseMove={onDeckMove}
-            onMouseLeave={() => setTilt({ rx: 0, ry: 0 })}
-            aria-hidden="true"
-          >
-            <div
-              className="deck-stage"
-              style={{ transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)` }}
-            >
-              <div className="deck-card deck-main">
-                <div className="deck-top">
-                  <span className="deck-dots">
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                  <strong style={{ color: "var(--text-strong)" }}>KEYRA V3 Copilot</strong>
-                  <em className="deck-live">● Live DB + RAG</em>
-                </div>
-
-                <div className="deck-query">Unit A-08-02 deposit refund &amp; arrears?</div>
-
-                <div className="deck-answer">
-                  <img src="/brand/keyra.webp" alt="" />
-                  <div>
-                    <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--text-strong)", lineHeight: 1.55 }}>
-                      Unit <strong>A-08-02</strong> (LSE-TA-A0802): Deposits held{" "}
-                      <span className="tabular">RM 13,875.00</span>, arrears deduction{" "}
-                      <span className="tabular">RM 5,633.25</span>, estimated net refund{" "}
-                      <strong className="tabular" style={{ color: "var(--primary)" }}>RM 8,241.75</strong>.
-                    </p>
-                    <div className="row-actions" style={{ marginTop: "0.55rem", gap: "0.4rem" }}>
-                      <span className="badge badge-ok">[1] Glenmarie_Tenancy_FAQ_SOP.md</span>
-                      <span className="badge badge-warn">Level 2 HITL Gate</span>
+            <div className="app-frame-body" role="tabpanel">
+              {activeTab === "copilot" && (
+                <>
+                  <div className="app-chat-msg app-chat-user">
+                    Which SOP governs basement EV charger bay booking and after-hours access for Unit 1-02?
+                  </div>
+                  <div className="app-chat-msg app-chat-ai">
+                    <strong>Verified Governance Lookup:</strong> Facility Booking & Security SOP Section 1.4 requires
+                    24-hour advance bay reservation, security guardhouse verification, and RM 500 refundable deposit for
+                    heavy equipment loading. Unit 1-02 currently holds active Tenancy #T-204.
+                    <div className="app-cite-row">
+                      <span className="app-cite-chip">Glenmarie_Facility_Booking_SOP.docx</span>
+                      <span className="app-cite-chip">SQLite Unit 1-02 Verified</span>
                     </div>
                   </div>
-                </div>
-              </div>
+                </>
+              )}
 
-              <div className="deck-card deck-float-kpi">
-                <div className="kpi-label">Grounded Evidence</div>
-                <div className="kpi-value" style={{ fontSize: "1.65rem" }}>100%</div>
-                <svg viewBox="0 0 120 32" width="100%" height="28" style={{ color: "var(--primary)" }}>
-                  <polyline
-                    points="2,26 22,20 44,22 68,12 92,14 118,4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </div>
+              {activeTab === "matrix" && (
+                <div className="app-floor-grid">
+                  {FLOOR_SAMPLE.map((item) => (
+                    <div key={item.unit} className="app-unit-tile">
+                      <div className="app-unit-head">
+                        <span>{item.unit}</span>
+                        <span className={`badge ${item.badge}`}>{item.status}</span>
+                      </div>
+                      <div className="app-unit-name">{item.tenant}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-              <div className="deck-card deck-float-sla">
-                <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.35rem" }}>
-                  <span className="badge badge-danger">Emergency 4h SLA</span>
-                  <span className="mono" style={{ fontSize: "0.74rem", color: "var(--muted)" }}>A-12-03</span>
+              {activeTab === "dispatch" && (
+                <div className="app-sla-list">
+                  {VENDOR_DISPATCH.map((row) => (
+                    <div key={row.vendor} className="app-sla-row">
+                      <div>
+                        <strong>{row.vendor}</strong>
+                        <span>{row.scope}</span>
+                      </div>
+                      <span className={`badge ${row.badge}`}>{row.sla}</span>
+                    </div>
+                  ))}
                 </div>
-                <div style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--text-strong)" }}>
-                  HydroFix Plumbing · Dispatched
-                </div>
-                <div style={{ fontSize: "0.74rem", color: "var(--muted)", marginTop: "0.2rem" }}>
-                  Auto-routed from BM “paip bocor”
-                </div>
+              )}
+
+              <div className="app-frame-foot">
+                <span>Press KEYRA to watch the briefing film and launch Chat</span>
+                <button type="button" className="btn btn-primary" onClick={launchOpeningVideo}>
+                  <Play size={13} />
+                  <span>KEYRA</span>
+                </button>
               </div>
             </div>
           </div>
         </section>
 
-        {/* KINETIC CAPABILITIES MARQUEE */}
-        <div className="intro-marquee" aria-hidden="true">
-          <div className="intro-marquee-track">
-            {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((label, idx) => (
-              <span key={idx} className="intro-marquee-item">
-                <span className="intro-marquee-dot" />
-                <span>{label}</span>
-              </span>
-            ))}
+        <section ref={proofRef} className="proof-strip" aria-label="Verified Operational Benchmarks">
+          <div className="proof-cell">
+            <div className="proof-value">
+              <DigitRoller value="6" active={rollActive} />
+            </div>
+            <div className="proof-label">Enforced RBAC permission roles</div>
           </div>
-        </div>
-
-        {/* CAPABILITIES BENTO SHOWCASE */}
-        <section id="capabilities" className="intro-section">
-          <div className="intro-section-head intro-reveal">
-            <div className="page-kicker">Core Operating System</div>
-            <h2>
-              Built for real property ROI. <em>Not another blank chatbox.</em>
-            </h2>
-            <p>
-              Every question in KEYRA V3 connects directly to SQLite property records, department-scoped
-              SOPs, and human-approved financial workflows.
-            </p>
+          <div className="proof-cell">
+            <div className="proof-value">
+              <DigitRoller value="4" active={rollActive} />
+              <span>h</span>
+            </div>
+            <div className="proof-label">Critical M&E & Fire SLA window</div>
           </div>
-
-          <div className="intro-bento">
-            <article className="intro-card intro-card-wide intro-reveal">
-              <span className="intro-card-tag">01 · Agentic Bilingual Copilot</span>
-              <h3>Ask in English, Bahasa Melayu, or Manglish — get live RM math and cited SOPs.</h3>
-              <p>
-                Whether Leasing checks a 60-day notice or a technician types &ldquo;paip bocor A-12-03&rdquo;,
-                KEYRA expands bilingual synonyms, searches FTS5 + local vector chunks within your RBAC tier,
-                and renders interactive cards you can act on immediately.
-              </p>
-              <div className="voice-wave" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-                <i />
-                <i />
-                <i />
-                <i />
-              </div>
-            </article>
-
-            <article className="intro-card intro-reveal">
-              <span className="intro-card-tag">02 · Unit 360° &amp; Floor Matrix</span>
-              <h3>Every Tower &amp; Retail Lot at a glance.</h3>
-              <p>
-                Visual Floor-Stack occupancy grid showing live tenants, active leases, deposits held, arrears,
-                open work orders, and PDPA-masked owner details.
-              </p>
-            </article>
-
-            <article className="intro-card intro-reveal">
-              <span className="intro-card-tag">03 · Maintenance SLA Engine</span>
-              <h3>Weekend-aware SLA &amp; Kanban.</h3>
-              <p>
-                4-hour Emergency, 24-hour Urgent, and 3-working-day Normal SLA timers, vendor panel directory,
-                and automated Preventive Maintenance spawning.
-              </p>
-            </article>
-
-            <article className="intro-card intro-reveal">
-              <span className="intro-card-tag">04 · Finance &amp; Escrow Ledger</span>
-              <h3>Zero-formula-injection XLSX Board Packs.</h3>
-              <p>
-                Idempotent monthly rent generation, payment receipts, 30/60/90+ day arrears aging bars,
-                and one-click Executive Board Packs.
-              </p>
-            </article>
-
-            <article className="intro-card intro-reveal">
-              <span className="intro-card-tag">05 · Operations Concierge Desk</span>
-              <h3>Permits, Facilities &amp; EV Passes.</h3>
-              <p>
-                6-step RM 3,000 renovation permit workflow, conflict-free Hall &amp; Meeting Pod bookings,
-                RFID tags, and EV 11kW kWh metering.
-              </p>
-            </article>
+          <div className="proof-cell">
+            <div className="proof-value">
+              <DigitRoller value="8" active={rollActive} />
+            </div>
+            <div className="proof-label">Indexed Glenmarie property manuals</div>
+          </div>
+          <div className="proof-cell">
+            <div className="proof-value">
+              <span>RM&nbsp;</span>
+              <DigitRoller value="0" active={rollActive} />
+            </div>
+            <div className="proof-label">Per-token cloud inference spend</div>
           </div>
         </section>
 
-        {/* DOCUMENT & AI STUDIO */}
-        <section id="intelligence" className="intro-section">
-          <div className="intro-section-head intro-reveal">
-            <div className="page-kicker">Document &amp; Tool Studio</div>
-            <h2>
-              Drop a lease PDF or defect photo. <em>KEYRA does the heavy lifting.</em>
-            </h2>
-            <p>
-              Every document stays on local storage inside GlenmarieV3Data with SHA-256 verification and automatic
-              abstention when a question is outside approved company policies.
-            </p>
-          </div>
-
-          <div className="format-grid intro-reveal">
-            {[
-              { tag: "PDF / DOCX", title: "Lease Extractor", desc: "Parses tenant, unit, dates, RM rent & deposits into a review draft." },
-              { tag: "PNG / JPG", title: "Defect Photo Triage", desc: "Classifies SLA severity, responsibility & vendor callout." },
-              { tag: "XLSX", title: "Board Pack & Rent Roll", desc: "Safe spreadsheet import/export with formula injection sanitization." },
-              { tag: "RAG v3", title: "Scoped Knowledge Vault", desc: "General, Department & Super Admin Confidential chunk isolation." },
-              { tag: "HITL", title: "Approval Inbox Gates", desc: "RM >500 vendor spend & deposit refunds require Finance/Admin sign-off." },
-              { tag: "MCP", title: "Local MCP Bridge", desc: "Least-privilege Model Context Protocol tools for desktop AI agents." },
-            ].map((item) => (
-              <div key={item.title} className="format-pill">
-                <span className="mono" style={{ fontSize: "0.74rem", color: "var(--primary)", fontWeight: 700 }}>
-                  {item.tag}
+        <section id="thesis" ref={momentRef} className="moment-section" aria-label="KEYRA Architectural Thesis">
+          <div className="moment-sticky">
+            <div className="moment-kicker">Why KEYRA Exists</div>
+            <p className="mo-wh-text">
+              {THESIS_TOKENS.map((tok, i) => (
+                <span
+                  key={i}
+                  className={`mo-wh-word ${i < litCount ? "is-on" : ""} ${tok.accent ? "mo-wh-accent" : ""}`}
+                >
+                  {tok.text}{" "}
                 </span>
-                <strong style={{ color: "var(--text-strong)", fontSize: "0.96rem" }}>{item.title}</strong>
-                <span style={{ fontSize: "0.82rem", color: "var(--muted)" }}>{item.desc}</span>
-              </div>
-            ))}
+              ))}
+            </p>
           </div>
         </section>
 
-        {/* TRUST, SECURITY & PDPA */}
-        <section id="trust" className="intro-section">
-          <div className="intro-section-head intro-reveal">
-            <div className="page-kicker">Malaysian PDPA &amp; Security Architecture</div>
-            <h2>
-              Enterprise defense. <em>Built into every layer.</em>
+        <section id="capabilities" className="intro-section" aria-labelledby="cap-heading">
+          <div className="section-header">
+            <div className="section-kicker">PropOS Core Capabilities</div>
+            <h2 id="cap-heading" className="section-title">
+              Every department wired to one verified source of truth.
+            </h2>
+            <p className="section-desc">
+              Designed specifically around Glenmarie Commercial Centre operational documents, unit inventories, and
+              contractor directories.
+            </p>
+          </div>
+
+          <div className="intro-grid-3">
+            <article className="arch-card">
+              <div className="arch-card-icon">
+                <FileCheck2 size={18} />
+              </div>
+              <h3>Cited Policy Retrieval</h3>
+              <p>
+                Staff queries return exact clause references across fire evacuation, renovation fit-out deposits, and
+                facility booking SOPs without sending proprietary leases to third-party servers.
+              </p>
+              <div className="arch-card-meta">ChromaDB + Ollama Qwen2.5</div>
+            </article>
+
+            <article className="arch-card">
+              <div className="arch-card-icon">
+                <Building2 size={18} />
+              </div>
+              <h3>Deterministic Rent & Fit-Out Ledgers</h3>
+              <p>
+                All rent figures, utility deposits, arrears aging, and approval states are computed strictly from SQLite
+                records. Language models never guess monetary totals.
+              </p>
+              <div className="arch-card-meta">Zero-Hallucination SQL Layer</div>
+            </article>
+
+            <article className="arch-card">
+              <div className="arch-card-icon">
+                <Wrench size={18} />
+              </div>
+              <h3>Contractor SLA & Approval Gates</h3>
+              <p>
+                Maintenance tickets triage urgency automatically, match certified vendors from the approved directory, and
+                route expenses over policy thresholds to Property Manager sign-off.
+              </p>
+              <div className="arch-card-meta">Human-in-the-Loop Approvals</div>
+            </article>
+          </div>
+        </section>
+
+        <section className="intro-section" aria-labelledby="sec-heading">
+          <div className="section-header">
+            <div className="section-kicker">Zero-Trust Access & Self-Service</div>
+            <h2 id="sec-heading" className="section-title">
+              Private portfolio data stays on your own hardware.
             </h2>
           </div>
 
-          <div className="intro-bento">
-            <article className="intro-card intro-card-half intro-reveal">
-              <div className="row-actions">
-                <ShieldCheck size={18} style={{ color: "var(--ok)" }} />
-                <span className="intro-card-tag" style={{ color: "var(--ok)" }}>Fernet PII Encryption &amp; Step-Up Auth</span>
+          <div className="intro-grid-2">
+            <article className="arch-card">
+              <div className="arch-card-icon">
+                <Lock size={18} />
               </div>
-              <h3>NRICs and bank accounts masked by default.</h3>
+              <h3>Six-Role Scope Isolation</h3>
               <p>
-                Plaintext ID numbers are only revealed after explicit business reason logging into the tamper-evident
-                audit trail. Executive payouts and confidential uploads enforce fresh password step-up re-authentication.
+                Admin, Property Manager, Technician, Accountant, Owner, and Tenant sessions each enforce server-side API
+                boundaries, JWT verification, and complete audit trails.
               </p>
+              <div className="arch-card-meta">RBAC Enforced per Endpoint</div>
             </article>
 
-            <article className="intro-card intro-card-half intro-reveal">
-              <div className="row-actions">
-                <Sparkles size={18} style={{ color: "var(--accent)" }} />
-                <span className="intro-card-tag" style={{ color: "var(--accent)" }}>AI Guardrails &amp; Golden Evals</span>
+            <article className="arch-card">
+              <div className="arch-card-icon">
+                <ShieldCheck size={18} />
               </div>
-              <h3>Prompt-injection firewall + abstention on unknowns.</h3>
+              <h3>Instant QR Intake with Unit Verification</h3>
               <p>
-                Jailbreak attempts return HTTP 403 and log to the security console. Verified against an 18-case
-                automated Golden Evaluation suite with 100% RBAC isolation and 100% red-team block rate.
+                Tenants scan unit QR codes to submit photographic defect reports, book loading bays, and track live SLA
+                resolution progress without installing any mobile app.
               </p>
+              <div className="arch-card-meta">/portal/:unitCode Live Intake</div>
             </article>
           </div>
         </section>
 
-        {/* FAQ */}
-        <section id="faq" className="intro-section">
-          <div className="intro-section-head intro-reveal">
-            <div className="page-kicker">Before You Launch</div>
-            <h2>Frequently Asked Questions</h2>
+        <section id="faq" className="intro-section" aria-labelledby="faq-heading">
+          <div className="section-header">
+            <div className="section-kicker">System Reference</div>
+            <h2 id="faq-heading" className="section-title">
+              Technical clarity before launch.
+            </h2>
           </div>
 
-          <div className="faq-list intro-reveal">
-            <details className="faq-item">
-              <summary>What happens when I press the large KEYRA button?</summary>
+          <div className="faq-grid">
+            <div className="faq-item">
+              <h3>What happens when I press the KEYRA button?</h3>
               <p>
-                KEYRA plays the signature full-screen opening animation film and seamlessly transitions straight into
-                the KEYRA Agentic Copilot Chat workspace (signing in once if your session isn&apos;t active yet).
+                KEYRA launches the full-screen introduction briefing video (KEYRA_opening_animation.mp4) with sound and
+                skip controls. When the film finishes, it routes you directly into Copilot Chat.
               </p>
-            </details>
-            <details className="faq-item">
-              <summary>Does KEYRA V3 send any Glenmarie tenant or financial data to external cloud APIs?</summary>
+            </div>
+
+            <div className="faq-item">
+              <h3>How does Copilot separate building SOPs from live accounting numbers?</h3>
               <p>
-                No. All SQLite ledgers, uploaded documents, FTS5 indexes, and local Ollama inference stay on your local
-                Windows host at RM 0 monthly cloud AI cost.
+                Intent classification separates semantic knowledge queries (resolved via indexed SOP manuals) from unit,
+                lease, invoice, and ticket queries (resolved directly from validated SQLite rows).
               </p>
-            </details>
-            <details className="faq-item">
-              <summary>Can I switch between Dark Obsidian and Light Alabaster themes?</summary>
+            </div>
+
+            <div className="faq-item">
+              <h3>Can KEYRA run without internet access or external API keys?</h3>
               <p>
-                Yes. Once inside the workspace, open Display Preferences (⚙) in the top bar to switch Obsidian/Alabaster
-                themes, text scale (S to XL), or reduced-motion mode anytime.
+                Yes. When local Ollama models and SQLite run on your host, all document embeddings, staff chat
+                inference, and database transactions execute locally at zero external API cost.
               </p>
-            </details>
+            </div>
+
+            <div className="faq-item">
+              <h3>How do technicians and tenants collaborate on urgent faults?</h3>
+              <p>
+                Tenants report defects through unit QR codes, which immediately create prioritized work orders visible to
+                Technicians, Contractors, and Property Managers in the Operations console.
+              </p>
+            </div>
           </div>
         </section>
 
-        {/* CLOSING MONOLITH CTA */}
-        <section className="intro-closing intro-reveal" aria-label="Launch KEYRA">
-          <img src="/brand/logo-mark.png" alt="KEYRA Mark" style={{ width: "3.2rem", height: "3.2rem" }} />
+        <section className="intro-closing" aria-label="Launch KEYRA Workspace">
+          <div className="intro-eyebrow">
+            <SlidersHorizontal size={13} />
+            <span>Ready for Live Operations</span>
+          </div>
           <h2>
-            Ready to step inside <em>KEYRA V3?</em>
+            Enter <em>KEYRA</em> and command your portfolio.
           </h2>
-          <p style={{ margin: 0, maxWidth: "46ch", color: "var(--muted)" }}>
-            Press below to play the KEYRA opening animation and go straight into your bilingual AI Property Copilot.
+          <p>
+            Watch the opening briefing animation and step straight into the verified PropOS Copilot Chat.
           </p>
-          <div className="keyra-mega-wrap">
-            <div className="keyra-mega-aura" aria-hidden="true" />
-            <button
-              type="button"
-              className="keyra-mega-btn"
-              onClick={launchKeyraCinema}
-            >
-              <span className="keyra-mega-icon" aria-hidden="true">
-                <Play size={22} fill="currentColor" />
+          <button type="button" className="keyra-launch-btn" onClick={launchOpeningVideo}>
+            <span className="keyra-launch-left">
+              <span className="keyra-launch-mark" aria-hidden="true">
+                <Play size={18} fill="currentColor" />
               </span>
-              <span className="keyra-mega-text">
-                <span className="keyra-mega-word">KEYRA</span>
-                <span className="keyra-mega-sub">Launch Intro Video → Enter Chat</span>
+              <span>
+                <span className="keyra-launch-title">KEYRA</span>
+                <span className="keyra-launch-sub">Launch Introduction Film and Copilot Chat</span>
               </span>
-            </button>
-          </div>
+            </span>
+            <span className="keyra-launch-arrow" aria-hidden="true">
+              <ArrowRight size={17} />
+            </span>
+          </button>
         </section>
+
+        <footer className="intro-footer">
+          <span>KEYRA V3 · Glenmarie Commercial Centre Property Operating System</span>
+          <span>Local Ollama Qwen2.5 · Deterministic SQLite Ledgers · Zero Slop UI</span>
+        </footer>
       </main>
     </div>
   );

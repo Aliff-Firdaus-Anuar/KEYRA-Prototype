@@ -65,7 +65,7 @@ export function LoginPage() {
     <div style={{ position: "relative", minHeight: "100vh" }}>
       <div className="spatial-stage" aria-hidden="true">
         <video className="spatial-video" autoPlay muted loop playsInline preload="metadata">
-          <source src="/brand/bg-intro.mp4" type="video/mp4" />
+          <source src="/brand/Background_Introduction_KEYRA.mp4" type="video/mp4" />
         </video>
         <div className="spatial-scrim" />
         <div className="spatial-grid" />

@@ -141,7 +141,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <>
       <div className="spatial-stage" aria-hidden="true">
         <video className="spatial-video" autoPlay muted loop playsInline preload="metadata">
-          <source src="/brand/bg-ambient.mp4" type="video/mp4" />
+          <source src="/brand/Chat_Background_KEYRA.mp4" type="video/mp4" />
         </video>
         <div className="spatial-scrim" />
         <div className="spatial-grid" />

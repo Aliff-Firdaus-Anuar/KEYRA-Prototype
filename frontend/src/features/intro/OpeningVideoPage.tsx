@@ -65,7 +65,7 @@ export function OpeningVideoPage() {
       <video
         ref={videoRef}
         className="cinema-video"
-        src="/brand/opening-animation.mp4"
+        src="/brand/KEYRA_opening_animation.mp4"
         playsInline
         preload="auto"
         onTimeUpdate={(e) => {
