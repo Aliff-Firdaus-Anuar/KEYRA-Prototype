@@ -2,11 +2,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Activity,
   Bell,
   Building2,
   CheckSquare,
   ClipboardCheck,
   FileText,
+  FolderOpen,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -125,12 +127,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         { to: "/maintenance", label: "Maintenance & SLAs", icon: Wrench, badge: 0, show: true },
         { to: "/operations", label: "Operations Desk", icon: ClipboardCheck, badge: 0, show: true },
         { to: "/approvals", label: "Approval Inbox", icon: CheckSquare, badge: pendingCount, show: true },
+        { to: "/vault", label: "Document Vault", icon: FolderOpen, badge: 0, show: true },
       ],
     },
     {
       label: "Intelligence",
       items: [
         { to: "/copilot", label: "KEYRA Copilot", icon: Sparkles, badge: 0, show: true },
+        { to: "/system-ops", label: "Security & AI Ops", icon: Activity, badge: 0, show: isAdmin },
         { to: "/intro", label: "KEYRA Showcase", icon: PlayCircle, badge: 0, show: true },
         { to: "/admin", label: "Admin Console", icon: Shield, badge: 0, show: isAdmin },
       ],

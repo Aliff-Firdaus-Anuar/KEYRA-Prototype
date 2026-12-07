@@ -17,7 +17,10 @@ from services.errors import AppError
 from services.rag import chunker, ollama_client, readers
 
 ACCESS_TIERS = ("general", "department", "admin_confidential")
-DEPARTMENTS = ("general", "management", "pmo", "leasing", "maintenance", "finance", "front_desk")
+DEPARTMENTS = (
+    "general", "management", "pmo", "leasing", "maintenance",
+    "finance", "front_desk", "hr", "sales", "it", "project",
+)
 ABSTAIN_THRESHOLD = 0.28
 
 _STRONG_MALAY = {
@@ -104,9 +107,87 @@ def _safe_filename(name: str) -> str:
     return cleaned[:120] or "document.txt"
 
 
-def list_documents(actor: dict) -> list[dict]:
+def list_documents(
+    actor: dict,
+    *,
+    department: str | None = None,
+    access_tier: str | None = None,
+    doc_type: str | None = None,
+    q: str | None = None,
+) -> list[dict]:
     tiers, dept = allowed_scope_for_actor(actor)
-    return rag_repo.list_documents_for_scope(tiers, dept)
+    return rag_repo.list_documents_for_scope(
+        tiers,
+        dept,
+        filter_department=department or None,
+        filter_tier=access_tier or None,
+        filter_doc_type=doc_type or None,
+        query=q or None,
+    )
+
+
+def _assert_doc_in_scope(doc_id: int, actor: dict) -> dict:
+    doc = rag_repo.get_document_by_id(doc_id)
+    if not doc or doc.get("status") != "indexed":
+        raise AppError(404, "Document not found.", "NOT_FOUND")
+    tiers, dept = allowed_scope_for_actor(actor)
+    if doc["access_tier"] not in tiers:
+        raise AppError(403, "Forbidden: document outside your access tier.", "FORBIDDEN")
+    if dept is not None and doc["access_tier"] == "department" and doc["department"] != dept:
+        raise AppError(403, "Forbidden: document belongs to another department.", "FORBIDDEN")
+    return doc
+
+
+def get_document_markdown(doc_id: int, actor: dict) -> dict:
+    doc = _assert_doc_in_scope(doc_id, actor)
+    vault_dir = (config.get_data_root() / "vault").resolve()
+    rel = doc.get("storage_relpath") or ""
+    candidate = (vault_dir / rel).resolve()
+    markdown_text = ""
+    if rel and candidate.parent == vault_dir and candidate.is_file():
+        try:
+            markdown_text = readers.extract_markdown(doc["filename"], candidate.read_bytes())
+        except Exception:
+            markdown_text = ""
+    if not markdown_text:
+        chunks = rag_repo.get_document_chunks_text(doc_id)
+        markdown_text = "\n\n".join(c["text"] for c in chunks if c.get("text"))
+    return {
+        "id": doc["id"],
+        "filename": doc["filename"],
+        "department": doc["department"],
+        "access_tier": doc["access_tier"],
+        "doc_type": doc["doc_type"],
+        "chunk_count": doc.get("chunk_count", 0),
+        "markdown": markdown_text,
+    }
+
+
+def get_document_file(doc_id: int, actor: dict) -> tuple[bytes, str, str]:
+    doc = _assert_doc_in_scope(doc_id, actor)
+    vault_dir = (config.get_data_root() / "vault").resolve()
+    rel = doc.get("storage_relpath") or ""
+    candidate = (vault_dir / rel).resolve()
+    if not rel or candidate.parent != vault_dir or not candidate.is_file():
+        chunks = rag_repo.get_document_chunks_text(doc_id)
+        if not chunks:
+            raise AppError(404, "Stored file not found.", "FILE_NOT_FOUND")
+        md = "\n\n".join(c["text"] for c in chunks)
+        return md.encode("utf-8"), f"{_safe_filename(doc['filename'])}.md", "text/markdown; charset=utf-8"
+
+    ext = (doc.get("file_ext") or "").lower()
+    mime_map = {
+        ".pdf": "application/pdf",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ".csv": "text/csv; charset=utf-8",
+        ".md": "text/markdown; charset=utf-8",
+        ".html": "text/html; charset=utf-8",
+        ".htm": "text/html; charset=utf-8",
+        ".txt": "text/plain; charset=utf-8",
+    }
+    return candidate.read_bytes(), _safe_filename(doc["filename"]), mime_map.get(ext, "application/octet-stream")
 
 
 def ingest_document_bytes(

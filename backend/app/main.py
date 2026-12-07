@@ -11,7 +11,8 @@ from fastapi.staticfiles import StaticFiles
 
 import config
 from db.schema import init_db
-from routes import admin_users, approvals, auth, copilot, finance, leasing, maintenance, operations, portal, portfolio, reports
+from routes import admin_users, approvals, auth, copilot, finance, leasing, maintenance, operations, portal, portfolio, reports, system_ops
+from services import backup_service
 from services.errors import AppError
 from tools.seed_demo import seed_if_empty
 
@@ -22,7 +23,11 @@ async def lifespan(_: FastAPI):
     init_db()
     if os.environ.get("KEYRA_AUTO_SEED", "1") == "1":
         seed_if_empty()
-    yield
+    backup_service.start_hourly_scheduler()
+    try:
+        yield
+    finally:
+        backup_service.stop_hourly_scheduler()
 
 
 app = FastAPI(title="KEYRA V3 — Glenmarie Property Operating System", version="3.0.0", lifespan=lifespan)
@@ -62,6 +67,7 @@ app.include_router(approvals.router)
 app.include_router(reports.router)
 app.include_router(copilot.router)
 app.include_router(portal.router)
+app.include_router(system_ops.router)
 
 _dist = config.get_frontend_dist()
 if (_dist / "assets").is_dir():

@@ -20,6 +20,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("KEYRA_AUTO_SEED", "1")
     monkeypatch.setenv("KEYRA_DEMO_PASSWORD", "Glenmarie#2026")
     monkeypatch.setenv("KEYRA_DISABLE_OLLAMA", "1")
+    monkeypatch.setenv("KEYRA_BACKUP_SCHEDULER", "0")
 
     import main  # noqa: E402
     with TestClient(main.app) as tc:

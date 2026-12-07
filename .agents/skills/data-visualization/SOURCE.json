@@ -1,0 +1,6 @@
+{
+  "repository": "https://github.com/anthropics/knowledge-work-plugins",
+  "path": "data/skills/data-visualization",
+  "adaptation": "Localized connector reference for standalone project installation",
+  "revision": "93a4bd1e3f6d2fcdb8a826e036fe4a2c2fa006c6"
+}

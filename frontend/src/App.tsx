@@ -16,6 +16,8 @@ import { FinancePage } from "./features/finance/FinancePage";
 import { ApprovalsPage } from "./features/approvals/ApprovalsPage";
 import { CopilotPage } from "./features/copilot/CopilotPage";
 import { AdminPage } from "./features/admin/AdminPage";
+import { VaultPage } from "./features/vault/VaultPage";
+import { SystemOpsPage } from "./features/systemops/SystemOpsPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -74,7 +76,16 @@ function AppRoutes() {
         }
       />
       <Route path="/approvals" element={<ProtectedApp><ApprovalsPage /></ProtectedApp>} />
+      <Route path="/vault" element={<ProtectedApp><VaultPage /></ProtectedApp>} />
       <Route path="/copilot" element={<ProtectedApp><CopilotPage /></ProtectedApp>} />
+      <Route
+        path="/system-ops"
+        element={
+          <ProtectedApp>
+            {canSeeAdmin ? <SystemOpsPage /> : <Navigate to="/dashboard" replace />}
+          </ProtectedApp>
+        }
+      />
       <Route
         path="/admin"
         element={

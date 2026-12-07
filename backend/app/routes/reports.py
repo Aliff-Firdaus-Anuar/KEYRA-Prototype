@@ -19,7 +19,26 @@ def download_board_pack(_: dict = Depends(require_roles(*_REPORT_READERS))) -> R
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.get("/api/reports/board-pack.docx")
+def download_board_pack_docx(
+    lang: str = Query(default="en", pattern="^(en|ms)$"),
+    _: dict = Depends(require_roles(*_REPORT_READERS)),
+) -> Response:
+    docx_bytes, filename = reports_service.export_board_pack_docx(lang=lang)
+    return Response(
+        content=docx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
     )
 
 
@@ -29,7 +48,10 @@ def download_board_pack_pdf(_: dict = Depends(require_roles(*_REPORT_READERS))) 
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
     )
 
 
@@ -71,6 +93,11 @@ def executive_brief(
     _: dict = Depends(require_roles(*_REPORT_READERS, "leasing_officer")),
 ) -> dict:
     return reports_service.generate_executive_brief(lang=lang)
+
+
+@router.get("/api/admin/backups/status")
+def backup_scheduler_status(_: dict = Depends(require_roles("super_admin", "pmo_manager"))) -> dict:
+    return {"status": backup_service.get_scheduler_status()}
 
 
 @router.get("/api/admin/backups")

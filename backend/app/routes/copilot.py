@@ -1,7 +1,7 @@
 """Copilot chat, conversations, feedback, PDF/VLM tools, Knowledge Base & observability routes."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from agents import copilot, tools
@@ -103,8 +103,40 @@ def list_runs(
 
 
 @router.get("/api/documents")
-def list_documents(actor: dict = Depends(require_user)) -> dict:
-    return {"documents": rag_service.list_documents(actor)}
+def list_documents(
+    department: str | None = Query(default=None),
+    access_tier: str | None = Query(default=None),
+    doc_type: str | None = Query(default=None),
+    q: str | None = Query(default=None),
+    actor: dict = Depends(require_user),
+) -> dict:
+    return {
+        "documents": rag_service.list_documents(
+            actor,
+            department=department,
+            access_tier=access_tier,
+            doc_type=doc_type,
+            q=q,
+        )
+    }
+
+
+@router.get("/api/documents/{doc_id}/markdown")
+def get_document_markdown(doc_id: int, actor: dict = Depends(require_user)) -> dict:
+    return {"document": rag_service.get_document_markdown(doc_id, actor)}
+
+
+@router.get("/api/documents/{doc_id}/download")
+def download_document(doc_id: int, actor: dict = Depends(require_user)) -> Response:
+    content, filename, media_type = rag_service.get_document_file(doc_id, actor)
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.post("/api/documents", status_code=201)

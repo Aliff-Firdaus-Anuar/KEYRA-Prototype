@@ -8,13 +8,35 @@ import time
 from db.connection import session
 
 
-def list_documents_for_scope(allowed_tiers: tuple[str, ...], department: str | None) -> list[dict]:
+def list_documents_for_scope(
+    allowed_tiers: tuple[str, ...],
+    department: str | None,
+    *,
+    filter_department: str | None = None,
+    filter_tier: str | None = None,
+    filter_doc_type: str | None = None,
+    query: str | None = None,
+) -> list[dict]:
     placeholders = ", ".join("?" for _ in allowed_tiers)
     params: list = list(allowed_tiers)
-    dept_clause = ""
+    clauses = [f"d.status = 'indexed'", f"d.access_tier IN ({placeholders})"]
     if department is not None:
-        dept_clause = "AND (d.access_tier = 'general' OR d.department = ?)"
+        clauses.append("(d.access_tier = 'general' OR d.department = ?)")
         params.append(department)
+    if filter_department:
+        clauses.append("d.department = ?")
+        params.append(filter_department)
+    if filter_tier:
+        clauses.append("d.access_tier = ?")
+        params.append(filter_tier)
+    if filter_doc_type:
+        clauses.append("d.doc_type = ?")
+        params.append(filter_doc_type)
+    if query:
+        clauses.append("(lower(d.filename) LIKE ? OR lower(d.department) LIKE ?)")
+        like_q = f"%{query.strip().lower()}%"
+        params.extend([like_q, like_q])
+    where_sql = " AND ".join(clauses)
     with session() as con:
         rows = con.execute(
             f"""
@@ -22,10 +44,39 @@ def list_documents_for_scope(allowed_tiers: tuple[str, ...], department: str | N
                    (SELECT COUNT(*) FROM document_chunks c WHERE c.document_id = d.id) AS chunk_count
             FROM documents d
             LEFT JOIN users u ON u.id = d.uploaded_by
-            WHERE d.status = 'indexed' AND d.access_tier IN ({placeholders}) {dept_clause}
+            WHERE {where_sql}
             ORDER BY d.id DESC
             """,
             params,
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_document_by_id(doc_id: int) -> dict | None:
+    with session() as con:
+        row = con.execute(
+            """
+            SELECT d.*, u.name AS uploaded_by_name,
+                   (SELECT COUNT(*) FROM document_chunks c WHERE c.document_id = d.id) AS chunk_count
+            FROM documents d
+            LEFT JOIN users u ON u.id = d.uploaded_by
+            WHERE d.id = ?
+            """,
+            (doc_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def get_document_chunks_text(doc_id: int) -> list[dict]:
+    with session() as con:
+        rows = con.execute(
+            """
+            SELECT chunk_order, group_key, text
+            FROM document_chunks
+            WHERE document_id = ?
+            ORDER BY chunk_order ASC
+            """,
+            (doc_id,),
         ).fetchall()
     return [dict(r) for r in rows]
 

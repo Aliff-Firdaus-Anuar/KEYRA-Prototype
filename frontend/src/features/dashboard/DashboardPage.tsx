@@ -74,6 +74,9 @@ export function DashboardPage() {
               <a className="btn" href="/api/reports/board-pack.xlsx" download>
                 <Download size={15} /> Board Pack (.xlsx)
               </a>
+              <a className="btn" href="/api/reports/board-pack.docx?lang=en" download>
+                <Download size={15} /> Executive Brief (.docx)
+              </a>
               <a className="btn" href="/api/reports/board-pack.pdf" download>
                 <Download size={15} /> Board Pack (.pdf)
               </a>
