@@ -1,0 +1,784 @@
+/* intro.css — KEYRA V3 Animated Kinetic Showcase & Opening Cinema Player
+ * Follows Architectural Luxury v3 tokens, 100% rem-based sizing, GPU-only transforms/opacity,
+ * and automatic reduced-motion / data-motion="off" degradation.
+ */
+
+/* ---------- Scroll Progress Hairline ---------- */
+.intro-scroll-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 120;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  pointer-events: none;
+}
+
+/* ---------- Floating Glass Header ---------- */
+.intro-header {
+  position: sticky;
+  top: 0.9rem;
+  z-index: 50;
+  width: min(100% - 2rem, 78rem);
+  margin: 0 auto;
+  padding-top: 0.9rem;
+}
+
+.intro-glass-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.55rem 0.75rem 0.55rem 1.05rem;
+  border-radius: 999px;
+  background: var(--surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
+}
+
+.intro-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.intro-brand img {
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-xs);
+  object-fit: contain;
+}
+
+.intro-brand b {
+  font-size: 0.96rem;
+  letter-spacing: 0.04em;
+  color: var(--text-strong);
+}
+
+.intro-brand span {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.intro-nav {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  font-size: 0.85rem;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.intro-nav a {
+  padding: 0.25rem 0;
+  transition: color var(--t-fast) var(--ease);
+}
+
+.intro-nav a:hover {
+  color: var(--text-strong);
+}
+
+/* ---------- Main Container & Scroll Reveal ---------- */
+.intro-main {
+  position: relative;
+  z-index: 2;
+  width: min(100% - 2rem, 78rem);
+  margin: 0 auto;
+  padding-bottom: 4rem;
+}
+
+.intro-reveal {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition:
+    opacity 540ms var(--ease),
+    transform 540ms var(--ease);
+}
+
+.intro-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* ---------- Kinetic Hero Stage ---------- */
+.intro-hero {
+  min-height: calc(100vh - 5.5rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  align-items: center;
+  gap: clamp(2rem, 4.5vw, 4.25rem);
+  padding: clamp(2.25rem, 5vh, 4rem) 0 clamp(3rem, 6vh, 4.5rem);
+}
+
+.intro-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  border: 1px solid var(--border-brass);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--primary);
+  margin-bottom: 1.15rem;
+}
+
+@keyframes beaconPulse {
+  0%, 100% { transform: scale(1); opacity: 0.95; }
+  50% { transform: scale(1.45); opacity: 0.45; }
+}
+
+.intro-beacon {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  animation: beaconPulse 2.2s ease-in-out infinite;
+}
+
+.intro-h1 {
+  margin: 0;
+  font-family: var(--font-editorial);
+  font-weight: 400;
+  font-size: clamp(2.8rem, 5.4vw, 4.55rem);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  color: var(--text-strong);
+}
+
+.intro-h1 em {
+  font-style: italic;
+  color: var(--primary);
+}
+
+.intro-lead {
+  margin: 1.15rem 0 1.85rem;
+  max-width: 54ch;
+  font-size: 1.05rem;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+/* ---------- LARGE Signature KEYRA Launch Button ---------- */
+.intro-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.4rem;
+}
+
+@keyframes brassAura {
+  0%, 100% { transform: scale(1); opacity: 0.48; }
+  50% { transform: scale(1.045); opacity: 0.82; }
+}
+
+.keyra-mega-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.keyra-mega-aura {
+  position: absolute;
+  inset: -4px;
+  border-radius: calc(var(--radius-xl) + 4px);
+  background: linear-gradient(125deg, var(--primary), var(--accent));
+  filter: blur(14px);
+  opacity: 0.55;
+  z-index: 0;
+  pointer-events: none;
+  animation: brassAura 3.4s var(--ease) infinite;
+}
+
+.keyra-mega-btn {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 4.55rem;
+  padding: 0.7rem 2.2rem 0.7rem 1.15rem;
+  border-radius: var(--radius-xl);
+  border: 1px solid rgba(255, 232, 185, 0.55);
+  background: linear-gradient(135deg, #d9a84f 0%, #c89132 55%, #b57e22 100%);
+  color: #140e05;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 18px 42px rgba(212, 162, 76, 0.34);
+  transition:
+    transform 180ms var(--ease),
+    box-shadow 180ms var(--ease),
+    filter 180ms var(--ease);
+}
+
+.keyra-mega-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.36) 50%, transparent 80%);
+  transform: translateX(-125%);
+  transition: transform 620ms var(--ease);
+  pointer-events: none;
+}
+
+.keyra-mega-btn:hover {
+  transform: translate3d(0, -3px, 0) scale(1.015);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 24px 54px rgba(212, 162, 76, 0.45);
+}
+
+.keyra-mega-btn:hover::after {
+  transform: translateX(125%);
+}
+
+.keyra-mega-btn:active {
+  transform: translate3d(0, 0, 0) scale(0.98);
+}
+
+.keyra-mega-icon {
+  display: grid;
+  place-items: center;
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: var(--radius-md);
+  background: rgba(16, 12, 6, 0.88);
+  color: var(--primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.keyra-mega-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  line-height: 1.1;
+}
+
+.keyra-mega-word {
+  font-size: 1.65rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.keyra-mega-sub {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.82;
+  margin-top: 0.22rem;
+}
+
+.intro-stats {
+  list-style: none;
+  margin: 2.15rem 0 0;
+  padding: 1.35rem 0 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 2.75rem;
+}
+
+.intro-stats b {
+  display: block;
+  font-family: var(--font-editorial);
+  font-size: 2rem;
+  font-weight: 600;
+  color: var(--text-strong);
+  line-height: 1.05;
+}
+
+.intro-stats span {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* ---------- 3D Interactive Floating Preview Deck ---------- */
+@keyframes floatSlow {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -8px, 0); }
+}
+
+.intro-deck {
+  position: relative;
+  min-height: 29rem;
+  display: grid;
+  place-items: center;
+  perspective: 1100px;
+}
+
+.deck-stage {
+  position: relative;
+  width: 100%;
+  max-width: 34rem;
+  transition: transform 240ms var(--ease);
+  transform-style: preserve-3d;
+}
+
+.deck-card {
+  background: var(--surface);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--glass-highlight), var(--shadow-lg);
+  border-radius: var(--radius-lg);
+}
+
+.deck-main {
+  padding: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.deck-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.deck-dots {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.deck-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.deck-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  color: var(--ok);
+  font-weight: 650;
+  font-style: normal;
+}
+
+.deck-query {
+  align-self: flex-end;
+  padding: 0.55rem 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  border: 1px solid var(--border-brass);
+  color: var(--text-strong);
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+
+.deck-answer {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.deck-answer img {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border-brass);
+  flex-shrink: 0;
+}
+
+.deck-float-kpi {
+  position: absolute;
+  top: -1.6rem;
+  right: -0.75rem;
+  padding: 0.85rem 1rem;
+  width: 11.5rem;
+  animation: floatSlow 5.2s ease-in-out infinite;
+}
+
+.deck-float-sla {
+  position: absolute;
+  bottom: -1.7rem;
+  left: -0.9rem;
+  padding: 0.85rem 1rem;
+  width: 15.5rem;
+  animation: floatSlow 6s ease-in-out infinite 0.7s;
+}
+
+/* ---------- Kinetic Ticker Band ---------- */
+@keyframes marqueeSlide {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+.intro-marquee {
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 0.85rem 0;
+  margin: 1rem 0 4rem;
+}
+
+.intro-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 2.5rem;
+  animation: marqueeSlide 32s linear infinite;
+}
+
+.intro-marquee:hover .intro-marquee-track {
+  animation-play-state: paused;
+}
+
+.intro-marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.intro-marquee-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+/* ---------- Section Headings & Bento Grid ---------- */
+.intro-section {
+  padding: clamp(2.5rem, 6vh, 4.5rem) 0;
+}
+
+.intro-section-head {
+  max-width: 44rem;
+  margin-bottom: 2rem;
+}
+
+.intro-section-head h2 {
+  margin: 0.35rem 0 0;
+  font-family: var(--font-editorial);
+  font-weight: 400;
+  font-size: clamp(2rem, 3.8vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: var(--text-strong);
+}
+
+.intro-section-head h2 em {
+  color: var(--primary);
+  font-style: italic;
+}
+
+.intro-section-head p {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+}
+
+.intro-bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+.intro-card {
+  grid-column: span 4;
+  padding: 1.45rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  transition:
+    transform var(--t-mid) var(--ease),
+    border-color var(--t-mid) var(--ease);
+}
+
+.intro-card:hover {
+  transform: translate3d(0, -3px, 0);
+  border-color: var(--border-brass);
+}
+
+.intro-card-wide {
+  grid-column: span 8;
+}
+
+.intro-card-half {
+  grid-column: span 6;
+}
+
+.intro-card-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.intro-card h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--text-strong);
+  letter-spacing: -0.015em;
+}
+
+.intro-card p {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+/* Equalizer Voice Bars (Transform-only animation) */
+@keyframes waveScale {
+  0%, 100% { transform: scaleY(0.32); }
+  50% { transform: scaleY(1); }
+}
+
+.voice-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 2.2rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.voice-wave i {
+  width: 4px;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--primary), var(--accent));
+  transform-origin: center;
+  animation: waveScale 1.25s ease-in-out infinite;
+}
+
+.voice-wave i:nth-child(2) { animation-delay: 0.15s; }
+.voice-wave i:nth-child(3) { animation-delay: 0.35s; }
+.voice-wave i:nth-child(4) { animation-delay: 0.55s; }
+.voice-wave i:nth-child(5) { animation-delay: 0.25s; }
+.voice-wave i:nth-child(6) { animation-delay: 0.45s; }
+.voice-wave i:nth-child(7) { animation-delay: 0.1s; }
+
+/* ---------- Intelligence Strip ---------- */
+.format-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.9rem;
+}
+
+.format-pill {
+  padding: 1.1rem;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  transition: border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+
+.format-pill:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-brass);
+}
+
+/* ---------- FAQ Accordions ---------- */
+.faq-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.faq-item {
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 1rem 1.2rem;
+}
+
+.faq-item summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-strong);
+  font-size: 0.96rem;
+}
+
+.faq-item p {
+  margin: 0.65rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* ---------- Closing Monolith Stage ---------- */
+.intro-closing {
+  margin-top: 2rem;
+  padding: clamp(2.25rem, 5vw, 3.75rem);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--border-brass);
+  box-shadow: var(--glass-highlight), var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1.25rem;
+}
+
+.intro-closing h2 {
+  margin: 0;
+  font-family: var(--font-editorial);
+  font-weight: 400;
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  color: var(--text-strong);
+}
+
+.intro-closing h2 em {
+  color: var(--primary);
+  font-style: italic;
+}
+
+/* ---------- Full-Screen Opening Animation Cinema Stage ---------- */
+.cinema-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: #050608;
+  display: grid;
+  place-items: center;
+  opacity: 1;
+  transition: opacity 280ms var(--ease);
+}
+
+.cinema-stage.is-leaving {
+  opacity: 0;
+}
+
+.cinema-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #050608;
+}
+
+.cinema-hud-top {
+  position: fixed;
+  top: 1.25rem;
+  left: 1.4rem;
+  right: 1.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 210;
+}
+
+.cinema-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(14, 17, 24, 0.76);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(244, 241, 234, 0.2);
+  color: #f3f1ec;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.cinema-hud-bottom {
+  position: fixed;
+  bottom: 1.5rem;
+  left: 1.4rem;
+  right: 1.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  z-index: 210;
+}
+
+.cinema-progress-track {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  z-index: 220;
+}
+
+.cinema-progress-fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #d4a24c, #63aee8);
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 980px) {
+  .intro-hero {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+  .intro-nav {
+    display: none;
+  }
+  .intro-card,
+  .intro-card-wide,
+  .intro-card-half {
+    grid-column: span 12;
+  }
+  .deck-float-kpi,
+  .deck-float-sla {
+    position: static;
+    width: 100%;
+    margin-top: 0.75rem;
+  }
+}
+
+html[data-motion="off"] .intro-reveal {
+  opacity: 1;
+  transform: none;
+}
+
+html[data-motion="off"] .intro-marquee-track,
+html[data-motion="off"] .deck-float-kpi,
+html[data-motion="off"] .deck-float-sla,
+html[data-motion="off"] .keyra-mega-aura,
+html[data-motion="off"] .voice-wave i,
+html[data-motion="off"] .intro-beacon {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-reveal {
+    opacity: 1;
+    transform: none;
+  }
+}

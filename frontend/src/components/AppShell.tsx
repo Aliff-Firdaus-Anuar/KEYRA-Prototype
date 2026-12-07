@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  PlayCircle,
   Receipt,
   Settings2,
   Shield,
@@ -122,6 +123,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Intelligence",
       items: [
         { to: "/copilot", label: "KEYRA Copilot", icon: Sparkles, badge: 0, show: true },
+        { to: "/intro", label: "KEYRA Showcase", icon: PlayCircle, badge: 0, show: true },
         { to: "/admin", label: "Admin Console", icon: Shield, badge: 0, show: isAdmin },
       ],
     },

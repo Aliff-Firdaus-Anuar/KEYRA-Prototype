@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { ChevronDown, ChevronUp, Eye, EyeOff, Lock } from "lucide-react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, Lock } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import { useAuth } from "./AuthContext";
 
@@ -13,7 +14,12 @@ const DEMO_ACCOUNTS = [
 ];
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { user, login } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawNext = searchParams.get("next") || "/dashboard";
+  const nextPath = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/dashboard";
+
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -23,6 +29,10 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+
+  if (user) {
+    return <Navigate to={nextPath} replace />;
+  }
 
   const isLight = document.documentElement.getAttribute("data-theme") === "light";
 
@@ -34,6 +44,7 @@ export function LoginPage() {
     try {
       if (mode === "signin") {
         await login(email, password);
+        navigate(nextPath, { replace: true });
       } else {
         const res = await apiFetch<{ message: string }>("/api/auth/signup", {
           method: "POST",
@@ -62,6 +73,11 @@ export function LoginPage() {
 
       <main className="auth-stage reveal-in">
         <section className="auth-showcase">
+          <div>
+            <Link to="/intro" className="btn btn-sm btn-ghost" style={{ paddingLeft: 0 }}>
+              <ArrowLeft size={14} /> Back to KEYRA Animated Showcase
+            </Link>
+          </div>
           <img
             src={isLight ? "/brand/logo-word-teal.png" : "/brand/logo-word-light.png"}
             alt="Glenmarie KEYRA V3"

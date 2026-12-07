@@ -1,7 +1,10 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import type { ReactNode } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { LoginPage } from "./features/auth/LoginPage";
+import { IntroPage } from "./features/intro/IntroPage";
+import { OpeningVideoPage } from "./features/intro/OpeningVideoPage";
 import { AppShell } from "./components/AppShell";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { PropertiesPage } from "./features/properties/PropertiesPage";
@@ -22,44 +25,63 @@ const queryClient = new QueryClient({
   },
 });
 
-function ProtectedRoutes() {
+function ProtectedApp({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
-      <div className="auth-page" style={{ color: "var(--muted)" }}>
+      <div className="auth-stage" style={{ placeItems: "center", gridTemplateColumns: "1fr", color: "var(--muted)" }}>
         Loading KEYRA V3...
       </div>
     );
   }
 
   if (!user) {
-    return <LoginPage />;
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
   }
 
-  const canSeeAdmin = user.role === "super_admin" || user.role === "pmo_manager";
+  return <AppShell>{children}</AppShell>;
+}
+
+function AppRoutes() {
+  const { user } = useAuth();
+  const canSeeAdmin = user?.role === "super_admin" || user?.role === "pmo_manager";
 
   return (
-    <AppShell>
-      <Routes>
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/properties" element={<PropertiesPage />} />
-        <Route path="/tenancies" element={<TenanciesPage />} />
-        <Route path="/maintenance" element={<MaintenancePage />} />
-        <Route path="/operations" element={<OperationsPage />} />
-        <Route
-          path="/finance"
-          element={user.role !== "maintenance_tech" ? <FinancePage /> : <Navigate to="/dashboard" replace />}
-        />
-        <Route path="/approvals" element={<ApprovalsPage />} />
-        <Route path="/copilot" element={<CopilotPage />} />
-        <Route
-          path="/admin"
-          element={canSeeAdmin ? <AdminPage /> : <Navigate to="/dashboard" replace />}
-        />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Routes>
-    </AppShell>
+    <Routes>
+      {/* Public animated showcase, cinema video intro -> chat, and sign-in */}
+      <Route path="/" element={<IntroPage />} />
+      <Route path="/intro" element={<IntroPage />} />
+      <Route path="/launch" element={<OpeningVideoPage />} />
+      <Route path="/login" element={<LoginPage />} />
+
+      {/* Protected Operational Workspaces */}
+      <Route path="/dashboard" element={<ProtectedApp><DashboardPage /></ProtectedApp>} />
+      <Route path="/properties" element={<ProtectedApp><PropertiesPage /></ProtectedApp>} />
+      <Route path="/tenancies" element={<ProtectedApp><TenanciesPage /></ProtectedApp>} />
+      <Route path="/maintenance" element={<ProtectedApp><MaintenancePage /></ProtectedApp>} />
+      <Route path="/operations" element={<ProtectedApp><OperationsPage /></ProtectedApp>} />
+      <Route
+        path="/finance"
+        element={
+          <ProtectedApp>
+            {user?.role !== "maintenance_tech" ? <FinancePage /> : <Navigate to="/dashboard" replace />}
+          </ProtectedApp>
+        }
+      />
+      <Route path="/approvals" element={<ProtectedApp><ApprovalsPage /></ProtectedApp>} />
+      <Route path="/copilot" element={<ProtectedApp><CopilotPage /></ProtectedApp>} />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedApp>
+            {canSeeAdmin ? <AdminPage /> : <Navigate to="/dashboard" replace />}
+          </ProtectedApp>
+        }
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
 
@@ -68,7 +90,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
-          <ProtectedRoutes />
+          <AppRoutes />
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>
