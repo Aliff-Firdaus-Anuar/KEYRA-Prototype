@@ -24,6 +24,7 @@ const AnalyticsPage = lazy(() => import("./features/analytics/AnalyticsPage").th
 const WarRoomPage = lazy(() => import("./features/warroom/WarRoomPage").then((m) => ({ default: m.WarRoomPage })));
 const TrainingStudioPage = lazy(() => import("./features/training/TrainingStudioPage").then((m) => ({ default: m.TrainingStudioPage })));
 const TasksPage = lazy(() => import("./features/tasks/TasksPage").then((m) => ({ default: m.TasksPage })));
+const ProfilePage = lazy(() => import("./features/profile/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -101,6 +102,7 @@ function AppRoutes() {
       <Route path="/vault" element={<ProtectedApp><VaultPage /></ProtectedApp>} />
       <Route path="/copilot" element={<ProtectedApp><CopilotPage /></ProtectedApp>} />
       <Route path="/training" element={<ProtectedApp><TrainingStudioPage /></ProtectedApp>} />
+      <Route path="/profile" element={<ProtectedApp><ProfilePage /></ProtectedApp>} />
       <Route
         path="/war-room"
         element={

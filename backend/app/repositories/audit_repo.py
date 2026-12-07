@@ -54,6 +54,22 @@ def list_audit(limit: int = 100) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def list_audit_for_actor(actor_id: int, limit: int = 30) -> list[dict]:
+    safe_limit = max(1, min(int(limit), 100))
+    with session() as con:
+        rows = con.execute(
+            """
+            SELECT id, ts, action, resource_type, resource_id, detail_redacted, result, ip
+            FROM audit_log
+            WHERE actor_id = ?
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (actor_id, safe_limit),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def get_security_metrics_24h() -> dict:
     since = time.time() - 86400.0
     now = time.time()

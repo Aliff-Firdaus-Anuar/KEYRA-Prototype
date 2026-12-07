@@ -7,7 +7,7 @@ import time
 import config
 from db.connection import session
 from repositories import audit_repo, users_repo
-from services import security
+from services import event_bus, security
 from services.errors import AppError
 
 ROLES = (
@@ -167,6 +167,7 @@ def login(email: str, password: str, ip: str = "", user_agent: str = "") -> tupl
 
     if err is not None:
         raise err
+    event_bus.publish("staff_sign_in", {"user_id": public_user.get("id"), "department": public_user.get("department")})
     return raw_token, csrf_token, public_user
 
 

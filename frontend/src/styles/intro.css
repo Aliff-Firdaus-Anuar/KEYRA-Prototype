@@ -39,8 +39,8 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.44;
-  filter: saturate(0.88) contrast(1.06);
+  opacity: 0.80;
+  filter: saturate(1.06) contrast(1.04);
   transform-origin: center center;
 }
 
@@ -51,11 +51,11 @@ html:not([data-motion="off"]) .intro-backdrop-video {
 @keyframes heroMediaSettle {
   from {
     transform: scale(1.05);
-    opacity: 0.22;
+    opacity: 0.45;
   }
   to {
     transform: scale(1);
-    opacity: 0.44;
+    opacity: 0.80;
   }
 }
 
@@ -63,8 +63,8 @@ html:not([data-motion="off"]) .intro-backdrop-video {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(620px circle at var(--mx, 50%) var(--my, 28%), rgba(212, 162, 76, 0.11), transparent 64%),
-    linear-gradient(180deg, rgba(10, 12, 16, 0.62) 0%, rgba(10, 12, 16, 0.78) 54%, rgba(10, 12, 16, 0.94) 100%);
+    radial-gradient(620px circle at var(--mx, 50%) var(--my, 28%), rgba(212, 162, 76, 0.14), transparent 64%),
+    linear-gradient(180deg, rgba(8, 11, 18, 0.18) 0%, rgba(8, 11, 18, 0.36) 54%, rgba(8, 11, 18, 0.56) 100%);
 }
 
 .intro-backdrop-grid {
@@ -74,28 +74,29 @@ html:not([data-motion="off"]) .intro-backdrop-video {
     linear-gradient(to right, var(--stage-grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--stage-grid-line) 1px, transparent 1px);
   background-size: 64px 64px;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.25) 70%, transparent 100%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.18) 70%, transparent 100%);
 }
 
 html[data-theme="light"] .intro-backdrop-video {
-  opacity: 0.22;
+  opacity: 0.48;
 }
 
 html[data-theme="light"] .intro-backdrop-scrim {
   background:
     radial-gradient(620px circle at var(--mx, 50%) var(--my, 28%), rgba(166, 121, 40, 0.10), transparent 64%),
-    linear-gradient(180deg, rgba(245, 243, 238, 0.72) 0%, rgba(245, 243, 238, 0.88) 56%, rgba(245, 243, 238, 0.96) 100%);
+    linear-gradient(180deg, rgba(245, 243, 238, 0.28) 0%, rgba(245, 243, 238, 0.44) 56%, rgba(245, 243, 238, 0.62) 100%);
 }
 
-/* ---------- Navigation Bar (Architectural Line) ---------- */
+/* ---------- Navigation Bar (Apple Liquid Glass) ---------- */
 .intro-header {
   position: sticky;
   top: 0;
   z-index: 60;
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-highlight);
 }
 
 .intro-header-inner {
@@ -435,11 +436,13 @@ html:not([data-motion="off"]) .hero-fade-3 {
   }
 }
 
-/* ---------- Software App-Frame Showcase (Layer 2) ---------- */
+/* ---------- Software App-Frame Showcase (Layer 2 - Apple Liquid Glass) ---------- */
 .app-frame {
   border-radius: var(--radius-xl);
   border: 1px solid var(--border-strong);
-  background: var(--surface-solid);
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-highlight), var(--shadow-lg);
   overflow: hidden;
   transition: transform 900ms var(--m-ease-enter);
@@ -656,7 +659,9 @@ html:not([data-motion="off"]) .hero-app-enter {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface-solid) 86%, transparent);
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 
 .proof-cell {
@@ -810,6 +815,9 @@ html:not([data-motion="off"]) .hero-app-enter {
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
@@ -874,6 +882,9 @@ html:not([data-motion="off"]) .hero-app-enter {
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
 }
 
 .faq-item h3 {
@@ -896,7 +907,9 @@ html:not([data-motion="off"]) .hero-app-enter {
   padding: clamp(2.5rem, 5vw, 4rem) clamp(1.5rem, 4vw, 3rem);
   border-radius: var(--radius-xl);
   border: 1px solid var(--border-brass);
-  background: var(--surface-solid);
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-highlight), var(--shadow-lg);
   display: flex;
   flex-direction: column;

@@ -1,0 +1,74 @@
+"""@glenmarieproperties.com Identity Auto-Detection, Staff Profile & Activity History service."""
+from __future__ import annotations
+
+import config
+from db.connection import session
+from repositories import audit_repo, users_repo
+from services import auth_service, event_bus, security
+from services.errors import AppError
+
+
+def directory_preview(username_or_email: str) -> dict:
+    """Resolve an active @glenmarieproperties.com staff profile summary by username or email."""
+    raw = (username_or_email or "").strip().lower()
+    if len(raw) < 2:
+        return {"detected": False}
+    normalized = auth_service.normalize_company_email(raw)
+    allowed_domain = config.get_allowed_domain() or "glenmarieproperties.com"
+    if not normalized.endswith(f"@{allowed_domain}"):
+        return {"detected": False}
+    profile = users_repo.get_directory_preview_by_email(normalized)
+    if not profile:
+        return {"detected": False}
+    return {
+        "detected": True,
+        "profile": profile,
+        "m365": config.get_microsoft_sso_config(),
+    }
+
+
+def get_my_profile(actor: dict) -> dict:
+    with session() as con:
+        fresh = users_repo.get_by_id(con, actor["id"])
+    if not fresh:
+        raise AppError(404, "Staff user not found.", "NOT_FOUND")
+    activity = audit_repo.list_audit_for_actor(actor["id"], limit=30)
+    return {
+        "profile": fresh,
+        "activity": activity,
+        "m365": config.get_microsoft_sso_config(),
+    }
+
+
+def update_my_profile(
+    actor: dict,
+    *,
+    job_title: str,
+    office_location: str,
+    phone: str,
+    ip: str = "",
+) -> dict:
+    clean_title = security.sanitize_cell(job_title).strip()[:80]
+    clean_office = security.sanitize_cell(office_location).strip()[:120]
+    clean_phone = security.sanitize_cell(phone).strip()[:40]
+    with session(write=True) as con:
+        users_repo.update_user_profile(
+            con,
+            actor["id"],
+            job_title=clean_title,
+            office_location=clean_office,
+            phone=clean_phone,
+        )
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="profile_updated",
+            resource_type="user",
+            resource_id=actor["id"],
+            detail_redacted=f"office={clean_office[:50]}",
+            ip=ip,
+        )
+        fresh = users_repo.get_by_id(con, actor["id"])
+    event_bus.publish("profile_updated", {"user_id": actor["id"]})
+    return {"profile": fresh}

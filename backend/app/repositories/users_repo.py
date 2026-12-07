@@ -7,7 +7,7 @@ import time
 from db.connection import session
 
 _USER_PUBLIC_COLS = (
-    "id, email, name, role, department, status, job_title, phone, "
+    "id, email, name, role, department, status, job_title, office_location, phone, "
     "voice_enabled, created_at, approved_at, approved_by, last_login"
 )
 
@@ -25,12 +25,49 @@ def get_by_email_with_hash(con: sqlite3.Connection, email: str) -> dict | None:
     return dict(row) if row else None
 
 
+def get_directory_preview_by_email(email: str) -> dict | None:
+    with session() as con:
+        row = con.execute(
+            """
+            SELECT name, email, role, department, job_title, office_location
+            FROM users
+            WHERE email = ? AND status = 'active'
+            """,
+            (email,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def update_user_profile(
+    con: sqlite3.Connection,
+    user_id: int,
+    *,
+    job_title: str,
+    office_location: str,
+    phone: str,
+) -> None:
+    con.execute(
+        "UPDATE users SET job_title = ?, office_location = ?, phone = ? WHERE id = ?",
+        (job_title[:80], office_location[:120], phone[:40], user_id),
+    )
+
+
 def list_users() -> list[dict]:
     with session() as con:
         rows = con.execute(
             f"SELECT {_USER_PUBLIC_COLS} FROM users ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, id ASC"
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+_DEFAULT_OFFICES = {
+    "management": "Glenmarie HQ - Level 14 Executive Suite",
+    "pmo": "Glenmarie HQ - Level 8 PMO Wing",
+    "leasing": "Ground Floor Leasing Gallery",
+    "maintenance": "Basement B1 Facilities Control",
+    "finance": "Glenmarie HQ - Level 12 Finance Suite",
+    "front_desk": "Main Lobby Concierge Desk",
+}
 
 
 def create_user(
@@ -43,19 +80,21 @@ def create_user(
     department: str = "front_desk",
     status: str = "pending",
     job_title: str = "",
+    office_location: str = "",
     phone: str = "",
     approved_by: int | None = None,
 ) -> int:
     now = time.time()
     approved_at = now if status == "active" else None
+    resolved_office = (office_location or _DEFAULT_OFFICES.get(department, "Glenmarie HQ")).strip()
     cur = con.execute(
         """
         INSERT INTO users(
             email, name, password_hash, role, department, status,
-            job_title, phone, created_at, approved_at, approved_by
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            job_title, office_location, phone, created_at, approved_at, approved_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (email, name, password_hash, role, department, status, job_title, phone, now, approved_at, approved_by),
+        (email, name, password_hash, role, department, status, job_title, resolved_office, phone, now, approved_at, approved_by),
     )
     uid = int(cur.lastrowid)
     con.execute("INSERT OR IGNORE INTO account_flags(user_id) VALUES (?)", (uid,))

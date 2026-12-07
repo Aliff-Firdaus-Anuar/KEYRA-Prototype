@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, Lock } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, Lock, MapPin, UserCheck } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import { useAuth } from "./AuthContext";
 
@@ -31,6 +31,45 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [detectedStaff, setDetectedStaff] = useState<{
+    name: string;
+    email: string;
+    job_title: string;
+    department: string;
+    office_location: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const u = username.trim().toLowerCase();
+    if (mode !== "signin" || u.length < 2) {
+      setDetectedStaff(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await apiFetch<{
+          detected: boolean;
+          profile?: {
+            name: string;
+            email: string;
+            job_title: string;
+            department: string;
+            office_location: string;
+          };
+        }>(`/api/identity/directory-preview?username=${encodeURIComponent(u)}`);
+        if (!cancelled) {
+          setDetectedStaff(res.detected && res.profile ? res.profile : null);
+        }
+      } catch {
+        if (!cancelled) setDetectedStaff(null);
+      }
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [username, mode]);
 
   if (user) {
     return <Navigate to={nextPath} replace />;
@@ -235,6 +274,36 @@ export function LoginPage() {
                   @glenmarieproperties.com
                 </span>
               </div>
+
+              {mode === "signin" && detectedStaff && (
+                <div
+                  style={{
+                    marginTop: "0.45rem",
+                    padding: "0.55rem 0.75rem",
+                    borderRadius: "var(--radius-sm)",
+                    border: "1px solid var(--ok-border)",
+                    background: "var(--ok-bg)",
+                    fontSize: "0.78rem",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.18rem",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", color: "var(--ok)", fontWeight: 650 }}>
+                    <UserCheck size={13} />
+                    <span>{detectedStaff.name}</span>
+                    <span className="mono">({detectedStaff.department})</span>
+                  </div>
+                  <div style={{ color: "var(--text)", display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+                    <span>{detectedStaff.job_title || "Glenmarie Staff"}</span>
+                    {detectedStaff.office_location && (
+                      <span style={{ color: "var(--muted)", display: "inline-flex", alignItems: "center", gap: "0.2rem" }}>
+                        <MapPin size={11} /> {detectedStaff.office_location}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="field">

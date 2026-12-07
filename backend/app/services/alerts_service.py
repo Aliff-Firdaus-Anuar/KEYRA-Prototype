@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from services import approvals_service, finance_service, leasing_service, maintenance_service
+from services import approvals_service, finance_service, leasing_service, maintenance_service, tasks_service
 
 
 def _wa_url(text: str) -> str:
@@ -132,6 +132,34 @@ def get_proactive_alerts(actor: dict) -> dict:
                 "action_label": "Open Inbox",
             }
         )
+
+    # 4. Overdue Tasks & Upcoming Outlook/Teams Meetings
+    task_feed = tasks_service.list_tasks_with_reminders()
+    for t in task_feed.get("tasks", []):
+        if t.get("is_overdue"):
+            alerts.append(
+                {
+                    "id": f"task-overdue-{t['id']}",
+                    "kind": "task_overdue",
+                    "severity": "critical",
+                    "title": f"Overdue Task: {t['title']}",
+                    "detail": f"Due {t['due_date']} | {t['category']} | priority {t['priority']}",
+                    "route": "/tasks",
+                    "action_label": "Open Task Hub",
+                }
+            )
+        elif t.get("has_meeting") and t.get("status") != "done":
+            alerts.append(
+                {
+                    "id": f"meeting-{t['id']}",
+                    "kind": "meeting",
+                    "severity": "info",
+                    "title": f"Meeting Reminder: {t['title']}",
+                    "detail": f"Scheduled {t['meeting_at']} | Outlook / Teams .ics ready",
+                    "route": "/tasks",
+                    "action_label": "View Meeting",
+                }
+            )
 
     order = {"critical": 0, "warning": 1, "info": 2}
     alerts.sort(key=lambda a: order.get(a["severity"], 9))

@@ -21,6 +21,7 @@ export interface User {
   department: string;
   status: "pending" | "active" | "disabled";
   job_title: string;
+  office_location?: string;
   phone: string;
   last_reauth_at?: number | null;
   created_at?: number;

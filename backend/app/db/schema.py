@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS users (
     status TEXT NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending','active','disabled')),
     job_title TEXT NOT NULL DEFAULT '',
+    office_location TEXT NOT NULL DEFAULT '',
     phone TEXT NOT NULL DEFAULT '',
     voice_enabled INTEGER NOT NULL DEFAULT 0,
     avatar_updated_at REAL,
@@ -667,9 +668,27 @@ CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, due_date);
 """
 
 
+_DEFAULT_OFFICES = {
+    "management": "Glenmarie HQ - Level 14 Executive Suite",
+    "pmo": "Glenmarie HQ - Level 8 PMO Wing",
+    "leasing": "Ground Floor Leasing Gallery",
+    "maintenance": "Basement B1 Facilities Control",
+    "finance": "Glenmarie HQ - Level 12 Finance Suite",
+    "front_desk": "Main Lobby Concierge Desk",
+}
+
+
 def init_db() -> None:
     with session(write=True) as con:
         con.executescript(SCHEMA_SQL)
+        cols = {row["name"] for row in con.execute("PRAGMA table_info(users)").fetchall()}
+        if "office_location" not in cols:
+            con.execute("ALTER TABLE users ADD COLUMN office_location TEXT NOT NULL DEFAULT ''")
+        for dept, loc in _DEFAULT_OFFICES.items():
+            con.execute(
+                "UPDATE users SET office_location = ? WHERE department = ? AND (office_location IS NULL OR office_location = '')",
+                (loc, dept),
+            )
         con.execute(
             "INSERT OR REPLACE INTO schema_version(version, applied_at) VALUES (?, ?)",
             (SCHEMA_VERSION, time.time()),

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   BarChart3,
@@ -35,6 +35,7 @@ import { AlertCenterDrawer, type AlertsFeedResponse } from "./AlertCenterDrawer"
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
+  const qc = useQueryClient();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
@@ -97,6 +98,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const es = new EventSource("/api/events/stream");
+    es.onmessage = () => {
+      void qc.invalidateQueries({ queryKey: ["proactive-alerts"] });
+      void qc.invalidateQueries({ queryKey: ["tasks-hub"] });
+      void qc.invalidateQueries({ queryKey: ["system-ops-overview"] });
+    };
+    return () => es.close();
+  }, [user, qc]);
 
   const summaryQ = useQuery({
     queryKey: ["dashboard-summary"],
@@ -214,10 +226,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <div className="sidebar-footer">
             <div className="user-chip">
-              <div style={{ minWidth: 0 }}>
+              <NavLink
+                to="/profile"
+                onClick={() => setMobileOpen(false)}
+                title="View Staff Profile & Activity"
+                style={{ minWidth: 0, flex: 1, display: "block" }}
+              >
                 <div className="user-name">{user?.name}</div>
-                <div className="user-role">{user?.role.replace("_", " ")}</div>
-              </div>
+                <div className="user-role">{user?.role.replace("_", " ")} · Profile</div>
+              </NavLink>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"

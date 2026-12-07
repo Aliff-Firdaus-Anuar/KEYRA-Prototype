@@ -7,28 +7,29 @@
   color-scheme: dark;
   font-size: 14px;
 
-  /* Surfaces — Warm Obsidian (never pure #000) */
-  --bg: #0a0c10;
-  --bg-elevated: #0f1218;
-  --surface: rgba(18, 21, 29, 0.80);
-  --surface-solid: #12151d;
-  --surface-2: rgba(26, 31, 42, 0.84);
-  --surface-3: rgba(34, 40, 54, 0.92);
+  /* Surfaces — Apple Liquid Glassmorphism over visible video backdrop */
+  --bg: #080b12;
+  --bg-elevated: rgba(16, 21, 32, 0.44);
+  --surface: rgba(14, 18, 28, 0.42);
+  --surface-solid: rgba(14, 18, 28, 0.68);
+  --surface-2: rgba(24, 30, 44, 0.38);
+  --surface-3: rgba(34, 42, 60, 0.52);
 
-  /* Hairlines & Glass Highlights */
-  --border: rgba(244, 241, 234, 0.085);
-  --border-strong: rgba(244, 241, 234, 0.16);
-  --border-brass: rgba(212, 162, 76, 0.36);
-  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.28);
-  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.50);
-  --shadow-focus: 0 0 0 3px rgba(212, 162, 76, 0.28);
+  /* Specular Rim Hairlines & Frosted Blur */
+  --border: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --border-brass: rgba(212, 162, 76, 0.42);
+  --glass-blur: blur(26px) saturate(185%);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --shadow-sm: 0 6px 22px rgba(0, 0, 0, 0.24);
+  --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.42);
+  --shadow-focus: 0 0 0 3px rgba(212, 162, 76, 0.30);
 
-  /* Ink — Warm Ivory & Architectural Stone */
-  --text: #f3f1ec;
+  /* Ink — High-Contrast Crisp Frost Readability */
+  --text: #f6f5f1;
   --text-strong: #ffffff;
-  --muted: #9a9ea9;
-  --faint: #676c7a;
+  --muted: #c2c6d2;
+  --faint: #8f96a6;
 
   /* Brand Signature — Champagne Brass & Architectural Sky */
   --primary: #d4a24c;
@@ -51,9 +52,9 @@
   --danger-bg: rgba(248, 113, 113, 0.13);
   --danger-border: rgba(248, 113, 113, 0.36);
 
-  /* Stage Scrims */
-  --backdrop: rgba(6, 8, 12, 0.74);
-  --stage-grid-line: rgba(244, 241, 234, 0.028);
+  /* Stage Scrims — Transparent atmospheric tint so animated video stays visible */
+  --backdrop: rgba(6, 9, 15, 0.42);
+  --stage-grid-line: rgba(255, 255, 255, 0.035);
 
   /* Radii & Motion */
   --radius-xs: 6px;
@@ -74,25 +75,26 @@
 html[data-theme="light"] {
   color-scheme: light;
 
-  --bg: #f5f3ee;
-  --bg-elevated: #ece9e1;
-  --surface: rgba(255, 254, 251, 0.90);
-  --surface-solid: #fffefb;
-  --surface-2: rgba(242, 239, 231, 0.92);
-  --surface-3: #e6e2d7;
+  --bg: #f1efe9;
+  --bg-elevated: rgba(255, 255, 255, 0.46);
+  --surface: rgba(255, 255, 255, 0.52);
+  --surface-solid: rgba(255, 255, 255, 0.72);
+  --surface-2: rgba(255, 255, 255, 0.44);
+  --surface-3: rgba(255, 255, 255, 0.66);
 
-  --border: rgba(20, 22, 28, 0.095);
-  --border-strong: rgba(20, 22, 28, 0.18);
-  --border-brass: rgba(166, 121, 40, 0.36);
-  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  --shadow-sm: 0 4px 14px rgba(18, 20, 26, 0.06);
-  --shadow-lg: 0 18px 44px rgba(18, 20, 26, 0.12);
+  --border: rgba(15, 23, 42, 0.11);
+  --border-strong: rgba(15, 23, 42, 0.19);
+  --border-brass: rgba(166, 121, 40, 0.40);
+  --glass-blur: blur(26px) saturate(190%);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 0 0 0.5px rgba(255, 255, 255, 0.65);
+  --shadow-sm: 0 6px 20px rgba(18, 22, 32, 0.07);
+  --shadow-lg: 0 22px 48px rgba(18, 22, 32, 0.14);
   --shadow-focus: 0 0 0 3px rgba(166, 121, 40, 0.24);
 
-  --text: #181a20;
-  --text-strong: #0d0f14;
-  --muted: #585e6e;
-  --faint: #787e8e;
+  --text: #121620;
+  --text-strong: #0a0d14;
+  --muted: #454e60;
+  --faint: #677082;
 
   --primary: #a67928;
   --primary-hover: #8d641d;

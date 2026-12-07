@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 import config
 from db.schema import init_db
-from routes import admin_users, analytics, approvals, auth, copilot, finance, leasing, maintenance, operations, portal, portfolio, reports, system_ops, tasks, training, war_room, workspaces
+from routes import admin_users, analytics, approvals, auth, copilot, finance, identity, leasing, maintenance, operations, portal, portfolio, reports, system_ops, tasks, training, war_room, workspaces
 from services import backup_service
 from services.errors import AppError
 from tools.seed_demo import seed_if_empty
@@ -73,6 +73,7 @@ app.include_router(analytics.router)
 app.include_router(war_room.router)
 app.include_router(training.router)
 app.include_router(tasks.router)
+app.include_router(identity.router)
 
 _dist = config.get_frontend_dist()
 if (_dist / "assets").is_dir():

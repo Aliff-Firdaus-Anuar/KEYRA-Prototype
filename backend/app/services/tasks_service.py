@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 import config
 from db.connection import session
 from repositories import audit_repo, tasks_repo
-from services import security
+from services import event_bus, security
 from services.errors import AppError
 
 VALID_STATUSES = frozenset({"backlog", "todo", "in_progress", "review", "done"})
@@ -138,7 +138,9 @@ def create_task(payload: dict, actor: dict, ip: str = "") -> dict:
             detail_redacted=f"cat={cat} prio={prio}",
             ip=ip,
         )
-    return {"task": _enrich_task(tasks_repo.get_task(tid), date.today().isoformat())}
+    task_out = _enrich_task(tasks_repo.get_task(tid), date.today().isoformat())
+    event_bus.publish("task_created", {"task_id": tid})
+    return {"task": task_out}
 
 
 def update_task(task_id: int, payload: dict, actor: dict, ip: str = "") -> dict:
