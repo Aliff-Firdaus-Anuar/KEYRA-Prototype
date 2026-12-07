@@ -10,8 +10,10 @@ import config
 
 def connect() -> sqlite3.Connection:
     config.ensure_storage()
-    con = sqlite3.connect(str(config.get_db_path()), timeout=15.0, isolation_level=None)
+    con = sqlite3.connect(str(config.get_db_path()), timeout=30.0, isolation_level=None)
     con.row_factory = sqlite3.Row
+    con.execute("PRAGMA busy_timeout = 30000;")
+    con.execute("PRAGMA journal_mode = WAL;")
     con.execute("PRAGMA foreign_keys = ON;")
     con.execute("PRAGMA secure_delete = ON;")
     return con
