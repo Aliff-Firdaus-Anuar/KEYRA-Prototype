@@ -1,0 +1,93 @@
+"""Local-only Ollama client with graceful offline fallback."""
+from __future__ import annotations
+
+import os
+from urllib.parse import urlsplit
+
+import httpx
+
+
+def _ollama_url() -> str:
+    raw = os.environ.get("KEYRA_OLLAMA_URL", "http://127.0.0.1:11434").strip().rstrip("/")
+    parsed = urlsplit(raw)
+    if parsed.hostname not in ("127.0.0.1", "localhost", "::1") and os.environ.get("KEYRA_ALLOW_REMOTE_OLLAMA") != "1":
+        return "http://127.0.0.1:11434"
+    return raw
+
+
+def chat_model() -> str:
+    return os.environ.get("KEYRA_CHAT_MODEL", "gemma4:e2b").strip()
+
+
+def vision_model() -> str:
+    return os.environ.get("KEYRA_VISION_MODEL", chat_model()).strip()
+
+
+def embed_model() -> str:
+    return os.environ.get("KEYRA_EMBED_MODEL", "bge-m3").strip()
+
+
+def is_up(timeout: float = 0.6) -> bool:
+    if os.environ.get("KEYRA_DISABLE_OLLAMA") == "1":
+        return False
+    try:
+        r = httpx.get(_ollama_url() + "/api/tags", timeout=timeout)
+        return r.status_code == 200
+    except Exception:
+        return False
+
+
+def embed(texts: list[str], model: str | None = None) -> list[list[float]]:
+    if not texts or os.environ.get("KEYRA_DISABLE_OLLAMA") == "1":
+        return []
+    try:
+        r = httpx.post(
+            _ollama_url() + "/api/embed",
+            json={"model": model or embed_model(), "input": texts},
+            timeout=10.0,
+        )
+        r.raise_for_status()
+        embs = r.json().get("embeddings", [])
+        return embs if len(embs) == len(texts) else []
+    except Exception:
+        return []
+
+
+def chat(messages: list[dict], model: str | None = None, temperature: float = 0.2) -> str | None:
+    if os.environ.get("KEYRA_DISABLE_OLLAMA") == "1":
+        return None
+    try:
+        r = httpx.post(
+            _ollama_url() + "/api/chat",
+            json={
+                "model": model or chat_model(),
+                "messages": messages,
+                "stream": False,
+                "options": {"temperature": temperature, "num_predict": 700},
+            },
+            timeout=25.0,
+        )
+        r.raise_for_status()
+        return str((r.json().get("message") or {}).get("content") or "").strip() or None
+    except Exception:
+        return None
+
+
+def vision_chat(prompt: str, image_b64: str, model: str | None = None) -> str | None:
+    if os.environ.get("KEYRA_DISABLE_OLLAMA") == "1":
+        return None
+    try:
+        r = httpx.post(
+            _ollama_url() + "/api/chat",
+            json={
+                "model": model or vision_model(),
+                "messages": [{"role": "user", "content": prompt, "images": [image_b64]}],
+                "stream": False,
+                "options": {"temperature": 0.1, "num_predict": 400},
+            },
+            timeout=25.0,
+        )
+        r.raise_for_status()
+        return str((r.json().get("message") or {}).get("content") or "").strip() or None
+    except Exception:
+        return None

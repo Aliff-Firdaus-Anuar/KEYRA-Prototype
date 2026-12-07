@@ -1,0 +1,123 @@
+/* tokens.css — KEYRA V3 Architectural Luxury Design System
+ * Warm Obsidian & Champagne Brass (Dark) + Warm Alabaster & Burnished Brass (Light).
+ * 100% rem-scalable typography, 2-elevation ceiling, zero AI-slop violet gradients.
+ */
+
+:root {
+  color-scheme: dark;
+  font-size: 14px;
+
+  /* Surfaces — Warm Obsidian (never pure #000) */
+  --bg: #0a0c10;
+  --bg-elevated: #0f1218;
+  --surface: rgba(18, 21, 29, 0.80);
+  --surface-solid: #12151d;
+  --surface-2: rgba(26, 31, 42, 0.84);
+  --surface-3: rgba(34, 40, 54, 0.92);
+
+  /* Hairlines & Glass Highlights */
+  --border: rgba(244, 241, 234, 0.085);
+  --border-strong: rgba(244, 241, 234, 0.16);
+  --border-brass: rgba(212, 162, 76, 0.36);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.50);
+  --shadow-focus: 0 0 0 3px rgba(212, 162, 76, 0.28);
+
+  /* Ink — Warm Ivory & Architectural Stone */
+  --text: #f3f1ec;
+  --text-strong: #ffffff;
+  --muted: #9a9ea9;
+  --faint: #676c7a;
+
+  /* Brand Signature — Champagne Brass & Architectural Sky */
+  --primary: #d4a24c;
+  --primary-hover: #e5b766;
+  --primary-soft: rgba(212, 162, 76, 0.14);
+  --primary-ink: #130e06;
+
+  --accent: #63aee8;
+  --accent-hover: #83c2f2;
+  --accent-soft: rgba(99, 174, 232, 0.14);
+
+  /* Semantic Status */
+  --ok: #34d399;
+  --ok-bg: rgba(52, 211, 153, 0.13);
+  --ok-border: rgba(52, 211, 153, 0.34);
+  --warn: #eab308;
+  --warn-bg: rgba(234, 179, 8, 0.14);
+  --warn-border: rgba(234, 179, 8, 0.36);
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.13);
+  --danger-border: rgba(248, 113, 113, 0.36);
+
+  /* Stage Scrims */
+  --backdrop: rgba(6, 8, 12, 0.74);
+  --stage-grid-line: rgba(244, 241, 234, 0.028);
+
+  /* Radii & Motion */
+  --radius-xs: 6px;
+  --radius-sm: 9px;
+  --radius-md: 13px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+
+  --font-editorial: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-fast: 140ms;
+  --t-mid: 220ms;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f5f3ee;
+  --bg-elevated: #ece9e1;
+  --surface: rgba(255, 254, 251, 0.90);
+  --surface-solid: #fffefb;
+  --surface-2: rgba(242, 239, 231, 0.92);
+  --surface-3: #e6e2d7;
+
+  --border: rgba(20, 22, 28, 0.095);
+  --border-strong: rgba(20, 22, 28, 0.18);
+  --border-brass: rgba(166, 121, 40, 0.36);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --shadow-sm: 0 4px 14px rgba(18, 20, 26, 0.06);
+  --shadow-lg: 0 18px 44px rgba(18, 20, 26, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(166, 121, 40, 0.24);
+
+  --text: #181a20;
+  --text-strong: #0d0f14;
+  --muted: #585e6e;
+  --faint: #787e8e;
+
+  --primary: #a67928;
+  --primary-hover: #8d641d;
+  --primary-soft: rgba(166, 121, 40, 0.11);
+  --primary-ink: #fffefb;
+
+  --accent: #2575b8;
+  --accent-hover: #1d5d94;
+  --accent-soft: rgba(37, 117, 184, 0.11);
+
+  --ok: #047857;
+  --ok-bg: rgba(4, 120, 87, 0.10);
+  --ok-border: rgba(4, 120, 87, 0.30);
+  --warn: #b45309;
+  --warn-bg: rgba(180, 83, 9, 0.10);
+  --warn-border: rgba(180, 83, 9, 0.30);
+  --danger: #b91c1c;
+  --danger-bg: rgba(185, 28, 28, 0.10);
+  --danger-border: rgba(185, 28, 28, 0.30);
+
+  --backdrop: rgba(18, 20, 26, 0.38);
+  --stage-grid-line: rgba(20, 22, 28, 0.032);
+}
+
+html[data-size="1"] { font-size: 13px; }
+html[data-size="2"] { font-size: 14px; }
+html[data-size="3"] { font-size: 15.5px; }
+html[data-size="4"] { font-size: 17px; }

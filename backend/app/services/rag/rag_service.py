@@ -1,0 +1,390 @@
+"""Production Hybrid RAG v3: bilingual EN/BM, metadata pre-filtering, FTS5 + vector, caching, abstention."""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import re
+import tempfile
+from pathlib import Path
+
+import config
+from db.connection import session
+from repositories import audit_repo, rag_repo
+from services import security
+from services.errors import AppError
+from services.rag import chunker, ollama_client, readers
+
+ACCESS_TIERS = ("general", "department", "admin_confidential")
+DEPARTMENTS = ("general", "management", "pmo", "leasing", "maintenance", "finance", "front_desk")
+ABSTAIN_THRESHOLD = 0.28
+
+_STRONG_MALAY = {
+    "adakah", "adalah", "apa", "apakah", "atau", "bagaimana", "bagaimanakah",
+    "berapa", "berapakah", "berikan", "bila", "bilakah", "bocor", "boleh",
+    "bolehkah", "dalam", "dan", "dengan", "di", "hendak", "ialah", "jelaskan",
+    "kenapa", "mahu", "mana", "paip", "penyewa", "perlu", "rumah", "saya",
+    "senaraikan", "terangkan", "tidak", "untuk", "yang", "siapa", "siapakah",
+    "esok", "sekarang", "nak", "rosak", "tolong", "notis", "sewa", "sewaan",
+    "deposit", "keselamatan", "pulangan", "ubah", "suai", "denda", "kecemasan",
+}
+
+MALAY_TO_ENGLISH: dict[str, str] = {
+    "deposit keselamatan": "security deposit",
+    "deposit utiliti": "utility deposit",
+    "pulangan deposit": "deposit refund",
+    "notis penamatan": "termination notice",
+    "ubah suai": "renovation fit-out",
+    "kad akses": "access card",
+    "paip bocor": "water pipe leak plumbing",
+    "lif rosak": "lift breakdown",
+    "penghawa dingin": "aircond hvac",
+    "tempat letak kereta": "season parking",
+    "penyewa": "tenant tenancy",
+    "sewaan": "tenancy lease",
+    "sewa": "rent rental",
+    "kecemasan": "emergency",
+    "penyelenggaraan": "maintenance",
+    "denda": "penalty fine",
+    "yuran": "fee charges",
+    "pembaharuan": "renewal",
+    "subsewa": "subletting",
+}
+
+_STOPWORDS = {
+    "the", "a", "an", "is", "are", "was", "were", "be", "to", "of", "and", "or",
+    "in", "on", "for", "with", "this", "that", "it", "as", "by", "from", "at",
+    "what", "when", "where", "who", "how", "much", "many", "can", "i", "we", "our",
+    "apa", "apakah", "berapa", "berapakah", "bagaimana", "bila", "yang", "dan", "di",
+    "untuk", "dengan", "boleh", "saya", "kami", "adalah", "pada", "dalam", "ini", "itu",
+    "glenmarie", "properties", "property", "group", "sdn", "bhd", "sample", "dummy",
+    "sop", "policy", "guideline", "guidelines", "document",
+}
+
+
+def is_malay(text: str) -> bool:
+    words = re.findall(r"[a-z]+", (text or "").lower())
+    return sum(1 for w in words if w in _STRONG_MALAY) >= 2 or any(
+        p in (text or "").lower() for p in ("berapakah", "bagaimanakah", "paip bocor", "ubah suai", "notis penamatan", "pulangan deposit")
+    )
+
+
+def expand_query(question: str) -> str:
+    q = (question or "").lower()
+    extras = [en for ms, en in MALAY_TO_ENGLISH.items() if ms in q]
+    for tok in re.findall(r"[a-z0-9]+", q):
+        if tok in MALAY_TO_ENGLISH:
+            extras.append(MALAY_TO_ENGLISH[tok])
+    return question + (" " + " ".join(extras) if extras else "")
+
+
+def _tokens(text: str) -> list[str]:
+    return [t for t in re.findall(r"[a-z0-9]{2,}", (text or "").lower()) if t not in _STOPWORDS]
+
+
+def allowed_scope_for_actor(actor: dict) -> tuple[tuple[str, ...], str | None]:
+    if actor.get("role") == "super_admin":
+        return ("general", "department", "admin_confidential"), None
+    return ("general", "department"), actor.get("department") or "general"
+
+
+def _scope_hash(tiers: tuple[str, ...], dept: str | None, property_id: int | None) -> str:
+    raw = f"{','.join(tiers)}|{dept or '*'}|{property_id or '*'}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _cache_key(question: str, scope_hash: str) -> str:
+    norm = " ".join(_tokens(question))
+    return hashlib.sha256(f"{scope_hash}|{norm}".encode("utf-8")).hexdigest()
+
+
+def _safe_filename(name: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(name).name).strip("._")
+    return cleaned[:120] or "document.txt"
+
+
+def list_documents(actor: dict) -> list[dict]:
+    tiers, dept = allowed_scope_for_actor(actor)
+    return rag_repo.list_documents_for_scope(tiers, dept)
+
+
+def ingest_document_bytes(
+    *,
+    filename: str,
+    content: bytes,
+    access_tier: str,
+    department: str,
+    property_id: int | None,
+    doc_type: str,
+    actor: dict,
+    ip: str = "",
+) -> dict:
+    if access_tier not in ACCESS_TIERS:
+        raise AppError(422, "Invalid access_tier.", "INVALID_ACCESS_TIER")
+    if department not in DEPARTMENTS:
+        raise AppError(422, "Invalid department.", "INVALID_DEPARTMENT")
+    if access_tier == "admin_confidential" and actor.get("role") != "super_admin":
+        raise AppError(403, "Only Super Admin can upload admin_confidential documents.", "FORBIDDEN")
+
+    text = readers.extract_text(filename, content)
+    if not text.strip():
+        raise AppError(422, "No readable text found in document.", "EMPTY_DOCUMENT")
+
+    safe_name = _safe_filename(filename)
+    ext = "." + safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ".txt"
+    sha = hashlib.sha256(content).hexdigest()
+
+    config.ensure_storage()
+    vault_dir = (config.get_data_root() / "vault").resolve()
+    relpath = f"{sha[:12]}_{safe_name}"
+    target = (vault_dir / relpath).resolve()
+    if target.parent != vault_dir:
+        raise AppError(400, "Invalid storage path.", "INVALID_PATH")
+
+    fd, tmp = tempfile.mkstemp(prefix=".doc-", dir=vault_dir)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, target)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+    chunks = chunker.chunk_document(text, safe_name)
+    vecs = ollama_client.embed([c["text"] for c in chunks]) if chunks else []
+    embed_used = ollama_client.embed_model() if vecs else ""
+    if vecs:
+        for c, v in zip(chunks, vecs):
+            c["vec"] = v
+
+    with session(write=True) as con:
+        doc_id = rag_repo.insert_document(
+            con,
+            filename=safe_name,
+            sha256=sha,
+            file_ext=ext,
+            storage_relpath=relpath,
+            access_tier=access_tier,
+            department=department,
+            property_id=property_id,
+            doc_type=security.sanitize_cell(doc_type or "sop")[:40],
+            uploaded_by=actor.get("id"),
+        )
+        rag_repo.insert_chunks(con, doc_id, chunks, embed_used)
+        rag_repo.cache_invalidate_all(con)
+        if actor.get("id") is not None:
+            audit_repo.record_audit(
+                con,
+                actor_id=actor["id"],
+                actor_email=actor.get("email", ""),
+                action="document_uploaded",
+                resource_type="document",
+                resource_id=doc_id,
+                detail_redacted=f"tier={access_tier} dept={department} chunks={len(chunks)}",
+                ip=ip,
+            )
+        doc = rag_repo.get_document(con, doc_id)
+    doc["chunk_count"] = len(chunks)
+    return doc
+
+
+def ingest_text_document(
+    *,
+    filename: str,
+    text: str,
+    access_tier: str,
+    department: str,
+    doc_type: str = "sop",
+    actor: dict | None = None,
+) -> dict:
+    return ingest_document_bytes(
+        filename=filename,
+        content=text.encode("utf-8"),
+        access_tier=access_tier,
+        department=department,
+        property_id=None,
+        doc_type=doc_type,
+        actor=actor or {"id": None, "email": "system", "role": "super_admin", "department": "management"},
+    )
+
+
+def update_document_access(doc_id: int, access_tier: str, department: str, actor: dict, ip: str = "") -> dict:
+    if access_tier not in ACCESS_TIERS or department not in DEPARTMENTS:
+        raise AppError(422, "Invalid access_tier or department.", "INVALID_SCOPE")
+    with session(write=True) as con:
+        if not rag_repo.get_document(con, doc_id):
+            raise AppError(404, "Document not found.", "NOT_FOUND")
+        rag_repo.update_document_access(con, doc_id, access_tier, department)
+        rag_repo.cache_invalidate_all(con)
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="document_access_changed",
+            resource_type="document",
+            resource_id=doc_id,
+            detail_redacted=f"tier={access_tier} dept={department}",
+            ip=ip,
+        )
+        return rag_repo.get_document(con, doc_id)
+
+
+def delete_document(doc_id: int, actor: dict, ip: str = "") -> None:
+    with session(write=True) as con:
+        if not rag_repo.get_document(con, doc_id):
+            raise AppError(404, "Document not found.", "NOT_FOUND")
+        rag_repo.archive_document(con, doc_id)
+        rag_repo.cache_invalidate_all(con)
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="document_archived",
+            resource_type="document",
+            resource_id=doc_id,
+            ip=ip,
+        )
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    if not a or not b or len(a) != len(b):
+        return 0.0
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    if na == 0.0 or nb == 0.0:
+        return 0.0
+    return sum(x * y for x, y in zip(a, b)) / (na * nb)
+
+
+def search(
+    question: str,
+    actor: dict,
+    *,
+    property_id: int | None = None,
+    top_k: int = 5,
+    use_cache: bool = True,
+) -> dict:
+    lang = "ms" if is_malay(question) else "en"
+    tiers, dept = allowed_scope_for_actor(actor)
+    shash = _scope_hash(tiers, dept, property_id)
+    ckey = _cache_key(question, shash)
+
+    if use_cache:
+        cached = rag_repo.cache_get(ckey, shash)
+        if cached:
+            try:
+                sources = json.loads(cached["sources_json"])
+            except ValueError:
+                sources = []
+            return {
+                "hits": sources,
+                "abstained": False,
+                "cache_hit": True,
+                "cached_answer": cached["answer_text"],
+                "lang": lang,
+                "best_score": 1.0,
+                "scope_hash": shash,
+                "cache_key": ckey,
+            }
+
+    # 1. Metadata-first pre-filter BEFORE any scoring (strict RBAC)
+    chunks = rag_repo.fetch_scoped_chunks(tiers, dept, property_id=property_id)
+    if not chunks:
+        return {
+            "hits": [],
+            "abstained": True,
+            "cache_hit": False,
+            "cached_answer": None,
+            "lang": lang,
+            "best_score": 0.0,
+            "scope_hash": shash,
+            "cache_key": ckey,
+        }
+
+    expanded = expand_query(question)
+    q_tokens = _tokens(expanded)
+    q_set = set(q_tokens)
+
+    fts_query = " OR ".join(dict.fromkeys(q_tokens[:12]))
+    fts_scores = rag_repo.fts_search_ids(fts_query, limit=40) if fts_query else {}
+    max_fts = max(fts_scores.values(), default=1.0) or 1.0
+
+    q_vecs = ollama_client.embed([expanded]) if any(c["embedding_json"] not in ("[]", "") for c in chunks) else []
+    q_vec = q_vecs[0] if q_vecs else []
+
+    scored: list[tuple[float, dict]] = []
+    q_phrases = [
+        p for p in re.findall(r"[a-z]{4,}\s+[a-z]{4,}", expanded.lower())
+        if len([w for w in p.split() if w not in _STOPWORDS]) == 2
+    ]
+    for c in chunks:
+        c_tokens = set(_tokens(c["text"]))
+        if not q_set:
+            continue
+        overlap = len(q_set & c_tokens) / max(1, len(q_set))
+        fts_norm = (fts_scores.get(c["id"], 0.0) / max_fts) if fts_scores else 0.0
+        sem = 0.0
+        if q_vec and c["embedding_json"] not in ("[]", ""):
+            try:
+                c_vec = json.loads(c["embedding_json"])
+                sem = max(0.0, _cosine(q_vec, c_vec))
+            except ValueError:
+                sem = 0.0
+
+        # Boost exact phrase matches on meaningful words
+        c_low = c["text"].lower()
+        phrase_bonus = 0.15 if any(p in c_low for p in q_phrases) else 0.0
+        file_bonus = 0.04 if overlap > 0.0 and any(t in c["filename"].lower() for t in q_set) else 0.0
+        fts_gated = fts_norm * min(1.0, overlap * 2.5)
+        if sem > 0.0:
+            score = 0.45 * sem + 0.35 * overlap + 0.20 * fts_gated + phrase_bonus + file_bonus
+        else:
+            score = 0.65 * overlap + 0.35 * fts_gated + phrase_bonus + file_bonus
+
+        if overlap >= 0.22 or sem >= 0.45:
+            scored.append((round(score, 4), c))
+
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    best_score = scored[0][0] if scored else 0.0
+
+    if not scored or best_score < ABSTAIN_THRESHOLD:
+        return {
+            "hits": [],
+            "abstained": True,
+            "cache_hit": False,
+            "cached_answer": None,
+            "lang": lang,
+            "best_score": best_score,
+            "scope_hash": shash,
+            "cache_key": ckey,
+        }
+
+    hits = [
+        {
+            "citation": idx,
+            "chunk_id": c["id"],
+            "document_id": c["document_id"],
+            "filename": c["filename"],
+            "access_tier": c["access_tier"],
+            "department": c["department"],
+            "score": sc,
+            "text": c["text"],
+        }
+        for idx, (sc, c) in enumerate(scored[:top_k], 1)
+    ]
+    return {
+        "hits": hits,
+        "abstained": False,
+        "cache_hit": False,
+        "cached_answer": None,
+        "lang": lang,
+        "best_score": best_score,
+        "scope_hash": shash,
+        "cache_key": ckey,
+    }
+
+
+def save_search_cache(cache_key: str, scope_hash: str, answer_text: str, sources: list[dict]) -> None:
+    rag_repo.cache_set(cache_key, scope_hash, answer_text, json.dumps(sources, ensure_ascii=False))

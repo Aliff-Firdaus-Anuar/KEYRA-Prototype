@@ -1,0 +1,140 @@
+# System Architecture (`docs/ARCHITECTURE.md`)
+
+> **Design Principle:** Strict one-directional dependency hierarchy, 100% on-premise execution (`RM 0` cloud cost), and atomic vertical slices.
+
+---
+
+## 01 High-Level System Overview
+
+```mermaid
+flowchart TB
+    subgraph FE["Frontend · React 19 + TypeScript + Vite"]
+        SHELL["Unified Shell & Role-Aware Nav"]
+        PAGES["Domain Modules<br/>Dashboard · Properties · Tenancies · Maintenance<br/>Operations · Finance · Approvals · Admin"]
+        DRAWER["Persistent Copilot Drawer + /copilot<br/>Interactive Cards · Live Voice"]
+    end
+
+    subgraph BE["Backend · FastAPI (Python 3.14)"]
+        ROUTES["app/routes/ — HTTP & SSE Endpoints, Pydantic v2, Auth/RBAC Guards"]
+        SERVICES["app/services/ — SLA Engine, Billing, HITL Rules, Approvals, Exports"]
+        AGENTS["app/agents/ — Level 2/3 Router, Read-Only SQL Tools, Draft Tools, Guardrails"]
+        RAG["app/services/rag/ — Ingestion, Metadata Filter, Cache, Hybrid Search, Rerank, Abstain"]
+        REPOS["app/repositories/ — Parameterized SQL, Department Scoping, Audit Logging"]
+    end
+
+    subgraph LOCAL["Protected Local Data & AI Runtime (GlenmarieV3Data/)"]
+        DB[("SQLite (PRAGMA secure_delete=ON)<br/>or Local PostgreSQL")]
+        VAULT["Department Document Vault + Confidential Vault"]
+        OLLAMA["Local Ollama (127.0.0.1:11434)<br/>gemma4:e2b · qwen3:8b · bge-m3"]
+        WHISPER["Offline faster-whisper (Voice & Media)"]
+    end
+
+    FE --> ROUTES
+    ROUTES --> SERVICES --> REPOS --> DB
+    ROUTES --> AGENTS
+    AGENTS --> SERVICES
+    AGENTS --> RAG --> VAULT
+    AGENTS --> OLLAMA
+    SERVICES --> WHISPER
+```
+
+### Dependency Rules
+1. `routes` call `services` or `agents` — **never** SQL or `repositories` directly.
+2. `services` and `agents` call `repositories` — **never** import FastAPI `Request`/`Response` or `routes`.
+3. `repositories` own all SQL (`?` placeholders) and enforce `actor` department/role scope.
+4. `agents` execute **read-only** or **draft-creating** operations; state-changing financial/legal actions flow through `services.approvals`.
+
+---
+
+## 02 Technology Stack
+
+| Layer | Choice | Rationale |
+| :--- | :--- | :--- |
+| **Backend API** | Python 3.14 + **FastAPI** + **Pydantic v2** + Uvicorn | Preserves V2 ecosystem, typed schemas, SSE streaming, fast local startup |
+| **Database** | **SQLite** (`PRAGMA secure_delete = ON`) with SQL dialect abstraction for **PostgreSQL** | Zero-ops single-machine deployment today; clean migration path for multi-server scale |
+| **Frontend** | **React + TypeScript + Vite** + **Tailwind CSS v4** (bound to CSS custom properties) | Component reuse for complex Property/Unit 360°, Finance tables, Approval Inbox, and interactive AI cards |
+| **Data & Charts** | **TanStack Query** + **React Router** + **Lucide React** + **Chart.js / Recharts** | Optimistic caching, strict accessible data tables paired with every chart |
+| **Local LLM & VLM** | **Ollama** (`gemma4:e2b` default/vision, `qwen3:8b` fast EN/BM, `gpt-oss:20b` complex) | 100% offline inference, zero token bills, full data sovereignty |
+| **Embeddings & Search** | **`bge-m3`** (multilingual EN/BM) + **SQLite FTS5 / BM25** + optional local cross-encoder reranker | Native cross-lingual Malay ↔ English SOP retrieval |
+| **Voice & Media** | **`faster-whisper`** (`small`, CPU `int8` / CUDA `auto`) | Reuses V2 offline transcription with immediate media deletion |
+| **Exports & Docs** | `openpyxl` (formula-safe), `reportlab` / `weasyprint` (PDF), `pypdf`, `python-docx`, `python-pptx` | Proven V2 document parsers and board-pack generators |
+| **Optional Integrations** | Microsoft Graph (`msal`), internal SMTP, redacted Admin Telegram (`ops_telegram`) | Opt-in via `.env`; system functions 100% offline without them |
+
+---
+
+## 03 Repository Layout
+
+```text
+KEYRA V3/
+├── CLAUDE.md                        # Mandatory AI & developer engineering contract
+├── README.md                        # Project overview & module index
+├── .gitignore                       # Blocks GlenmarieV3Data/, .env, DBs, build outputs
+├── .env.example                     # Safe documented environment template
+├── docs/                            # Phase 0 specifications (PRD, Architecture, DB, etc.)
+├── backend/
+│   ├── pyproject.toml
+│   ├── requirements.txt
+│   ├── app/
+│   │   ├── main.py                  # FastAPI lifespan, security headers, SPA static serving
+│   │   ├── config.py                # Env + settings loader, GlenmarieV3Data path resolver
+│   │   ├── db/                      # Connection manager, migrations, seeders
+│   │   ├── repositories/            # Domain SQL modules (portfolio, leasing, maintenance, finance, ...)
+│   │   ├── services/                # Business logic (SLA engine, billing, approvals, backups, exports)
+│   │   │   └── rag/                 # Ingestion, chunker, metadata filter, cache, hybrid search, rerank
+│   │   ├── agents/                  # Copilot router, read-only SQL tools, draft tools, guardrails, PII masker
+│   │   ├── routes/                  # Thin HTTP & SSE routers with Auth/RBAC dependencies
+│   │   └── mcp/                     # Least-privilege local MCP server (stdio / localhost HTTP)
+│   └── tests/                       # Isolated pytest unit, API, RBAC/IDOR, security & golden eval tests
+├── frontend/
+│   ├── package.json
+│   ├── vite.config.ts
+│   ├── index.html
+│   └── src/
+│       ├── styles/                  # tokens.css, base.css, components.css (Architectural Luxury v3)
+│       ├── api/                     # Typed fetch client + TanStack Query hooks
+│       ├── components/              # Shell, Nav, DataTable, StatusBadge, SlaTimer, InteractiveAiCards
+│       ├── features/                # dashboard, properties, tenancies, maintenance, operations, finance, approvals, copilot, admin
+│       └── types/                   # Shared TypeScript interfaces matching Pydantic schemas
+├── golden/                          # Bilingual EN/BM RAG & SQL-tool golden benchmark dataset
+└── sample_data/                     # Synthetic Glenmarie SOPs & dummy rent-roll spreadsheets
+```
+
+---
+
+## 04 Production RAG v3 Pipeline (Zero-Hallucination Design)
+
+Synthesized from V2's strengths plus the scaling and gating patterns in `Keyra_V3.zip` (`#20–#25`, `#56`):
+
+```mermaid
+flowchart LR
+    Q["User Query (EN / BM)<br/>+ Actor Role & Scope"] --> GUARD["Input Guardrail &<br/>PII Redaction"]
+    GUARD --> META["1. Metadata Pre-Filter<br/>(access_tier, department, property_id, doc_type)"]
+    META --> CACHE["2. Multi-Layer Cache<br/>(FAQ Answer Cache + Retrieval Cache)"]
+    CACHE -- "Cache Hit" --> ANS["Return Grounded Answer + [n] Citations"]
+    CACHE -- "Cache Miss" --> RET["3. Hybrid Retrieval<br/>bge-m3 Vector + FTS5/BM25 (RRF)"]
+    RET --> RERANK["4. Rerank & Abstention Gate<br/>(Top 5–10 chunks max)"]
+    RERANK -- "Score < Threshold" --> ABSTAIN["Abstain: Not Covered in Approved Docs"]
+    RERANK -- "Grounded" --> LLM["5. Local LLM Synthesis<br/>+ Grounding Check + Cache Write"]
+```
+
+1. **Offline Async Ingestion:** Document upload writes atomically to `GlenmarieV3Data/vault/`, queues parsing (`pypdf` + selective OCR only on scanned pages, `docx`, `xlsx`, `pptx`, `md`), chunks procedures intact, and stores vectors + rich metadata (`access_tier`, `department`, `property_id`, `unit_id`, `doc_type`, `effective_date`) directly in the database (replacing V2's flat JSON RAM file).
+2. **Metadata-First Pre-Filter:** Access tier and department filters run *before* similarity scoring so unauthorized chunks are mathematically unreachable.
+3. **Multi-Layer Caching:** Caches high-frequency tenant/staff SOP answers and top-k chunk sets, invalidated automatically whenever a document in that scope is uploaded, updated, or archived.
+4. **Rerank + Abstention Gate:** Limits LLM context to `5–10` top reranked chunks. If evidence falls below `abstain_threshold`, KEYRA refuses to guess and offers to escalate or search a different scope.
+
+---
+
+## 05 KEYRA V2 (`Aliff-Firdaus-Anuar/keyra`) Reuse vs. Retire Matrix
+
+| Component from KEYRA V2 | Decision | Plan for KEYRA V3 |
+| :--- | :---: | :--- |
+| PBKDF2-SHA256 auth, lockouts, `HttpOnly`/`SameSite=Strict` sessions, step-up re-auth | **KEEP & PORT** | Port core auth & extend with 6-role department RBAC (`backend/app/services/auth.py`) |
+| Bilingual EN/BM query expansion, shorthand correction, procedure chunker | **KEEP & UPGRADE** | Port into `backend/app/services/rag/` with DB-backed chunks, metadata filters & caching |
+| Confidential Policy Vault (30-min unlock, atomic writes) | **KEEP & PORT** | Preserve for `super_admin` sensitive circulars, legal disputes, and board docs |
+| Formula-safe `.xlsx` workbook builder & PDF generator | **KEEP & EXPAND** | Adapt from chat/task reports to Arrears, Deposit Ledger, SLA & Board Pack exports |
+| SHA-256 verified GFS automated backups & restore | **KEEP & PORT** | Port verbatim to protect `GlenmarieV3Data/` |
+| Offline `faster-whisper` voice & media attachment transcription | **KEEP & PORT** | Preserve for Live Voice and voice-note maintenance intake |
+| Microsoft 365 Entra/Outlook Calendar & Telegram redacted digest | **KEEP (OPT-IN)** | Wire Outlook Calendar to Lease Viewings & PM Schedules; Telegram to SLA/Security digests |
+| Local MCP server (`mcp_server.py`) | **KEEP & UPGRADE** | Replace generic task tools with scoped Property/Unit/Work-Order read & draft tools |
+| Generic `tasks` table as primary work tracker | **REPLACE** | Replaced by domain-specific `work_orders`, `pm_schedules`, `lease_checklists`, `approval_requests` |
+| `unified_training.py` (1,460 lines), `skill_catalogue.py`, dev-role `ai_team.py` | **RETIRE** | Removed from V3 to keep codebase clean, maintainable, and 100% focused on property ops |

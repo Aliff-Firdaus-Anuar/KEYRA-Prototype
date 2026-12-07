@@ -1,0 +1,367 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { NavLink, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Bell,
+  Building2,
+  CheckSquare,
+  ClipboardCheck,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Moon,
+  Receipt,
+  Settings2,
+  Shield,
+  Sparkles,
+  Sun,
+  Wrench,
+  X,
+} from "lucide-react";
+import { apiFetch } from "../api/client";
+import type { DashboardSummary } from "../types";
+import { useAuth } from "../features/auth/AuthContext";
+import { CopilotPanel } from "../features/copilot/CopilotPanel";
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    const cur = document.documentElement.getAttribute("data-theme");
+    return cur === "light" ? "light" : "dark";
+  });
+  const [motion, setMotion] = useState<"on" | "off">(() => {
+    const cur = document.documentElement.getAttribute("data-motion");
+    return cur === "off" ? "off" : "on";
+  });
+  const [fontSize, setFontSize] = useState<string>(() => {
+    return document.documentElement.getAttribute("data-size") || "2";
+  });
+
+  function applyTheme(next: "dark" | "light") {
+    setTheme(next);
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      localStorage.setItem("keyra_theme", next);
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
+  function applyMotion(next: "on" | "off") {
+    setMotion(next);
+    document.documentElement.setAttribute("data-motion", next);
+    try {
+      localStorage.setItem("keyra_motion", next);
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
+  function applySize(next: string) {
+    setFontSize(next);
+    document.documentElement.setAttribute("data-size", next);
+    try {
+      localStorage.setItem("keyra_size", next);
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCopilotOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setPrefsOpen(false);
+        setCopilotOpen(false);
+        setMobileOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const summaryQ = useQuery({
+    queryKey: ["dashboard-summary"],
+    queryFn: () => apiFetch<{ summary: DashboardSummary }>("/api/dashboard/summary"),
+    staleTime: 20_000,
+  });
+  const pendingCount = summaryQ.data?.summary.pending_approvals_count ?? 0;
+  const canSeeFinance = user?.role !== "maintenance_tech";
+  const isAdmin = user?.role === "super_admin" || user?.role === "pmo_manager";
+
+  const navGroups = [
+    {
+      label: "Command",
+      items: [{ to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, badge: 0, show: true }],
+    },
+    {
+      label: "Portfolio & Leasing",
+      items: [
+        { to: "/properties", label: "Properties & Units", icon: Building2, badge: 0, show: true },
+        { to: "/tenancies", label: "Tenancies & Leases", icon: FileText, badge: 0, show: true },
+        { to: "/finance", label: "Finance & Arrears", icon: Receipt, badge: 0, show: canSeeFinance },
+      ],
+    },
+    {
+      label: "Operations & Governance",
+      items: [
+        { to: "/maintenance", label: "Maintenance & SLAs", icon: Wrench, badge: 0, show: true },
+        { to: "/operations", label: "Operations Desk", icon: ClipboardCheck, badge: 0, show: true },
+        { to: "/approvals", label: "Approval Inbox", icon: CheckSquare, badge: pendingCount, show: true },
+      ],
+    },
+    {
+      label: "Intelligence",
+      items: [
+        { to: "/copilot", label: "KEYRA Copilot", icon: Sparkles, badge: 0, show: true },
+        { to: "/admin", label: "Admin Console", icon: Shield, badge: 0, show: isAdmin },
+      ],
+    },
+  ];
+
+  return (
+    <>
+      <div className="spatial-stage" aria-hidden="true">
+        <video className="spatial-video" autoPlay muted loop playsInline preload="metadata">
+          <source src="/brand/bg-ambient.mp4" type="video/mp4" />
+        </video>
+        <div className="spatial-scrim" />
+        <div className="spatial-grid" />
+      </div>
+
+      <div className="app-shell">
+        <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
+          <div className="brand-block">
+            <div className="brand-mark-wrap">
+              <img src="/brand/logo-mark.png" alt="KEYRA Mark" className="brand-logo-mark" />
+              <div>
+                <div className="brand-eyebrow">Glenmarie</div>
+                <div className="brand-title">KEYRA V3</div>
+              </div>
+            </div>
+            {mobileOpen && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close navigation"
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+
+          <nav className="nav-list" aria-label="Workspace navigation">
+            {navGroups.map((group) => {
+              const visible = group.items.filter((i) => i.show);
+              if (!visible.length) return null;
+              return (
+                <div key={group.label} className="nav-group">
+                  <div className="nav-group-label">{group.label}</div>
+                  {visible.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        className="nav-link"
+                        onClick={() => setMobileOpen(false)}
+                      >
+                        <Icon size={16} aria-hidden="true" />
+                        <span style={{ flex: 1 }}>{item.label}</span>
+                        {item.badge > 0 && <span className="badge badge-warn tabular">{item.badge}</span>}
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </nav>
+
+          <div className="sidebar-footer">
+            <div className="user-chip">
+              <div style={{ minWidth: 0 }}>
+                <div className="user-name">{user?.name}</div>
+                <div className="user-role">{user?.role.replace("_", " ")}</div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void logout()}
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <LogOut size={15} />
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <div className="main-area">
+          <header className="topbar">
+            <div className="topbar-left">
+              <button
+                type="button"
+                className="btn btn-sm mobile-menu-btn"
+                onClick={() => setMobileOpen(true)}
+                aria-label="Open navigation"
+              >
+                <Menu size={16} /> Menu
+              </button>
+              <span className="status-pill">
+                <span className="pulse-dot" aria-hidden="true" />
+                <span>On-Premise Local Node · RM 0 Cloud</span>
+              </span>
+            </div>
+
+            <div className="topbar-actions">
+              <button
+                type="button"
+                className="cmd-trigger"
+                onClick={() => setCopilotOpen(true)}
+                aria-label="Open KEYRA Copilot Drawer"
+              >
+                <Sparkles size={14} aria-hidden="true" />
+                <span>Ask KEYRA</span>
+                <span className="kbd-hint">Ctrl+K</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => navigate("/approvals")}
+                aria-label={`Approval inbox: ${pendingCount} pending`}
+                title="Approval Inbox"
+              >
+                <Bell size={15} />
+                {pendingCount > 0 && <span className="tabular">{pendingCount}</span>}
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setPrefsOpen((v) => !v)}
+                aria-label="Display settings"
+                aria-expanded={prefsOpen}
+                title="Display settings"
+              >
+                <Settings2 size={15} />
+              </button>
+
+              {prefsOpen && (
+                <div className="settings-popover" role="dialog" aria-label="Display preferences">
+                  <div className="modal-header" style={{ alignItems: "center" }}>
+                    <strong style={{ fontSize: "0.86rem" }}>Display Preferences</strong>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setPrefsOpen(false)}
+                      aria-label="Close display preferences"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  <div className="field">
+                    <label>Surface Theme</label>
+                    <div className="segmented">
+                      <button
+                        type="button"
+                        aria-pressed={theme === "dark"}
+                        onClick={() => applyTheme("dark")}
+                      >
+                        <Moon size={12} style={{ marginRight: "0.3rem", verticalAlign: "middle" }} />
+                        Obsidian
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={theme === "light"}
+                        onClick={() => applyTheme("light")}
+                      >
+                        <Sun size={12} style={{ marginRight: "0.3rem", verticalAlign: "middle" }} />
+                        Alabaster
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>Typography Scale</label>
+                    <div className="segmented">
+                      {[
+                        { v: "1", l: "S" },
+                        { v: "2", l: "M" },
+                        { v: "3", l: "L" },
+                        { v: "4", l: "XL" },
+                      ].map((opt) => (
+                        <button key={opt.v} type="button" aria-pressed={fontSize === opt.v} onClick={() => applySize(opt.v)}>
+                          {opt.l}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>Ambient Motion</label>
+                    <div className="segmented">
+                      <button type="button" aria-pressed={motion === "on"} onClick={() => applyMotion("on")}>
+                        Cinematic
+                      </button>
+                      <button type="button" aria-pressed={motion === "off"} onClick={() => applyMotion("off")}>
+                        Calm / Off
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </header>
+
+          <main id="main-content" className="page-wrap reveal-in">
+            {children}
+          </main>
+        </div>
+
+        {copilotOpen && (
+          <div className="overlay" onClick={() => setCopilotOpen(false)}>
+            <aside
+              className="drawer"
+              style={{ width: "min(520px, 100vw)" }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="KEYRA Copilot Drawer"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="modal-header">
+                <div>
+                  <div className="brand-eyebrow">KEYRA V3 Copilot</div>
+                  <h2 className="modal-title" style={{ marginTop: "0.2rem" }}>
+                    Ask About Units, SLAs & SOPs
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setCopilotOpen(false)}
+                  aria-label="Close Copilot Drawer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+                <CopilotPanel conversationId={null} />
+              </div>
+            </aside>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,10 @@
+[project]
+name = "keyra-v3-backend"
+version = "3.0.0"
+description = "KEYRA V3 — Glenmarie Property Operating System Backend"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["app"]
+testpaths = ["tests"]
+addopts = "-ra"

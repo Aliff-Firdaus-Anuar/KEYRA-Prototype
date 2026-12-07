@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-motion="on" data-size="2">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0a0c10" />
+    <link rel="icon" type="image/png" href="/brand/favicon.png" />
+    <title>KEYRA V3 — Glenmarie Property Operating System</title>
+    <script>
+      (function () {
+        try {
+          var d = document.documentElement;
+          var t = localStorage.getItem("keyra_theme");
+          var m = localStorage.getItem("keyra_motion");
+          var s = localStorage.getItem("keyra_size");
+          if (t === "light" || t === "dark") d.setAttribute("data-theme", t);
+          if (m === "off" || m === "on") d.setAttribute("data-motion", m);
+          if (s === "1" || s === "2" || s === "3" || s === "4") d.setAttribute("data-size", s);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

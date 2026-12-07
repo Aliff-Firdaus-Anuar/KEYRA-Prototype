@@ -1,0 +1,230 @@
+import { useState, type FormEvent } from "react";
+import { ChevronDown, ChevronUp, Eye, EyeOff, Lock } from "lucide-react";
+import { apiFetch, ApiError } from "../../api/client";
+import { useAuth } from "./AuthContext";
+
+const DEMO_ACCOUNTS = [
+  { role: "Super Admin", email: "admin@glenmarieproperties.com" },
+  { role: "PMO Manager", email: "pmo@glenmarieproperties.com" },
+  { role: "Leasing Officer", email: "leasing@glenmarieproperties.com" },
+  { role: "Maintenance Tech", email: "maint@glenmarieproperties.com" },
+  { role: "Finance Officer", email: "finance@glenmarieproperties.com" },
+  { role: "Front Desk", email: "desk@glenmarieproperties.com" },
+];
+
+export function LoginPage() {
+  const { login } = useAuth();
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const isLight = document.documentElement.getAttribute("data-theme") === "light";
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    setBusy(true);
+    try {
+      if (mode === "signin") {
+        await login(email, password);
+      } else {
+        const res = await apiFetch<{ message: string }>("/api/auth/signup", {
+          method: "POST",
+          body: JSON.stringify({ email, name, password }),
+        });
+        setNotice(res.message);
+        setMode("signin");
+        setPassword("");
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Authentication failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ position: "relative", minHeight: "100vh" }}>
+      <div className="spatial-stage" aria-hidden="true">
+        <video className="spatial-video" autoPlay muted loop playsInline preload="metadata">
+          <source src="/brand/bg-intro.mp4" type="video/mp4" />
+        </video>
+        <div className="spatial-scrim" />
+        <div className="spatial-grid" />
+      </div>
+
+      <main className="auth-stage reveal-in">
+        <section className="auth-showcase">
+          <img
+            src={isLight ? "/brand/logo-word-teal.png" : "/brand/logo-word-light.png"}
+            alt="Glenmarie KEYRA V3"
+            className="auth-wordmark"
+          />
+          <div>
+            <div className="page-kicker">Glenmarie Property Group · PropOS</div>
+            <h1 className="auth-headline">Property Intelligence, Crafted for Glenmarie.</h1>
+          </div>
+          <p className="auth-lede">
+            An on-premise operational cockpit uniting commercial & residential leasing, escrow deposit ledgers,
+            weekend-aware SLA dispatch, and a grounded EN/BM AI Copilot with zero cloud cost.
+          </p>
+
+          <div className="auth-pillars">
+            <div className="auth-pillar">
+              <span className="auth-pillar-tag">01</span>
+              <span>Server-Computed Escrow Deposits, 90-Day Expiry Radar & Arrears Aging</span>
+            </div>
+            <div className="auth-pillar">
+              <span className="auth-pillar-tag">02</span>
+              <span>Human-in-the-Loop Financial Approvals with Step-Up Re-Authentication</span>
+            </div>
+            <div className="auth-pillar">
+              <span className="auth-pillar-tag">03</span>
+              <span>Bilingual EN/BM Hybrid RAG v3 with Strict RBAC Chunk Isolation</span>
+            </div>
+          </div>
+        </section>
+
+        <section className="auth-card" aria-label="Staff Authentication">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
+            <div>
+              <div className="brand-eyebrow">Staff Workspace</div>
+              <h2 className="modal-title" style={{ marginTop: "0.2rem" }}>
+                {mode === "signin" ? "Sign In to Operations" : "Request Staff Access"}
+              </h2>
+            </div>
+            <img src="/brand/logo-mark.png" alt="KEYRA Icon" style={{ width: "2rem", height: "2rem", objectFit: "contain" }} />
+          </div>
+
+          <div className="tabs" role="tablist" style={{ marginBottom: 0 }}>
+            <button
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={mode === "signin"}
+              onClick={() => {
+                setMode("signin");
+                setError("");
+              }}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={mode === "signup"}
+              onClick={() => {
+                setMode("signup");
+                setError("");
+              }}
+            >
+              Request Access
+            </button>
+          </div>
+
+          {error && <div className="alert-banner">{error}</div>}
+          {notice && <div className="alert-banner alert-ok">{notice}</div>}
+
+          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+            {mode === "signup" && (
+              <div className="field">
+                <label htmlFor="auth-name">Full Name</label>
+                <input
+                  id="auth-name"
+                  className="input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Nurul Huda"
+                  required
+                />
+              </div>
+            )}
+
+            <div className="field">
+              <label htmlFor="auth-email">Company Email</label>
+              <input
+                id="auth-email"
+                type="email"
+                className="input"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@glenmarieproperties.com"
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="auth-password">Password</label>
+              <div style={{ position: "relative" }}>
+                <input
+                  id="auth-password"
+                  type={showPw ? "text" : "password"}
+                  className="input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  minLength={mode === "signup" ? 8 : 1}
+                  required
+                  style={{ paddingRight: "2.6rem" }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setShowPw((v) => !v)}
+                  aria-label={showPw ? "Hide password" : "Show password"}
+                  style={{ position: "absolute", right: "0.25rem", top: "0.22rem" }}
+                >
+                  {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              <Lock size={14} aria-hidden="true" />
+              {busy ? "Verifying..." : mode === "signin" ? "Sign In to Workspace" : "Submit Access Request"}
+            </button>
+          </form>
+
+          <div className="demo-drawer">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ width: "100%", justifyContent: "space-between", padding: "0 0.25rem" }}
+              onClick={() => setDemoOpen((v) => !v)}
+              aria-expanded={demoOpen}
+            >
+              <span>Quick Demo Role Fill (@glenmarieproperties.com)</span>
+              {demoOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+
+            {demoOpen && (
+              <div className="demo-role-grid">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ justifyContent: "flex-start" }}
+                    onClick={() => {
+                      setMode("signin");
+                      setEmail(acc.email);
+                    }}
+                  >
+                    {acc.role}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
