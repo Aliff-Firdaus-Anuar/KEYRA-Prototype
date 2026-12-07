@@ -154,6 +154,27 @@ export function LoginPage() {
             weekend-aware SLA dispatch, and a grounded EN/BM AI Copilot with zero cloud cost.
           </p>
 
+          <div className="auth-robot-stage">
+            <img src="/brand/keyra.webp" alt="KEYRA Robot Companion" className="auth-robot-img" />
+            <div className="auth-robot-bubble">
+              <span className="brand-eyebrow">KEYRA Assistant</span>
+              <strong style={{ fontSize: "1.02rem", color: "var(--text-strong)" }}>
+                {mode === "signup"
+                  ? "Request Glenmarie Staff Access"
+                  : detectedStaff
+                    ? `Welcome back, ${detectedStaff.name}`
+                    : "Ready to assist, Glenmarie Team"}
+              </strong>
+              <span style={{ fontSize: "0.85rem", color: "var(--muted)", lineHeight: 1.5 }}>
+                {mode === "signup"
+                  ? "Enter your @glenmarieproperties.com username and full name. Admin will verify and activate your department role."
+                  : detectedStaff
+                    ? `Detected ${detectedStaff.job_title || "Glenmarie Staff"} · ${detectedStaff.office_location || "Glenmarie HQ"}.`
+                    : "Type your @glenmarieproperties.com username on the right to verify your position and enter your workspace."}
+              </span>
+            </div>
+          </div>
+
           <div className="auth-pillars">
             <div className="auth-pillar">
               <span className="auth-pillar-tag">01</span>
@@ -178,7 +199,7 @@ export function LoginPage() {
                 {mode === "signin" ? "Sign In to Operations" : "Request Staff Access"}
               </h2>
             </div>
-            <img src="/brand/logo-mark.png" alt="KEYRA Icon" style={{ width: "2rem", height: "2rem", objectFit: "contain" }} />
+            <img src="/brand/keyra-small.webp" alt="KEYRA Mascot" className="auth-card-mascot" />
           </div>
 
           <div className="tabs" role="tablist" style={{ marginBottom: 0 }}>

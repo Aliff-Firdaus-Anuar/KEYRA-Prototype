@@ -1108,6 +1108,45 @@ html[data-theme="light"] .spatial-scrim {
   line-height: 1.65;
 }
 
+.auth-robot-stage {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1rem 1.2rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
+}
+
+.auth-robot-img {
+  width: clamp(6.25rem, 11vw, 8.5rem);
+  height: auto;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.36));
+}
+
+.auth-robot-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  min-width: 0;
+}
+
+.auth-card-mascot {
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 50%;
+  padding: 0.24rem;
+  object-fit: contain;
+  background: var(--surface-2);
+  border: 1px solid var(--border-brass);
+  flex-shrink: 0;
+}
+
 .auth-pillars {
   display: grid;
   gap: 0.75rem;

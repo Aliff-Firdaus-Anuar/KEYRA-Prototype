@@ -290,7 +290,26 @@ export function IntroPage() {
             </div>
           </div>
 
-          <div id="workspace" className="app-frame hero-app-enter" aria-label="KEYRA V3 Interactive Preview">
+          <div className="hero-app-enter">
+            <div className="intro-mascot-banner">
+              <img src="/brand/keyra.webp" alt="KEYRA AI Robot Mascot" className="intro-mascot-img" />
+              <div className="intro-mascot-copy">
+                <strong>Meet KEYRA, Your Glenmarie AI Operator</strong>
+                <span>
+                  Press the KEYRA launch button to watch the briefing film and step directly into Copilot Chat.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={launchOpeningVideo}
+                style={{ flexShrink: 0 }}
+              >
+                <Play size={13} /> Watch
+              </button>
+            </div>
+
+            <div id="workspace" className="app-frame" aria-label="KEYRA V3 Interactive Preview">
             <div className="app-frame-bar">
               <div className="app-frame-title">
                 <div className="app-frame-dots" aria-hidden="true">
@@ -392,6 +411,7 @@ export function IntroPage() {
                 </button>
               </div>
             </div>
+          </div>
           </div>
         </section>
 
@@ -570,6 +590,7 @@ export function IntroPage() {
         </section>
 
         <section className="intro-closing" aria-label="Launch KEYRA Workspace">
+          <img src="/brand/keyra.webp" alt="KEYRA AI Mascot" className="closing-mascot-img" />
           <div className="intro-eyebrow">
             <SlidersHorizontal size={13} />
             <span>Ready for Live Operations</span>
