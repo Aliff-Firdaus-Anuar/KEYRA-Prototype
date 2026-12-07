@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from db.connection import session
 from repositories import audit_repo, war_room_repo
-from services import security, system_ops_service, telegram_service
+from services import diagnostics_service, event_bus, security, system_ops_service, telegram_service
 from services.errors import AppError
 from services.rag import ollama_client
 
@@ -17,51 +17,39 @@ _SPECIALISTS = (
 )
 
 
-def _synthesize_agent_views(prompt: str, overview: dict) -> list[tuple[str, str, str, str]]:
-    sec = overview["security_24h"]
-    bkp = overview["backup_scheduler"]
-    rag = overview["rag_stats"]
-    ollama_state = "online" if overview["ollama"]["online"] else "deterministic_fallback"
-    model_name = overview["ollama"]["chat_model"]
+def get_live_diagnostics() -> dict:
+    """Return real read-only engineering & security probe results for the 6 specialists."""
+    return diagnostics_service.run_full_diagnostics()
 
-    views = [
-        (
-            "solution_architect",
-            "Solution Architect",
-            "proposal",
-            f"Scoped mission '{prompt[:90]}': enforce routes -> services -> repositories -> db boundaries and schema migration safety without breaking existing endpoints.",
-        ),
-        (
-            "senior_developer",
-            "Senior Developer",
-            "proposal",
-            f"Target cohesive functions (<65 lines), shared UI tokens from tokens.css, and clean TypeScript interfaces across {overview['skills_count']} active skills.",
-        ),
-        (
-            "ai_engineer",
-            "AI Engineer",
-            "proposal",
-            f"Vault holds {rag['documents_total']} docs ({rag['chunks_total']} Markdown chunks). Local model '{model_name}' status: {ollama_state}; prioritize curated Q&A memory over unsupervised weights.",
-        ),
-        (
-            "qa_tester",
-            "QA Tester",
-            "check",
-            "Require pytest RBAC + edge-case assertions, tsc --noEmit, Vite production chunk check (<500 kB), and HTTP 200 verification before release.",
-        ),
-        (
-            "debugger",
-            "Debugger",
-            "check",
-            f"Checked recent runs ({len(overview['recent_agent_runs'])} traces) and backup scheduler ({bkp['total_snapshots']} snapshots). Confirm no background thread leaks or silent N+1 queries.",
-        ),
-        (
-            "cybersecurity_auditor",
-            "Cybersecurity Auditor",
-            "gate",
-            f"24h Threat Level: {sec['threat_level'].upper()} ({sec['failed_logins_24h']} failed logins, {sec['rbac_denials_24h']} RBAC denials). Mandate HITL approval, CSRF protection & PDPA redaction.",
-        ),
-    ]
+
+def _probe_by_role(diag: dict, role_key: str) -> dict | None:
+    for probe in diag.get("probes", []):
+        if probe.get("specialist_role") == role_key:
+            return probe
+    return None
+
+
+def _synthesize_agent_views(prompt: str, overview: dict, diag: dict) -> list[tuple[str, str, str, str]]:
+    stance_map = {
+        "solution_architect": "proposal",
+        "senior_developer": "proposal",
+        "ai_engineer": "proposal",
+        "qa_tester": "check",
+        "debugger": "check",
+        "cybersecurity_auditor": "gate",
+    }
+    views: list[tuple[str, str, str, str]] = []
+    for role_key, display_name, _ in _SPECIALISTS:
+        probe = _probe_by_role(diag, role_key)
+        if probe:
+            evidence = " ".join(probe.get("findings", [])[:2])
+            body = (
+                f"[{probe['status'].upper()} · {probe['headline']}] "
+                f"Mission '{prompt[:72]}': {evidence}"
+            )
+        else:
+            body = f"Evaluated '{prompt[:72]}' across {overview['skills_count']} active skills."
+        views.append((role_key, display_name, stance_map[role_key], body))
     return views
 
 
@@ -72,17 +60,20 @@ def run_mission(title: str, prompt: str, actor: dict, ip: str = "") -> dict:
         raise AppError(422, "Mission title and prompt are required.", "INVALID_MISSION")
 
     overview = system_ops_service.get_system_ops_overview()
-    views = _synthesize_agent_views(clean_prompt, overview)
+    diag = diagnostics_service.run_full_diagnostics()
+    views = _synthesize_agent_views(clean_prompt, overview, diag)
+    counts = diag["summary_counts"]
 
     summary = (
-        f"Consensus ready from 6 specialists (Threat: {overview['security_24h']['threat_level']}, "
+        f"Live 6-specialist consensus (Overall: {diag['overall'].upper()} — "
+        f"{counts['pass']} pass, {counts['warn']} warn, {counts['fail']} fail; "
         f"Vault: {overview['rag_stats']['documents_total']} docs). Awaiting Admin/PMO approval."
     )
     if overview["ollama"]["online"]:
         llm_note = ollama_client.chat(
             [
                 {"role": "system", "content": "Summarize an engineering & security review plan in 2 concise sentences."},
-                {"role": "user", "content": f"Task: {clean_title}. Scope: {clean_prompt}"},
+                {"role": "user", "content": f"Task: {clean_title}. Scope: {clean_prompt}. Diagnostics: {summary}"},
             ],
             temperature=0.2,
         )
@@ -114,14 +105,15 @@ def run_mission(title: str, prompt: str, actor: dict, ip: str = "") -> dict:
             action="war_room_mission_created",
             resource_type="war_room",
             resource_id=mission_id,
-            detail_redacted=f"title={clean_title[:80]}",
+            detail_redacted=f"title={clean_title[:80]} diag={diag['overall']}",
             ip=ip,
         )
 
+    event_bus.publish("war_room_updated", {"mission_id": mission_id, "status": "awaiting_approval"})
     telegram_service.notify_admins(
         "war_room_mission",
         "info",
-        f"New War Room mission #{mission_id}: {clean_title} (6 specialist reviews ready for approval).",
+        f"New War Room mission #{mission_id}: {clean_title} (diag={diag['overall']}, awaiting approval).",
     )
     return get_mission_detail(mission_id)
 
@@ -153,6 +145,7 @@ def decide_mission(mission_id: int, decision: str, note: str, actor: dict, ip: s
             ip=ip,
         )
 
+    event_bus.publish("war_room_updated", {"mission_id": mission_id, "status": decision})
     telegram_service.notify_admins(
         "war_room_decision",
         "info" if decision == "approved" else "warn",

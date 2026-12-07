@@ -1,11 +1,13 @@
 """Authentication & PDPA PII reveal HTTP endpoints."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
+import config
 from routes.deps import COOKIE_CSRF, COOKIE_SESSION, client_ip, require_user
-from services import auth_service
+from services import auth_service, microsoft_sso_service
 
 router = APIRouter(tags=["auth"])
 
@@ -114,3 +116,55 @@ def reveal_pii(payload: PiiRevealIn, request: Request, user: dict = Depends(requ
         reason=payload.reason,
         ip=client_ip(request),
     )
+
+
+@router.get("/api/auth/microsoft/status")
+def microsoft_sso_status() -> dict:
+    return config.get_microsoft_sso_config()
+
+
+@router.get("/api/auth/microsoft/login")
+def microsoft_sso_login(next: str = Query(default="/dashboard", max_length=200)) -> RedirectResponse:
+    auth_url, _ = microsoft_sso_service.build_authorize_url(next_path=next)
+    return RedirectResponse(url=auth_url, status_code=302)
+
+
+@router.get("/api/auth/microsoft/callback")
+def microsoft_sso_callback(
+    request: Request,
+    code: str = Query(default="", max_length=4096),
+    state: str = Query(default="", max_length=256),
+    error: str = Query(default="", max_length=120),
+) -> RedirectResponse:
+    if error:
+        return RedirectResponse(url="/login?sso_error=provider_cancelled", status_code=302)
+    result = microsoft_sso_service.complete_oauth_callback(
+        code=code,
+        state=state,
+        ip=client_ip(request),
+        user_agent=request.headers.get("User-Agent", ""),
+    )
+    if result["outcome"] != "signed_in":
+        return RedirectResponse(url=result["redirect"], status_code=302)
+
+    secure_cookie = request.url.scheme == "https"
+    resp = RedirectResponse(url=microsoft_sso_service.sanitize_next_path(result["next_path"]), status_code=302)
+    resp.set_cookie(
+        key=COOKIE_SESSION,
+        value=result["raw_token"],
+        httponly=True,
+        samesite="lax",
+        secure=secure_cookie,
+        max_age=auth_service.SESSION_TTL_SECONDS,
+        path="/",
+    )
+    resp.set_cookie(
+        key=COOKIE_CSRF,
+        value=result["csrf_token"],
+        httponly=False,
+        samesite="lax",
+        secure=secure_cookie,
+        max_age=auth_service.SESSION_TTL_SECONDS,
+        path="/",
+    )
+    return resp

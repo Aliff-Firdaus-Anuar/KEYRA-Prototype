@@ -25,6 +25,11 @@ class TelegramTestIn(BaseModel):
     message: str = Field(default="KEYRA V3 24h Security & Ops test ping.", min_length=3, max_length=500)
 
 
+@router.get("/diagnostics")
+def get_diagnostics(_: dict = Depends(require_roles(*_WAR_ROOM_ROLES))) -> dict:
+    return war_room_service.get_live_diagnostics()
+
+
 @router.get("/missions")
 def list_missions(_: dict = Depends(require_roles(*_WAR_ROOM_ROLES))) -> dict:
     return {"missions": war_room_service.list_missions()}

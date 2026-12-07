@@ -58,7 +58,7 @@ flowchart TB
 | **Embeddings & Search** | **`bge-m3`** (multilingual EN/BM) + **SQLite FTS5 / BM25** + optional local cross-encoder reranker | Native cross-lingual Malay ↔ English SOP retrieval |
 | **Voice & Media** | **`faster-whisper`** (`small`, CPU `int8` / CUDA `auto`) | Reuses V2 offline transcription with immediate media deletion |
 | **Exports & Docs** | `openpyxl` (formula-safe), `reportlab` / `weasyprint` (PDF), `pypdf`, `python-docx`, `python-pptx` | Proven V2 document parsers and board-pack generators |
-| **Optional Integrations** | Microsoft Graph (`msal`), internal SMTP, redacted Admin Telegram (`ops_telegram`) | Opt-in via `.env`; system functions 100% offline without them |
+| **Optional Integrations** | Microsoft Entra ID OAuth2 + PKCE & Graph (`httpx`), internal SMTP, redacted Admin Telegram (`ops_telegram`) | Opt-in via `.env` (`docs/MICROSOFT_365_SETUP.md`); functions 100% offline without them |
 
 ---
 
@@ -79,7 +79,7 @@ KEYRA V3/
 │   │   ├── config.py                # Env + settings loader, GlenmarieV3Data path resolver
 │   │   ├── db/                      # Connection manager, migrations, seeders
 │   │   ├── repositories/            # Domain SQL modules (portfolio, leasing, maintenance, finance, ...)
-│   │   ├── services/                # Business logic (SLA engine, billing, approvals, backups, exports)
+│   │   ├── services/                # Business logic (SLA, billing, approvals, diagnostics, microsoft_sso, exports)
 │   │   │   └── rag/                 # Ingestion, chunker, metadata filter, cache, hybrid search, rerank
 │   │   ├── agents/                  # Copilot router, read-only SQL tools, draft tools, guardrails, PII masker
 │   │   ├── routes/                  # Thin HTTP & SSE routers with Auth/RBAC dependencies
@@ -135,5 +135,5 @@ flowchart LR
 | Formula-safe `.xlsx` workbook, `.docx` brief & PDF generator | **KEEP & EXPAND** | Serves Board Packs across `.xlsx`, `.docx`, and `.pdf` with `Cache-Control: no-store` |
 | SHA-256 verified GFS automated backups & restore | **KEEP & PORT** | Runs hourly automated GFS snapshots (`backup_service.py`) + live `/system-ops` monitoring |
 | Offline `faster-whisper` voice & media attachment transcription | **KEEP & PORT** | Preserve for Live Voice and voice-note maintenance intake |
-| Microsoft 365 Entra/Outlook Calendar & Telegram redacted digest | **KEEP (OPT-IN)** | Domain directory preview, `.ics` Outlook/Teams invites, and PDPA-redacted Telegram feed |
-| Task Hub, Curated AI Training Studio & HITL AI War Room | **EVOLVED V3.5+** | Shortcut Task Hub, human-curated Q&A Training Studio (`export.jsonl`), and 6-specialist HITL War Room |
+| Microsoft 365 Entra/Outlook Calendar & Telegram redacted digest | **KEEP (OPT-IN)** | Entra OAuth2 + PKCE (`microsoft_sso_service.py`), Graph unread/calendar sync, `.ics` invites & redacted Telegram |
+| Task Hub, Curated AI Training Studio & HITL AI War Room | **EVOLVED V3.5+** | Kanban + Week Calendar Task Hub, live SSE, AST/SAST War Room probes (`diagnostics_service.py`), Q&A Studio |

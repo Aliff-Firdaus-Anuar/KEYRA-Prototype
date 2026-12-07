@@ -28,9 +28,35 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [ssoStatus, setSsoStatus] = useState<{ configured: boolean; login_url?: string } | null>(null);
+  const [error, setError] = useState(() => {
+    const ssoErr = searchParams.get("sso_error");
+    if (ssoErr === "account_disabled") return "Your Glenmarie account is currently disabled.";
+    if (ssoErr === "provider_cancelled") return "Microsoft 365 sign-in was cancelled or denied.";
+    return ssoErr ? "Microsoft 365 SSO verification failed." : "";
+  });
+  const [notice, setNotice] = useState(() => {
+    const ssoNote = searchParams.get("sso_notice");
+    if (ssoNote === "pending_approval") {
+      return "Microsoft 365 identity verified. Your account is pending administrator role activation.";
+    }
+    return "";
+  });
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<{ configured: boolean; login_url?: string }>("/api/auth/microsoft/status")
+      .then((res) => {
+        if (!cancelled) setSsoStatus(res);
+      })
+      .catch(() => {
+        if (!cancelled) setSsoStatus(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [detectedStaff, setDetectedStaff] = useState<{
     name: string;
     email: string;
@@ -356,6 +382,27 @@ export function LoginPage() {
               <Lock size={14} aria-hidden="true" />
               {busy ? "Verifying..." : mode === "signin" ? "Sign In to Workspace" : "Submit Access Request"}
             </button>
+
+            {ssoStatus?.configured ? (
+              <a
+                href={`${ssoStatus.login_url || "/api/auth/microsoft/login"}?next=${encodeURIComponent(nextPath)}`}
+                className="btn btn-secondary"
+                style={{ width: "100%", justifyContent: "center" }}
+              >
+                Sign in with Microsoft 365 (@glenmarieproperties.com)
+              </a>
+            ) : (
+              <div
+                style={{
+                  textAlign: "center",
+                  fontSize: "0.75rem",
+                  color: "var(--muted)",
+                  paddingTop: "0.15rem",
+                }}
+              >
+                Microsoft 365 Entra SSO ready — awaiting IT App Registration
+              </div>
+            )}
           </form>
 
           <div className="demo-drawer">

@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from routes.deps import client_ip, require_user
-from services import event_bus, identity_service
+from services import event_bus, identity_service, microsoft_sso_service
 
 router = APIRouter(tags=["identity"])
 
@@ -43,6 +43,11 @@ def update_my_profile(
         phone=payload.phone,
         ip=client_ip(request),
     )
+
+
+@router.get("/api/identity/outlook-summary")
+def outlook_summary(request: Request, actor: dict = Depends(require_user)) -> dict:
+    return microsoft_sso_service.get_outlook_summary(getattr(request.state, "session_token", ""), actor)
 
 
 @router.get("/api/events/stream")

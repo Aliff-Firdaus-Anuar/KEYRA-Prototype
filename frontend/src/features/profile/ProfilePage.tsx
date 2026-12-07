@@ -1,8 +1,24 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Mail, MapPin, Save, ShieldCheck, UserCheck } from "lucide-react";
+import { Building2, Calendar, Mail, MapPin, Save, ShieldCheck, UserCheck } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import type { User } from "../../types";
+
+interface OutlookSummaryResponse {
+  mode: "graph_live" | "local_ics_ready";
+  sso_configured: boolean;
+  allowed_domain: string;
+  unread_count: number | null;
+  overdue_tasks: number;
+  upcoming_meetings: number;
+  calendar_events: Array<{
+    subject: string;
+    start: string;
+    location: string;
+    is_online: boolean;
+  }>;
+}
 
 interface ProfileResponse {
   profile: User;
@@ -25,6 +41,11 @@ export function ProfilePage() {
   const profQ = useQuery({
     queryKey: ["my-identity-profile"],
     queryFn: () => apiFetch<ProfileResponse>("/api/identity/me"),
+  });
+
+  const outlookQ = useQuery({
+    queryKey: ["my-outlook-summary"],
+    queryFn: () => apiFetch<OutlookSummaryResponse>("/api/identity/outlook-summary"),
   });
 
   const [jobTitle, setJobTitle] = useState("");
@@ -69,6 +90,7 @@ export function ProfilePage() {
   const p = profQ.data?.profile;
   const activity = profQ.data?.activity ?? [];
   const m365 = profQ.data?.m365;
+  const outlook = outlookQ.data;
 
   return (
     <div>
@@ -166,6 +188,75 @@ export function ProfilePage() {
           </form>
         </section>
       </div>
+
+      <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="Outlook and Calendar Sync">
+        <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.8rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <Calendar size={17} style={{ color: "var(--primary)" }} />
+            <h2 style={{ margin: 0, fontSize: "1.02rem" }}>Outlook &amp; Teams Calendar Sync</h2>
+          </div>
+          <div className="row-actions" style={{ gap: "0.45rem" }}>
+            <span className={outlook?.mode === "graph_live" ? "badge badge-ok" : "badge badge-info"}>
+              {outlook?.mode === "graph_live" ? "Microsoft Graph Live" : "Outlook / Teams .ics Local Sync"}
+            </span>
+            <Link to="/tasks" className="btn btn-secondary btn-sm">
+              Open Task Hub
+            </Link>
+          </div>
+        </div>
+
+        <div className="kpi-grid" style={{ marginBottom: "0.85rem" }}>
+          <div className="kpi-card">
+            <div className="kpi-label">Inbox Unread</div>
+            <div className="kpi-value tabular">
+              {outlook?.unread_count !== null && outlook?.unread_count !== undefined ? outlook.unread_count : "Local"}
+            </div>
+            <div className="kpi-sub">
+              {outlook?.mode === "graph_live" ? "Read-only count (zero mail body storage)" : "Sign in with M365 Entra SSO for live unread count"}
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">Overdue Tasks</div>
+            <div className="kpi-value tabular" style={{ color: (outlook?.overdue_tasks ?? 0) > 0 ? "var(--danger)" : "var(--ok)" }}>
+              {outlook?.overdue_tasks ?? 0}
+            </div>
+            <div className="kpi-sub">Synced from Task Hub calendar radar</div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">Upcoming Meetings</div>
+            <div className="kpi-value tabular">{outlook?.upcoming_meetings ?? 0}</div>
+            <div className="kpi-sub">Outlook &amp; Microsoft Teams schedule</div>
+          </div>
+        </div>
+
+        {(outlook?.calendar_events ?? []).length > 0 ? (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.65rem" }}>
+            {outlook!.calendar_events.map((ev, idx) => (
+              <div
+                key={`${ev.subject}-${idx}`}
+                style={{
+                  padding: "0.7rem 0.8rem",
+                  borderRadius: "var(--radius-sm)",
+                  border: "1px solid var(--border)",
+                  background: "var(--bg-elevated)",
+                }}
+              >
+                <div style={{ fontWeight: 600, fontSize: "0.86rem" }}>{ev.subject}</div>
+                <div className="mono tabular" style={{ fontSize: "0.75rem", color: "var(--primary)", marginTop: "0.2rem" }}>
+                  {ev.start || "Scheduled"}
+                </div>
+                <div style={{ fontSize: "0.75rem", color: "var(--muted)", marginTop: "0.18rem" }}>
+                  {ev.location || (ev.is_online ? "Microsoft Teams" : "Glenmarie HQ")}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--muted)" }}>
+            No upcoming meetings scheduled. Schedule a meeting or export .ics invites inside Task Hub.
+          </p>
+        )}
+      </section>
 
       <section className="panel" aria-label="Personal Security & Activity Log">
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.75rem" }}>

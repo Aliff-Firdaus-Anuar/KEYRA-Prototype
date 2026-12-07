@@ -171,11 +171,22 @@ def login(email: str, password: str, ip: str = "", user_agent: str = "") -> tupl
     return raw_token, csrf_token, public_user
 
 
+def resolve_session_user(raw_token: str) -> dict | None:
+    """Resolve an active session cookie token through the repository layer."""
+    if not raw_token:
+        return None
+    return users_repo.get_session_with_user(security.hash_token(raw_token))
+
+
 def logout(raw_token: str, actor: dict, ip: str = "") -> None:
     if not raw_token:
         return
+    token_hash = security.hash_token(raw_token)
+    from services import microsoft_sso_service
+
+    microsoft_sso_service.clear_graph_token(token_hash)
     with session(write=True) as con:
-        users_repo.revoke_session(con, security.hash_token(raw_token))
+        users_repo.revoke_session(con, token_hash)
         audit_repo.record_audit(
             con,
             actor_id=actor["id"],

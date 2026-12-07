@@ -106,6 +106,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       void qc.invalidateQueries({ queryKey: ["proactive-alerts"] });
       void qc.invalidateQueries({ queryKey: ["tasks-hub"] });
       void qc.invalidateQueries({ queryKey: ["system-ops-overview"] });
+      void qc.invalidateQueries({ queryKey: ["war-room-missions"] });
     };
     return () => es.close();
   }, [user, qc]);

@@ -1281,3 +1281,84 @@ html[data-motion="off"] *::after {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Task Hub 5-Column Kanban & Week Calendar ---------- */
+.task-kanban-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(168px, 1fr));
+  gap: 0.6rem;
+  overflow-x: auto;
+  padding-bottom: 0.45rem;
+  align-items: start;
+}
+
+.task-kanban-col {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.65rem;
+  min-height: 290px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.task-kanban-col.is-drop-target {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.task-card {
+  padding: 0.68rem 0.72rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  cursor: grab;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+
+.task-card:active {
+  cursor: grabbing;
+}
+
+.task-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-brass);
+}
+
+.task-card.is-dragging {
+  opacity: 0.55;
+}
+
+.week-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(118px, 1fr));
+  gap: 0.48rem;
+  overflow-x: auto;
+  padding-bottom: 0.45rem;
+}
+
+.week-day-col {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.65rem;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.week-day-col.is-today {
+  border-color: var(--border-brass);
+}
+
+.week-day-col.is-drop-target {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}

@@ -63,18 +63,32 @@ export function OpeningVideoPage() {
   return (
     <div className={`cinema-stage ${leaving ? "is-leaving" : ""}`} role="region" aria-label="KEYRA Opening Animation">
       <video
-        ref={videoRef}
-        className="cinema-video"
-        src="/brand/KEYRA_opening_animation.mp4"
+        className="cinema-bg-video"
+        src="/brand/background%20for%20KEYRA%20video.mp4"
+        autoPlay
+        muted
+        loop
         playsInline
         preload="auto"
-        onTimeUpdate={(e) => {
-          const el = e.currentTarget;
-          if (el.duration > 0) setProgress(el.currentTime / el.duration);
-        }}
-        onEnded={goToChat}
-        onError={goToChat}
+        aria-hidden="true"
       />
+      <div className="cinema-bg-scrim" aria-hidden="true" />
+
+      <div className="cinema-frame">
+        <video
+          ref={videoRef}
+          className="cinema-video"
+          src="/brand/KEYRA_opening_animation.mp4"
+          playsInline
+          preload="auto"
+          onTimeUpdate={(e) => {
+            const el = e.currentTarget;
+            if (el.duration > 0) setProgress(el.currentTime / el.duration);
+          }}
+          onEnded={goToChat}
+          onError={goToChat}
+        />
+      </div>
 
       <div className="cinema-hud-top">
         <div className="cinema-pill">

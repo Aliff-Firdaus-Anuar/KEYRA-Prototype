@@ -155,3 +155,11 @@ def quick_check_db() -> str:
     with session() as con:
         row = con.execute("PRAGMA quick_check").fetchone()
     return str(row[0]) if row else "unknown"
+
+
+def count_sample_template_docs() -> int:
+    with session() as con:
+        row = con.execute(
+            "SELECT COUNT(*) AS c FROM documents WHERE status = 'indexed' AND doc_type = 'sample_template'"
+        ).fetchone()
+    return int(row["c"]) if row else 0

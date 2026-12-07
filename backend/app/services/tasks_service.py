@@ -69,9 +69,17 @@ def parse_shortcuts(raw_title: str) -> dict:
 
 def _enrich_task(t: dict, today_iso: str) -> dict:
     due = (t.get("due_date") or "").strip()
-    is_overdue = bool(due and due < today_iso and t.get("status") != "done")
+    days_remaining: int | None = None
+    if due:
+        try:
+            due_d = date.fromisoformat(due[:10])
+            today_d = date.fromisoformat(today_iso)
+            days_remaining = (due_d - today_d).days
+        except ValueError:
+            days_remaining = None
+    is_overdue = bool(days_remaining is not None and days_remaining < 0 and t.get("status") != "done")
     has_meeting = bool((t.get("meeting_at") or "").strip())
-    return {**t, "is_overdue": is_overdue, "has_meeting": has_meeting}
+    return {**t, "is_overdue": is_overdue, "has_meeting": has_meeting, "days_remaining": days_remaining}
 
 
 def list_tasks_with_reminders(*, status: str | None = None, category: str | None = None) -> dict:
@@ -161,6 +169,9 @@ def update_task(task_id: int, payload: dict, actor: dict, ip: str = "") -> dict:
     for field in ("title", "description", "due_date", "meeting_at", "meeting_link"):
         if payload.get(field) is not None:
             clean[field] = security.sanitize_cell(str(payload[field])).strip()
+    if clean.get("due_date"):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", clean["due_date"]):
+            raise AppError(422, "Due date must follow YYYY-MM-DD format.", "INVALID_DUE_DATE")
     if clean.get("meeting_at") or clean.get("due_date"):
         clean["outlook_sync_state"] = "ics_ready"
 
@@ -176,6 +187,7 @@ def update_task(task_id: int, payload: dict, actor: dict, ip: str = "") -> dict:
             detail_redacted=",".join(sorted(clean.keys())),
             ip=ip,
         )
+    event_bus.publish("task_updated", {"task_id": task_id, "fields": sorted(clean.keys())})
     return {"task": _enrich_task(tasks_repo.get_task(task_id), date.today().isoformat())}
 
 
@@ -199,6 +211,7 @@ def delete_task(task_id: int, actor: dict, ip: str = "") -> None:
             resource_id=task_id,
             ip=ip,
         )
+    event_bus.publish("task_deleted", {"task_id": task_id})
 
 
 def _format_ics_dt(raw: str) -> tuple[str, str]:

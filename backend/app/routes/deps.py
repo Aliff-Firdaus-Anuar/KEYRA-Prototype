@@ -7,8 +7,7 @@ from typing import Callable
 
 from fastapi import Depends, HTTPException, Request
 
-from repositories import users_repo
-from services import auth_service, security
+from services import auth_service
 
 COOKIE_SESSION = "keyra_v3_session"
 COOKIE_CSRF = "keyra_v3_csrf"
@@ -24,7 +23,7 @@ def require_user(request: Request) -> dict:
     if not raw_token:
         raise HTTPException(status_code=401, detail="Authentication required.")
 
-    session_user = users_repo.get_session_with_user(security.hash_token(raw_token))
+    session_user = auth_service.resolve_session_user(raw_token)
     if not session_user or session_user["status"] != "active":
         raise HTTPException(status_code=401, detail="Session expired or inactive.")
 

@@ -1,8 +1,23 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, CheckCircle2, Send, ShieldAlert, XCircle } from "lucide-react";
+import { Activity, Bot, CheckCircle2, RefreshCw, Send, ShieldAlert, XCircle } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import { useAuth } from "../auth/AuthContext";
+
+interface DiagnosticProbe {
+  specialist_role: string;
+  specialist_name: string;
+  status: "pass" | "warn" | "fail";
+  headline: string;
+  findings: string[];
+}
+
+interface DiagnosticsReport {
+  overall: "pass" | "warn" | "fail";
+  checked_at: number;
+  summary_counts: { pass: number; warn: number; fail: number };
+  probes: DiagnosticProbe[];
+}
 
 interface MissionSummary {
   id: number;
@@ -63,6 +78,11 @@ export function WarRoomPage() {
     queryKey: ["war-room-detail", activeId],
     queryFn: () => apiFetch<{ mission: MissionSummary; messages: MissionMessage[] }>(`/api/war-room/missions/${activeId}`),
     enabled: activeId !== null,
+  });
+
+  const diagQ = useQuery({
+    queryKey: ["war-room-diagnostics"],
+    queryFn: () => apiFetch<DiagnosticsReport>("/api/war-room/diagnostics"),
   });
 
   const telegramQ = useQuery({
@@ -131,7 +151,14 @@ export function WarRoomPage() {
 
   const activeMission = detailQ.data?.mission;
   const messages = detailQ.data?.messages ?? [];
+  const diag = diagQ.data;
   const tg = telegramQ.data;
+
+  function statusBadgeClass(st: string) {
+    if (st === "pass") return "badge badge-ok";
+    if (st === "fail") return "badge badge-danger";
+    return "badge badge-warn";
+  }
 
   return (
     <div>
@@ -165,6 +192,61 @@ export function WarRoomPage() {
           {error}
         </div>
       )}
+
+      <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="Live 6-Specialist Engineering Diagnostics">
+        <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.85rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+            <Activity size={17} style={{ color: "var(--primary)" }} />
+            <h2 style={{ margin: 0, fontSize: "1rem" }}>Live 6-Specialist Engineering Diagnostics</h2>
+            {diag && (
+              <>
+                <span className={statusBadgeClass(diag.overall)}>Overall: {diag.overall.toUpperCase()}</span>
+                <span className="kpi-sub tabular">
+                  {diag.summary_counts.pass} pass · {diag.summary_counts.warn} warn · {diag.summary_counts.fail} fail
+                </span>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => void diagQ.refetch()}
+            disabled={diagQ.isFetching}
+          >
+            <RefreshCw size={13} /> {diagQ.isFetching ? "Scanning..." : "Run Live Scan"}
+          </button>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "0.75rem" }}>
+          {(diag?.probes ?? []).map((probe) => (
+            <article
+              key={probe.specialist_role}
+              style={{
+                padding: "0.85rem",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--border)",
+                background: "var(--bg-elevated)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.42rem",
+              }}
+            >
+              <div className="row-actions" style={{ justifyContent: "space-between", gap: "0.4rem" }}>
+                <strong style={{ fontSize: "0.86rem", color: "var(--text-strong)" }}>{probe.specialist_name}</strong>
+                <span className={statusBadgeClass(probe.status)}>{probe.status}</span>
+              </div>
+              <div className="mono" style={{ fontSize: "0.76rem", color: "var(--primary)" }}>
+                {probe.headline}
+              </div>
+              <ul style={{ margin: "0.15rem 0 0", paddingLeft: "1.05rem", fontSize: "0.8rem", color: "var(--muted)", lineHeight: 1.45 }}>
+                {probe.findings.map((f, idx) => (
+                  <li key={idx}>{f}</li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      </section>
 
       <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="Assign Mission to AI Team">
         <h2 style={{ margin: "0 0 0.75rem", fontSize: "1rem" }}>Assign Task to 6-Agent AI Engineering Team</h2>
