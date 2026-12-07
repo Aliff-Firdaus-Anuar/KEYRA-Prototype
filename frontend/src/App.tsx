@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
@@ -7,19 +7,23 @@ import { IntroPage } from "./features/intro/IntroPage";
 import { OpeningVideoPage } from "./features/intro/OpeningVideoPage";
 import { TenantPortalPage } from "./features/portal/TenantPortalPage";
 import { AppShell } from "./components/AppShell";
-import { DashboardPage } from "./features/dashboard/DashboardPage";
-import { PropertiesPage } from "./features/properties/PropertiesPage";
-import { TenanciesPage } from "./features/tenancies/TenanciesPage";
-import { MaintenancePage } from "./features/maintenance/MaintenancePage";
-import { OperationsPage } from "./features/operations/OperationsPage";
-import { FinancePage } from "./features/finance/FinancePage";
-import { ApprovalsPage } from "./features/approvals/ApprovalsPage";
-import { CopilotPage } from "./features/copilot/CopilotPage";
-import { AdminPage } from "./features/admin/AdminPage";
-import { VaultPage } from "./features/vault/VaultPage";
-import { SystemOpsPage } from "./features/systemops/SystemOpsPage";
-import { WorkspacesPage } from "./features/workspaces/WorkspacesPage";
-import { AnalyticsPage } from "./features/analytics/AnalyticsPage";
+
+const DashboardPage = lazy(() => import("./features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })));
+const PropertiesPage = lazy(() => import("./features/properties/PropertiesPage").then((m) => ({ default: m.PropertiesPage })));
+const TenanciesPage = lazy(() => import("./features/tenancies/TenanciesPage").then((m) => ({ default: m.TenanciesPage })));
+const MaintenancePage = lazy(() => import("./features/maintenance/MaintenancePage").then((m) => ({ default: m.MaintenancePage })));
+const OperationsPage = lazy(() => import("./features/operations/OperationsPage").then((m) => ({ default: m.OperationsPage })));
+const FinancePage = lazy(() => import("./features/finance/FinancePage").then((m) => ({ default: m.FinancePage })));
+const ApprovalsPage = lazy(() => import("./features/approvals/ApprovalsPage").then((m) => ({ default: m.ApprovalsPage })));
+const CopilotPage = lazy(() => import("./features/copilot/CopilotPage").then((m) => ({ default: m.CopilotPage })));
+const AdminPage = lazy(() => import("./features/admin/AdminPage").then((m) => ({ default: m.AdminPage })));
+const VaultPage = lazy(() => import("./features/vault/VaultPage").then((m) => ({ default: m.VaultPage })));
+const SystemOpsPage = lazy(() => import("./features/systemops/SystemOpsPage").then((m) => ({ default: m.SystemOpsPage })));
+const WorkspacesPage = lazy(() => import("./features/workspaces/WorkspacesPage").then((m) => ({ default: m.WorkspacesPage })));
+const AnalyticsPage = lazy(() => import("./features/analytics/AnalyticsPage").then((m) => ({ default: m.AnalyticsPage })));
+const WarRoomPage = lazy(() => import("./features/warroom/WarRoomPage").then((m) => ({ default: m.WarRoomPage })));
+const TrainingStudioPage = lazy(() => import("./features/training/TrainingStudioPage").then((m) => ({ default: m.TrainingStudioPage })));
+const TasksPage = lazy(() => import("./features/tasks/TasksPage").then((m) => ({ default: m.TasksPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -46,7 +50,13 @@ function ProtectedApp({ children }: { children: ReactNode }) {
     return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
   }
 
-  return <AppShell>{children}</AppShell>;
+  return (
+    <AppShell>
+      <Suspense fallback={<div style={{ padding: "2rem", color: "var(--muted)" }}>Loading module...</div>}>
+        {children}
+      </Suspense>
+    </AppShell>
+  );
 }
 
 function AppRoutes() {
@@ -74,6 +84,7 @@ function AppRoutes() {
         }
       />
       <Route path="/workspaces" element={<ProtectedApp><WorkspacesPage /></ProtectedApp>} />
+      <Route path="/tasks" element={<ProtectedApp><TasksPage /></ProtectedApp>} />
       <Route path="/properties" element={<ProtectedApp><PropertiesPage /></ProtectedApp>} />
       <Route path="/tenancies" element={<ProtectedApp><TenanciesPage /></ProtectedApp>} />
       <Route path="/maintenance" element={<ProtectedApp><MaintenancePage /></ProtectedApp>} />
@@ -89,6 +100,15 @@ function AppRoutes() {
       <Route path="/approvals" element={<ProtectedApp><ApprovalsPage /></ProtectedApp>} />
       <Route path="/vault" element={<ProtectedApp><VaultPage /></ProtectedApp>} />
       <Route path="/copilot" element={<ProtectedApp><CopilotPage /></ProtectedApp>} />
+      <Route path="/training" element={<ProtectedApp><TrainingStudioPage /></ProtectedApp>} />
+      <Route
+        path="/war-room"
+        element={
+          <ProtectedApp>
+            {canSeeAdmin ? <WarRoomPage /> : <Navigate to="/dashboard" replace />}
+          </ProtectedApp>
+        }
+      />
       <Route
         path="/system-ops"
         element={

@@ -597,6 +597,73 @@ CREATE TABLE IF NOT EXISTS workspace_posts (
     created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ws_posts ON workspace_posts(workspace_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS war_room_missions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    requested_by INTEGER REFERENCES users(id),
+    status TEXT NOT NULL DEFAULT 'awaiting_approval'
+        CHECK (status IN ('deliberating','awaiting_approval','approved','rejected')),
+    decision_summary TEXT NOT NULL DEFAULT '',
+    approved_by INTEGER REFERENCES users(id),
+    approved_at REAL,
+    created_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS war_room_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id INTEGER NOT NULL REFERENCES war_room_missions(id) ON DELETE CASCADE,
+    agent_role TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    stance TEXT NOT NULL DEFAULT 'proposal',
+    content TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_war_msgs ON war_room_messages(mission_id, id ASC);
+
+CREATE TABLE IF NOT EXISTS training_pairs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    question TEXT NOT NULL,
+    approved_answer TEXT NOT NULL,
+    department TEXT NOT NULL DEFAULT 'general',
+    source_message_id INTEGER,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','approved','rejected')),
+    submitted_by INTEGER REFERENCES users(id),
+    reviewed_by INTEGER REFERENCES users(id),
+    reviewed_at REAL,
+    created_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS telegram_dispatches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_kind TEXT NOT NULL,
+    severity TEXT NOT NULL DEFAULT 'info',
+    redacted_message TEXT NOT NULL,
+    delivered INTEGER NOT NULL DEFAULT 0 CHECK (delivered IN (0,1)),
+    status_note TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'operations',
+    priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('high','normal','low')),
+    status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('backlog','todo','in_progress','review','done')),
+    due_date TEXT NOT NULL DEFAULT '',
+    assignee_id INTEGER REFERENCES users(id),
+    created_by INTEGER REFERENCES users(id),
+    unit_code TEXT NOT NULL DEFAULT '',
+    meeting_at TEXT NOT NULL DEFAULT '',
+    meeting_link TEXT NOT NULL DEFAULT '',
+    outlook_sync_state TEXT NOT NULL DEFAULT 'local',
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, due_date);
 """
 
 

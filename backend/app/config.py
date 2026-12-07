@@ -41,3 +41,26 @@ def ensure_storage() -> Path:
     for sub in ("backups", "logs", "vault"):
         (root / sub).mkdir(parents=True, exist_ok=True)
     return root
+
+
+def get_telegram_config() -> dict:
+    token = os.environ.get("KEYRA_TELEGRAM_BOT_TOKEN", "").strip()
+    raw_ids = os.environ.get("KEYRA_TELEGRAM_ADMIN_CHAT_IDS", "").strip()
+    chat_ids = [cid.strip() for cid in raw_ids.split(",") if cid.strip()]
+    return {
+        "configured": bool(token and chat_ids),
+        "bot_token": token,
+        "chat_ids": chat_ids,
+    }
+
+
+def get_microsoft_sso_config() -> dict:
+    tenant_id = os.environ.get("KEYRA_AZURE_TENANT_ID", "").strip()
+    client_id = os.environ.get("KEYRA_AZURE_CLIENT_ID", "").strip()
+    return {
+        "configured": bool(tenant_id and client_id),
+        "tenant_id": tenant_id,
+        "client_id": client_id,
+        "allowed_domain": get_allowed_domain(),
+        "mode": "entra_live" if (tenant_id and client_id) else "ics_and_domain_ready",
+    }
