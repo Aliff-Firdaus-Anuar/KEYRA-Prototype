@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, FileSearch, Plus, Upload } from "lucide-react";
+import { Camera, FileSearch, Plus, Trash2, Upload } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import type { AiCard, ConversationSummary, KnowledgeDoc } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
 import { InteractiveAiCards } from "../../components/InteractiveAiCards";
-import { CopilotPanel } from "./CopilotPanel";
+import { CopilotPanel, type ChatTurn } from "./CopilotPanel";
 
 export function CopilotPage() {
   const { user } = useAuth();
@@ -32,10 +32,29 @@ export function CopilotPage() {
     queryKey: ["copilot-convs"],
     queryFn: () => apiFetch<{ conversations: ConversationSummary[] }>("/api/copilot/conversations"),
   });
+  const convDetailQ = useQuery({
+    queryKey: ["copilot-conv-detail", selectedConvId],
+    queryFn: () => apiFetch<{ messages: ChatTurn[] }>(`/api/copilot/conversations/${selectedConvId}`),
+    enabled: selectedConvId !== null,
+  });
   const docsQ = useQuery({
     queryKey: ["kb-docs"],
     queryFn: () => apiFetch<{ documents: KnowledgeDoc[] }>("/api/documents"),
   });
+
+  async function deleteThread(cid: number) {
+    setError("");
+    try {
+      await apiFetch(`/api/copilot/conversations/${cid}`, { method: "DELETE" });
+      if (selectedConvId === cid) {
+        setSelectedConvId(null);
+        setPanelKey((k) => k + 1);
+      }
+      await qc.invalidateQueries({ queryKey: ["copilot-convs"] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to remove conversation.");
+    }
+  }
 
   async function runLeaseExtract(file: File | undefined) {
     if (!file) return;
@@ -128,29 +147,42 @@ export function CopilotPage() {
           <aside className="panel" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 6 }}>
             <div className="kv-label" style={{ marginBottom: 4 }}>Recent Threads</div>
             {convQ.data?.conversations.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{
-                  justifyContent: "flex-start",
-                  textAlign: "left",
-                  background: selectedConvId === c.id ? "var(--surface-2)" : undefined,
-                  color: selectedConvId === c.id ? "var(--primary)" : undefined,
-                }}
-                onClick={() => {
-                  setSelectedConvId(c.id);
-                  setPanelKey((k) => k + 1);
-                }}
-              >
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.title}</span>
-              </button>
+              <div key={c.id} className="row-actions" style={{ gap: "0.25rem", alignItems: "center" }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    justifyContent: "flex-start",
+                    textAlign: "left",
+                    background: selectedConvId === c.id ? "var(--surface-2)" : undefined,
+                    color: selectedConvId === c.id ? "var(--primary)" : undefined,
+                  }}
+                  onClick={() => {
+                    setSelectedConvId(c.id);
+                    setPanelKey((k) => k + 1);
+                  }}
+                >
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.title}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  aria-label={`Delete thread ${c.title}`}
+                  onClick={() => void deleteThread(c.id)}
+                  style={{ flexShrink: 0 }}
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
             ))}
           </aside>
           <section className="panel" style={{ display: "flex", flexDirection: "column" }}>
             <CopilotPanel
               key={panelKey}
               conversationId={selectedConvId}
+              initialTurns={selectedConvId !== null ? convDetailQ.data?.messages : undefined}
               onConversationCreated={(cid) => {
                 setSelectedConvId(cid);
                 void qc.invalidateQueries({ queryKey: ["copilot-convs"] });

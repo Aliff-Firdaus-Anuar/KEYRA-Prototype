@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Mic, MicOff, Send, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, GraduationCap, Mic, MicOff, Send, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import type { AiCard, CopilotChatResponse, RagSource } from "../../types";
+import { useAuth } from "../auth/AuthContext";
 import { InteractiveAiCards } from "../../components/InteractiveAiCards";
 
-interface ChatTurn {
+export interface ChatTurn {
   id?: number;
   role: "user" | "assistant";
   content: string;
@@ -12,6 +13,8 @@ interface ChatTurn {
   sources?: RagSource[];
   abstained?: boolean;
   cache_hit?: boolean;
+  rag_engine?: string;
+  contextualized?: boolean;
 }
 
 const STARTER_PROMPTS = [
@@ -30,6 +33,9 @@ export function CopilotPanel({
   onConversationCreated?: (id: number) => void;
   initialTurns?: ChatTurn[];
 }) {
+  const { user } = useAuth();
+  const canAutoTrain = user?.role === "super_admin" || user?.role === "pmo_manager";
+
   const [turns, setTurns] = useState<ChatTurn[]>(initialTurns ?? []);
   const [activeConvId, setActiveConvId] = useState<number | null>(conversationId);
   const [input, setInput] = useState("");
@@ -39,7 +45,25 @@ export function CopilotPanel({
   const [error, setError] = useState("");
   const [rated, setRated] = useState<Record<number, number>>({});
   const [suggest, setSuggest] = useState<{ corrected: string; changed: boolean; suggestions: string[] } | null>(null);
+
+  const [teachIdx, setTeachIdx] = useState<number | null>(null);
+  const [teachQuestion, setTeachQuestion] = useState("");
+  const [teachAnswer, setTeachAnswer] = useState("");
+  const [teachDept, setTeachDept] = useState("general");
+  const [teachBusy, setTeachBusy] = useState(false);
+  const [trainedIndices, setTrainedIndices] = useState<Record<number, string>>({});
+
   const recRef = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => {
+    setActiveConvId(conversationId);
+  }, [conversationId]);
+
+  useEffect(() => {
+    if (initialTurns) {
+      setTurns(initialTurns);
+    }
+  }, [initialTurns]);
 
   useEffect(() => {
     const trimmed = input.trim();
@@ -139,6 +163,8 @@ export function CopilotPanel({
           sources: res.sources,
           abstained: res.abstained,
           cache_hit: res.cache_hit,
+          rag_engine: res.rag_engine,
+          contextualized: res.contextualized,
         },
       ]);
     } catch (err) {
@@ -156,6 +182,51 @@ export function CopilotPanel({
     setRated((prev) => ({ ...prev, [msgId]: rating }));
   }
 
+  function openTeachForm(idx: number, assistantTurn: ChatTurn) {
+    if (teachIdx === idx) {
+      setTeachIdx(null);
+      return;
+    }
+    let prevQ = "";
+    for (let j = idx - 1; j >= 0; j -= 1) {
+      if (turns[j].role === "user") {
+        prevQ = turns[j].content;
+        break;
+      }
+    }
+    setTeachQuestion(prevQ);
+    setTeachAnswer(assistantTurn.content);
+    setTeachDept(user?.department && user.department !== "management" ? user.department : "general");
+    setTeachIdx(idx);
+  }
+
+  async function submitInlineTraining(idx: number, sourceMessageId?: number) {
+    if (teachQuestion.trim().length < 4 || teachAnswer.trim().length < 4) return;
+    setTeachBusy(true);
+    setError("");
+    try {
+      await apiFetch("/api/training/pairs", {
+        method: "POST",
+        body: JSON.stringify({
+          question: teachQuestion.trim(),
+          approved_answer: teachAnswer.trim(),
+          department: teachDept,
+          source_message_id: sourceMessageId ?? null,
+          auto_approve: canAutoTrain,
+        }),
+      });
+      setTrainedIndices((prev) => ({
+        ...prev,
+        [idx]: canAutoTrain ? "Trained & indexed into RAG v4" : "Queued for Admin/PMO approval",
+      }));
+      setTeachIdx(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to save training correction.");
+    } finally {
+      setTeachBusy(false);
+    }
+  }
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     void sendQuestion(input);
@@ -170,12 +241,13 @@ export function CopilotPanel({
           <div style={{ margin: "auto 0", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: "1.1rem", padding: "1.5rem 0.5rem" }}>
             <img src="/brand/logo-mark.png" alt="KEYRA Mark" style={{ width: "2.8rem", height: "2.8rem", objectFit: "contain" }} />
             <div>
-              <div className="page-kicker">Bilingual Operational Intelligence</div>
+              <div className="page-kicker">Offline Advanced Hybrid RAG v4 · Multi-Turn &amp; Trainable</div>
               <h3 className="serif" style={{ margin: 0, fontSize: "1.75rem", fontWeight: 400, color: "var(--text-strong)" }}>
                 How can KEYRA assist your portfolio today?
               </h3>
-              <p style={{ margin: "0.35rem auto 0", color: "var(--muted)", fontSize: "0.88rem", maxWidth: "52ch" }}>
-                Query live Unit 360° ledgers, calculate net deposit refunds, draft EN/BM notices, or search approved Glenmarie SOPs with citations.
+              <p style={{ margin: "0.35rem auto 0", color: "var(--muted)", fontSize: "0.88rem", maxWidth: "54ch" }}>
+                Query live Unit 360° ledgers, calculate net deposit refunds, ask multi-turn follow-ups, search offline SOPs
+                with RRF/MMR citations, or teach KEYRA verified answers inline.
               </p>
             </div>
             <div className="form-grid" style={{ width: "100%", maxWidth: "42rem", gap: "0.6rem" }}>
@@ -210,8 +282,23 @@ export function CopilotPanel({
 
               {t.cards && t.cards.length > 0 && <InteractiveAiCards cards={t.cards} />}
 
+              {t.role === "assistant" && (t.rag_engine || t.contextualized) && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.55rem" }}>
+                  {t.rag_engine && (
+                    <span className="badge badge-info mono">
+                      {t.rag_engine === "hybrid_rrf_ollama"
+                        ? "Local Ollama + RRF"
+                        : t.rag_engine === "instant_cache"
+                          ? "Instant Verified Cache"
+                          : "Advanced Offline RAG v4"}
+                    </span>
+                  )}
+                  {t.contextualized && <span className="badge badge-ok">Thread Context Linked</span>}
+                </div>
+              )}
+
               {t.sources && t.sources.length > 0 && (
-                <details style={{ marginTop: "0.75rem", fontSize: "0.78rem", color: "var(--muted)" }}>
+                <details style={{ marginTop: "0.65rem", fontSize: "0.78rem", color: "var(--muted)" }}>
                   <summary style={{ cursor: "pointer", fontWeight: 600 }}>
                     Grounded SOP Citations ({t.sources.length}) {t.cache_hit ? "· Instant Cache" : ""}
                   </summary>
@@ -227,7 +314,7 @@ export function CopilotPanel({
               )}
 
               {t.role === "assistant" && t.id && (
-                <div className="row-actions" style={{ marginTop: "0.55rem", gap: "0.35rem" }}>
+                <div className="row-actions" style={{ marginTop: "0.55rem", gap: "0.35rem", flexWrap: "wrap" }}>
                   <button
                     type="button"
                     className={`btn btn-ghost btn-sm ${rated[t.id] === 1 ? "btn-primary" : ""}`}
@@ -244,6 +331,81 @@ export function CopilotPanel({
                   >
                     <ThumbsDown size={13} />
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => openTeachForm(i, t)}
+                  >
+                    <GraduationCap size={13} /> Teach / Correct
+                  </button>
+                  {trainedIndices[i] && (
+                    <span className="badge badge-ok">
+                      <Check size={11} /> {trainedIndices[i]}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {teachIdx === i && (
+                <div
+                  style={{
+                    marginTop: "0.65rem",
+                    padding: "0.75rem",
+                    borderRadius: "var(--radius-sm)",
+                    border: "1px solid var(--border-brass)",
+                    background: "var(--surface-solid)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.5rem",
+                  }}
+                >
+                  <div style={{ fontSize: "0.78rem", fontWeight: 650, color: "var(--primary)" }}>
+                    Teach KEYRA Verified Answer
+                  </div>
+                  <input
+                    className="input"
+                    value={teachQuestion}
+                    onChange={(e) => setTeachQuestion(e.target.value)}
+                    placeholder="Question to remember..."
+                  />
+                  <textarea
+                    rows={3}
+                    value={teachAnswer}
+                    onChange={(e) => setTeachAnswer(e.target.value)}
+                    placeholder="Enter the exact verified Glenmarie policy answer..."
+                  />
+                  <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.45rem" }}>
+                    <select
+                      aria-label="Training department scope"
+                      value={teachDept}
+                      onChange={(e) => setTeachDept(e.target.value)}
+                      style={{ maxWidth: "11rem" }}
+                    >
+                      <option value="general">General (All Staff)</option>
+                      <option value="pmo">PMO</option>
+                      <option value="finance">Finance</option>
+                      <option value="leasing">Leasing</option>
+                      <option value="maintenance">Maintenance</option>
+                      <option value="hr">HR</option>
+                      <option value="sales">Sales</option>
+                      <option value="it">IT</option>
+                      <option value="project">Project</option>
+                    </select>
+                    <div className="row-actions" style={{ gap: "0.35rem" }}>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTeachIdx(null)}>
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={teachBusy}
+                        onClick={() => void submitInlineTraining(i, t.id)}
+                      >
+                        <GraduationCap size={13} />
+                        {teachBusy ? "Saving..." : canAutoTrain ? "Save & Train Now" : "Submit for Approval"}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

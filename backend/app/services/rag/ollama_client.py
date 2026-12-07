@@ -37,6 +37,20 @@ def is_up(timeout: float = 0.6) -> bool:
         return False
 
 
+def list_models(timeout: float = 0.6) -> list[str]:
+    """Return locally installed Ollama model tags or [] when offline/disabled."""
+    if os.environ.get("KEYRA_DISABLE_OLLAMA") == "1":
+        return []
+    try:
+        r = httpx.get(_ollama_url() + "/api/tags", timeout=timeout)
+        r.raise_for_status()
+        models = r.json().get("models") or []
+        names = [str(m.get("name") or "").strip() for m in models if m.get("name")]
+        return sorted(dict.fromkeys(names))
+    except Exception:
+        return []
+
+
 def embed(texts: list[str], model: str | None = None) -> list[list[float]]:
     if not texts or os.environ.get("KEYRA_DISABLE_OLLAMA") == "1":
         return []

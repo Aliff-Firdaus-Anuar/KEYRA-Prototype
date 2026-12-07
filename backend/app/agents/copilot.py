@@ -7,7 +7,7 @@ import time
 from db.connection import session
 from repositories import audit_repo, rag_repo
 from services.errors import AppError
-from services.rag import ollama_client, rag_service
+from services.rag import advanced_rag, ollama_client, rag_service
 from agents import guardrails, tools
 
 
@@ -46,25 +46,44 @@ def list_agent_runs(limit: int = 50) -> list[dict]:
     return rag_repo.list_agent_runs(limit=limit)
 
 
-def handle_chat(
-    *,
-    question: str,
-    actor: dict,
-    conversation_id: int | None = None,
-    context_unit_id: int | None = None,
-    ip: str = "",
-) -> dict:
-    t0 = time.perf_counter()
-    clean_q = (question or "").strip()
-    if not clean_q:
-        raise AppError(422, "Question cannot be empty.", "EMPTY_QUESTION")
+_FOLLOWUP_HINTS = (
+    "it", "its", "that unit", "this unit", "that lease", "unit tu", "itu",
+    "deposit", "arrears", "refund", "tenant", "lease", "berapa", "how much", "how long",
+)
 
-    guardrails.check_prompt_injection(clean_q, actor, ip=ip)
-    safe_q = guardrails.redact_pii_for_llm(clean_q)
-    lang = "ms" if rag_service.is_malay(safe_q) else "en"
+
+def _contextualize_query(clean_q: str, history: list[dict]) -> tuple[str, str | None, bool, list[dict]]:
+    """Resolve follow-up pronouns and topic continuity from recent thread turns."""
+    unit_code = tools.extract_unit_code(clean_q)
+    if not history:
+        return clean_q, unit_code, False, []
+
+    recent = history[-4:]
+    low = clean_q.lower()
+    words = clean_q.split()
+    contextualized = False
+
+    if unit_code is None and (len(words) <= 6 or any(h in low for h in _FOLLOWUP_HINTS)):
+        for msg in reversed(recent):
+            found = tools.extract_unit_code(msg.get("content") or "")
+            if found:
+                unit_code = found
+                contextualized = True
+                break
+
+    eff_q = clean_q
+    if unit_code is None and len(words) < 5:
+        prev_users = [m.get("content") or "" for m in recent if m.get("role") == "user"]
+        if prev_users:
+            eff_q = f"{prev_users[-1][:120]} {clean_q}".strip()
+            contextualized = True
+
+    llm_hist = [{"role": m["role"], "content": str(m.get("content") or "")[:400]} for m in recent if m.get("role") in ("user", "assistant")]
+    return eff_q, unit_code, contextualized, llm_hist
+
+
+def _run_copilot_tools(safe_q: str, lang: str, unit_code: str | None, context_unit_id: int | None) -> tuple[list[dict], list[str], bool, str | None]:
     low = safe_q.lower()
-
-    unit_code = tools.extract_unit_code(safe_q)
     cards: list[dict] = []
     tools_called: list[str] = []
     hitl_triggered = False
@@ -99,11 +118,51 @@ def handle_chat(
         tools_called.append("approval_gate_summary")
         hitl_triggered = True
 
-    # Run Production Hybrid RAG v3 (metadata-filtered before scoring)
-    rag_res = rag_service.search(safe_q, actor)
+    intent = (
+        "deposit_refund" if wants_deposit and wants_unit else
+        "draft_notice" if wants_notice else
+        "maintenance_triage" if wants_maint else
+        "approvals" if wants_approvals else
+        "unit_360" if cards else
+        "sop_rag"
+    )
+    return cards, tools_called, hitl_triggered, intent
+
+
+def handle_chat(
+    *,
+    question: str,
+    actor: dict,
+    conversation_id: int | None = None,
+    context_unit_id: int | None = None,
+    ip: str = "",
+) -> dict:
+    t0 = time.perf_counter()
+    clean_q = (question or "").strip()
+    if not clean_q:
+        raise AppError(422, "Question cannot be empty.", "EMPTY_QUESTION")
+
+    guardrails.check_prompt_injection(clean_q, actor, ip=ip)
+    safe_q = guardrails.redact_pii_for_llm(clean_q)
+
+    history: list[dict] = []
+    if conversation_id is not None:
+        with session() as con:
+            conv = rag_repo.get_conversation_for_user(con, conversation_id, actor["id"])
+            if not conv:
+                raise AppError(404, "Conversation not found.", "NOT_FOUND")
+            history = rag_repo.list_messages(con, conversation_id)
+
+    eff_q, unit_code, contextualized, llm_hist = _contextualize_query(safe_q, history)
+    lang = "ms" if rag_service.is_malay(eff_q) else "en"
+
+    cards, tools_called, hitl_triggered, intent = _run_copilot_tools(eff_q, lang, unit_code, context_unit_id)
+
+    rag_res = rag_service.search(eff_q, actor)
     tools_called.append("search_sops")
     sources = rag_res["hits"]
     abstained = rag_res["abstained"] and len(cards) == 0
+    rag_engine = rag_res.get("rag_engine", "offline_advanced_rag_v4")
 
     if abstained:
         answer = (
@@ -114,31 +173,15 @@ def handle_chat(
     elif rag_res.get("cache_hit") and not cards and rag_res.get("cached_answer"):
         answer = rag_res["cached_answer"]
     else:
-        answer = _synthesize_answer(safe_q, lang, cards, sources)
+        answer = _synthesize_answer(eff_q, lang, cards, sources, llm_hist=llm_hist)
         if not cards and sources and not rag_res.get("cache_hit"):
             rag_service.save_search_cache(rag_res["cache_key"], rag_res["scope_hash"], answer, sources)
 
     answer = guardrails.check_output_no_leaks(answer)
     latency_ms = int((time.perf_counter() - t0) * 1000)
 
-    intent = (
-        "deposit_refund" if wants_deposit and wants_unit else
-        "draft_notice" if wants_notice else
-        "maintenance_triage" if wants_maint else
-        "approvals" if wants_approvals else
-        "unit_360" if cards else
-        "sop_rag"
-    )
-
     with session(write=True) as con:
-        if conversation_id is not None:
-            conv = rag_repo.get_conversation_for_user(con, conversation_id, actor["id"])
-            if not conv:
-                raise AppError(404, "Conversation not found.", "NOT_FOUND")
-            cid = conversation_id
-        else:
-            cid = rag_repo.create_conversation(con, actor["id"], safe_q[:80], context_unit_id=context_unit_id)
-
+        cid = conversation_id if conversation_id is not None else rag_repo.create_conversation(con, actor["id"], safe_q[:80], context_unit_id=context_unit_id)
         rag_repo.insert_message(con, conversation_id=cid, role="user", content=safe_q)
         mid = rag_repo.insert_message(
             con,
@@ -147,7 +190,7 @@ def handle_chat(
             content=answer,
             cards_json=json.dumps(cards, ensure_ascii=False),
             sources_json=json.dumps(sources, ensure_ascii=False),
-            stats_json=json.dumps({"latency_ms": latency_ms, "cache_hit": rag_res.get("cache_hit", False), "abstained": abstained}),
+            stats_json=json.dumps({"latency_ms": latency_ms, "cache_hit": rag_res.get("cache_hit", False), "abstained": abstained, "rag_engine": rag_engine}),
         )
         rag_repo.insert_agent_run(
             con,
@@ -156,7 +199,7 @@ def handle_chat(
             intent=intent,
             tools_called=tools_called,
             hitl_triggered=hitl_triggered,
-            model=ollama_client.chat_model() if ollama_client.is_up() else "grounded_deterministic",
+            model=ollama_client.chat_model() if ollama_client.is_up() else rag_engine,
             latency_ms=latency_ms,
             status="abstained" if abstained else "ok",
         )
@@ -167,7 +210,7 @@ def handle_chat(
             action="copilot_query",
             resource_type="conversation",
             resource_id=cid,
-            detail_redacted=f"intent={intent} cards={len(cards)} sources={len(sources)} abstained={abstained}",
+            detail_redacted=f"intent={intent} cards={len(cards)} sources={len(sources)} abstained={abstained} engine={rag_engine}",
             ip=ip,
         )
 
@@ -179,13 +222,22 @@ def handle_chat(
         "sources": sources,
         "abstained": abstained,
         "cache_hit": rag_res.get("cache_hit", False),
+        "rag_engine": rag_engine,
+        "contextualized": contextualized,
         "lang": lang,
         "tools_called": tools_called,
         "latency_ms": latency_ms,
     }
 
 
-def _synthesize_answer(question: str, lang: str, cards: list[dict], sources: list[dict]) -> str:
+def _synthesize_answer(
+    question: str,
+    lang: str,
+    cards: list[dict],
+    sources: list[dict],
+    *,
+    llm_hist: list[dict] | None = None,
+) -> str:
     if ollama_client.is_up():
         passages = "\n\n".join(f"[{s['citation']}] ({s['filename']}): {s['text'][:600]}" for s in sources[:4])
         cards_ctx = json.dumps(cards, ensure_ascii=False)[:1500] if cards else "None"
@@ -194,13 +246,11 @@ def _synthesize_answer(question: str, lang: str, cards: list[dict], sources: lis
             f"Reply concisely in {'Bahasa Melayu' if lang == 'ms' else 'English'}. "
             "Use ONLY the provided live database cards and SOP excerpts. Cite passages as [1], [2]. Never invent RM numbers."
         )
-        reply = ollama_client.chat(
-            [
-                {"role": "system", "content": sys_prompt},
-                {"role": "user", "content": f"Question: {question}\n\nLive DB Cards:\n{cards_ctx}\n\nSOP Excerpts:\n{passages}"},
-            ],
-            temperature=0.1,
-        )
+        msgs = [{"role": "system", "content": sys_prompt}]
+        if llm_hist:
+            msgs.extend(llm_hist[-4:])
+        msgs.append({"role": "user", "content": f"Question: {question}\n\nLive DB Cards:\n{cards_ctx}\n\nSOP Excerpts:\n{passages}"})
+        reply = ollama_client.chat(msgs, temperature=0.1)
         if reply:
             return reply
 
@@ -233,12 +283,13 @@ def _synthesize_answer(question: str, lang: str, cards: list[dict], sources: lis
             lines.append(f"HITL Approval Inbox currently has **{c['pending_count']}** pending request(s) awaiting review.")
 
     if sources:
+        q_tokens = set(rag_service._tokens(rag_service.expand_query(question)))
         top = sources[0]
-        snippet = " ".join(top["text"].splitlines()[:10]).strip()
+        snippet = advanced_rag.extract_focused_passage(top["text"], q_tokens, max_lines=10)
         lines.append(f"SOP Reference [{top['citation']}] ({top['filename']}): {snippet}")
         for extra in sources[1:3]:
             if extra["score"] >= top["score"] * 0.48:
-                snip_x = " ".join(extra["text"].splitlines()[:8]).strip()
+                snip_x = advanced_rag.extract_focused_passage(extra["text"], q_tokens, max_lines=8)
                 lines.append(f"Additional Reference [{extra['citation']}] ({extra['filename']}): {snip_x}")
 
     return "\n\n".join(lines) if lines else "Done."

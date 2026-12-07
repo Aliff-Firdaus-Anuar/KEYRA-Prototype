@@ -348,3 +348,55 @@ def list_agent_runs(limit: int = 50) -> list[dict]:
             (safe_limit,),
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+def list_all_indexed_chunks() -> list[dict]:
+    with session() as con:
+        rows = con.execute(
+            """
+            SELECT c.id, c.document_id, c.text, c.embed_model
+            FROM document_chunks c
+            JOIN documents d ON d.id = c.document_id
+            WHERE d.status = 'indexed'
+            ORDER BY c.id ASC
+            """
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def update_chunk_embedding(con: sqlite3.Connection, chunk_id: int, vec: list[float], embed_model: str) -> None:
+    con.execute(
+        "UPDATE document_chunks SET embedding_json = ?, embed_model = ? WHERE id = ?",
+        (json.dumps(vec), embed_model[:80], chunk_id),
+    )
+
+
+def get_rag_engine_metrics() -> dict:
+    with session() as con:
+        docs_total = int(con.execute("SELECT COUNT(*) FROM documents WHERE status = 'indexed'").fetchone()[0])
+        chunks_total = int(
+            con.execute(
+                "SELECT COUNT(*) FROM document_chunks c JOIN documents d ON d.id = c.document_id WHERE d.status = 'indexed'"
+            ).fetchone()[0]
+        )
+        embedded_chunks = int(
+            con.execute(
+                """
+                SELECT COUNT(*)
+                FROM document_chunks c
+                JOIN documents d ON d.id = c.document_id
+                WHERE d.status = 'indexed' AND c.embedding_json NOT IN ('', '[]')
+                """
+            ).fetchone()[0]
+        )
+        training_qa_docs = int(
+            con.execute("SELECT COUNT(*) FROM documents WHERE status = 'indexed' AND doc_type = 'training_qa'").fetchone()[0]
+        )
+        cache_entries = int(con.execute("SELECT COUNT(*) FROM rag_cache").fetchone()[0])
+    return {
+        "documents_total": docs_total,
+        "chunks_total": chunks_total,
+        "embedded_chunks": embedded_chunks,
+        "training_qa_docs": training_qa_docs,
+        "cache_entries": cache_entries,
+    }

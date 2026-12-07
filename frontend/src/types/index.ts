@@ -459,6 +459,7 @@ export interface RagSource {
   filename: string;
   access_tier: string;
   department: string;
+  doc_type?: string;
   score: number;
   text: string;
 }
@@ -471,6 +472,8 @@ export interface CopilotChatResponse {
   sources: RagSource[];
   abstained: boolean;
   cache_hit: boolean;
+  rag_engine?: string;
+  contextualized?: boolean;
   lang: "en" | "ms";
   tools_called: string[];
   latency_ms: number;

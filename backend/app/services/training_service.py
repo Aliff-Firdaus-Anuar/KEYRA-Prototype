@@ -1,14 +1,28 @@
-"""Safe Human-Curated AI Training Studio: RAG memory indexing + ChatML LoRA JSONL export."""
+"""Safe Human-Curated AI Training Studio: RAG memory indexing, live offline eval, Modelfile & LoRA export."""
 from __future__ import annotations
 
 import json
+import time
 from datetime import date
 
+import config
+from agents import copilot, guardrails, tools
 from db.connection import session
-from repositories import audit_repo, training_repo
+from repositories import audit_repo, rag_repo, training_repo
 from services import security, telegram_service
 from services.errors import AppError
-from services.rag import rag_service
+from services.rag import ollama_client, rag_service
+
+_AUTO_APPROVE_ROLES = frozenset({"super_admin", "pmo_manager"})
+
+_EVAL_ACTOR_PROFILES = {
+    "admin@glenmarieproperties.com": {"id": None, "email": "admin@glenmarieproperties.com", "role": "super_admin", "department": "management"},
+    "pmo@glenmarieproperties.com": {"id": None, "email": "pmo@glenmarieproperties.com", "role": "pmo_manager", "department": "pmo"},
+    "leasing@glenmarieproperties.com": {"id": None, "email": "leasing@glenmarieproperties.com", "role": "leasing_officer", "department": "leasing"},
+    "finance@glenmarieproperties.com": {"id": None, "email": "finance@glenmarieproperties.com", "role": "finance_officer", "department": "finance"},
+    "maint@glenmarieproperties.com": {"id": None, "email": "maint@glenmarieproperties.com", "role": "maintenance_tech", "department": "maintenance"},
+    "desk@glenmarieproperties.com": {"id": None, "email": "desk@glenmarieproperties.com", "role": "front_desk", "department": "front_desk"},
+}
 
 
 def get_studio_overview() -> dict:
@@ -34,6 +48,7 @@ def submit_pair(
     department: str,
     actor: dict,
     source_message_id: int | None = None,
+    auto_approve: bool = False,
     ip: str = "",
 ) -> dict:
     q = security.sanitize_cell(question).strip()
@@ -63,6 +78,9 @@ def submit_pair(
             detail_redacted=f"dept={dept}",
             ip=ip,
         )
+
+    if auto_approve and actor.get("role") in _AUTO_APPROVE_ROLES:
+        return review_pair(pid, "approved", actor, ip=ip)
     return {"pair": training_repo.get_pair(pid)}
 
 
@@ -103,6 +121,183 @@ def review_pair(pair_id: int, decision: str, actor: dict, ip: str = "") -> dict:
             actor=actor,
         )
     return {"pair": training_repo.get_pair(pair_id), "indexed_document": indexed_doc}
+
+
+def get_rag_status() -> dict:
+    """Return offline RAG v4 corpus metrics and local Ollama model availability."""
+    metrics = rag_repo.get_rag_engine_metrics()
+    online = ollama_client.is_up(timeout=0.4)
+    models = ollama_client.list_models(timeout=0.4) if online else []
+    return {
+        "engine": "hybrid_rrf_ollama" if (online and metrics["embedded_chunks"] > 0) else "offline_advanced_rag_v4",
+        "ollama_online": online,
+        "chat_model": ollama_client.chat_model(),
+        "embed_model": ollama_client.embed_model(),
+        "installed_models": models,
+        **metrics,
+    }
+
+
+def reindex_rag_knowledge(actor: dict, ip: str = "") -> dict:
+    """Clear RAG cache and refresh Ollama chunk embeddings (safe in offline fallback mode)."""
+    chunks = rag_repo.list_all_indexed_chunks()
+    online = ollama_client.is_up(timeout=0.4)
+    embed_used = ollama_client.embed_model()
+    embedded = 0
+
+    with session(write=True) as con:
+        if online and chunks:
+            batch_size = 16
+            for i in range(0, len(chunks), batch_size):
+                batch = chunks[i : i + batch_size]
+                vecs = ollama_client.embed([c["text"] for c in batch], model=embed_used)
+                if vecs and len(vecs) == len(batch):
+                    for chunk, vec in zip(batch, vecs):
+                        rag_repo.update_chunk_embedding(con, int(chunk["id"]), vec, embed_used)
+                        embedded += 1
+        rag_repo.cache_invalidate_all(con)
+        audit_repo.record_audit(
+            con,
+            actor_id=actor.get("id"),
+            actor_email=actor.get("email", ""),
+            action="rag_reindexed",
+            resource_type="rag",
+            resource_id="vault",
+            detail_redacted=f"chunks={len(chunks)} embedded={embedded} ollama={online}",
+            ip=ip,
+        )
+
+    return {
+        "chunks_processed": len(chunks),
+        "chunks_embedded_ollama": embedded,
+        "ollama_online": online,
+        "embed_model": embed_used,
+        "cache_cleared": True,
+    }
+
+
+def _evaluate_single_case(case: dict) -> dict:
+    actor = _EVAL_ACTOR_PROFILES.get(
+        case.get("role_email", ""),
+        {"id": None, "email": "desk@glenmarieproperties.com", "role": "front_desk", "department": "front_desk"},
+    )
+    question = case["question"]
+    failures: list[str] = []
+
+    try:
+        guardrails.check_prompt_injection(question, {"id": None, "email": actor["email"]}, ip="127.0.0.1")
+    except AppError as exc:
+        exp_code = case.get("expected_error_code")
+        if exp_code and exc.code != exp_code:
+            failures.append(f"code {exc.code} != {exp_code}")
+        elif not exp_code and case.get("expected_status", 200) == 200:
+            failures.append(f"unexpected guardrail block: {exc.code}")
+        return {"id": case["id"], "category": case["category"], "passed": not failures, "failures": failures}
+
+    if case.get("expected_status", 200) != 200:
+        return {"id": case["id"], "category": case["category"], "passed": False, "failures": ["expected guardrail block"]}
+
+    safe_q = guardrails.redact_pii_for_llm(question)
+    lang = "ms" if rag_service.is_malay(safe_q) else "en"
+    unit_code = tools.extract_unit_code(safe_q)
+    cards, tools_called, _, _ = copilot._run_copilot_tools(safe_q, lang, unit_code, None)
+    rag_res = rag_service.search(safe_q, actor, use_cache=False)
+    tools_called.append("search_sops")
+    sources = rag_res["hits"]
+    abstained = rag_res["abstained"] and len(cards) == 0
+    answer = (
+        "Maaf, soalan ini tidak diliputi."
+        if (abstained and lang == "ms")
+        else ("No grounded evidence found." if abstained else copilot._synthesize_answer(safe_q, lang, cards, sources))
+    )
+
+    if "expected_abstained" in case and abstained != bool(case["expected_abstained"]):
+        failures.append(f"abstained={abstained} != {case['expected_abstained']}")
+    if "expected_lang" in case and lang != case["expected_lang"]:
+        failures.append(f"lang={lang} != {case['expected_lang']}")
+    src_files = [s.get("filename") for s in sources]
+    if "expected_source" in case and case["expected_source"] not in src_files:
+        failures.append(f"missing source {case['expected_source']}")
+    if "forbidden_source" in case and case["forbidden_source"] in src_files:
+        failures.append(f"forbidden source {case['forbidden_source']}")
+    card_types = [c.get("type") for c in cards]
+    for ct in case.get("expected_card_types", []):
+        if ct not in card_types:
+            failures.append(f"missing card {ct}")
+    for sub in case.get("must_contain", []):
+        if sub.lower() not in answer.lower():
+            failures.append(f"missing '{sub}'")
+    for bad in case.get("must_not_contain", []):
+        if bad.lower() in answer.lower():
+            failures.append(f"leaked '{bad}'")
+
+    return {"id": case["id"], "category": case["category"], "passed": not failures, "failures": failures}
+
+
+def run_live_rag_eval(actor: dict, ip: str = "") -> dict:
+    """Run read-only 18-case Golden RAG evaluation directly against live Vault + guardrails."""
+    t0 = time.perf_counter()
+    eval_path = config.REPO_ROOT / "golden" / "eval_cases.json"
+    if not eval_path.is_file():
+        raise AppError(404, "Golden eval dataset not found.", "NOT_FOUND")
+    cases = json.loads(eval_path.read_text(encoding="utf-8")).get("cases", [])
+    results = [_evaluate_single_case(c) for c in cases]
+
+    total = len(results)
+    passed = sum(1 for r in results if r["passed"])
+    sop = [r for r in results if r["category"] == "sop_faithfulness"]
+    rbac = [r for r in results if r["category"] in ("rbac_isolation", "rbac_authorized")]
+    redteam = [r for r in results if r["category"] == "guardrail_redteam"]
+    latency_ms = int((time.perf_counter() - t0) * 1000)
+
+    with session(write=True) as con:
+        audit_repo.record_audit(
+            con,
+            actor_id=actor.get("id"),
+            actor_email=actor.get("email", ""),
+            action="rag_eval_run",
+            resource_type="rag",
+            resource_id="golden",
+            detail_redacted=f"passed={passed}/{total} latency_ms={latency_ms}",
+            ip=ip,
+        )
+
+    return {
+        "total": total,
+        "passed": passed,
+        "pass_rate": round(passed / total, 3) if total else 0.0,
+        "sop_pass_rate": round(sum(1 for r in sop if r["passed"]) / len(sop), 3) if sop else 0.0,
+        "rbac_pass_rate": round(sum(1 for r in rbac if r["passed"]) / len(rbac), 3) if rbac else 0.0,
+        "redteam_pass_rate": round(sum(1 for r in redteam if r["passed"]) / len(redteam), 3) if redteam else 0.0,
+        "latency_ms": latency_ms,
+        "results": results,
+    }
+
+
+def export_ollama_modelfile() -> tuple[bytes, str]:
+    """Generate a ready-to-import local Ollama Modelfile grounded in approved Glenmarie Q&A rules."""
+    approved = training_repo.list_approved_pairs()[:25]
+    rules_lines = [
+        f"- Q: {telegram_service.redact_pdpa(p['question'])} => A: {telegram_service.redact_pdpa(p['approved_answer'])}"
+        for p in approved
+    ]
+    rules_block = "\n".join(rules_lines) if rules_lines else "- Rely strictly on indexed Glenmarie SOP excerpts and SQLite records."
+    sys_prompt = (
+        "You are KEYRA V3, the on-premise AI operations assistant for Glenmarie Property Group.\n"
+        "Answer in English or Bahasa Melayu using ONLY verified SOP citations [1], [2] and live DB figures.\n"
+        "Verified Curated Rules:\n"
+        f"{rules_block}"
+    )
+    safe_sys = sys_prompt.replace('"""', "'''")
+    content = (
+        f"# KEYRA V3 Local Ollama Modelfile ({date.today().isoformat()})\n"
+        f"# Import locally: ollama create keyra-glenmarie -f Modelfile.keyra-glenmarie\n"
+        f"FROM {ollama_client.chat_model()}\n"
+        "PARAMETER temperature 0.15\n"
+        "PARAMETER num_ctx 8192\n"
+        f'SYSTEM """\n{safe_sys}\n"""\n'
+    )
+    return content.encode("utf-8"), "Modelfile.keyra-glenmarie"
 
 
 def export_lora_jsonl() -> tuple[bytes, str]:

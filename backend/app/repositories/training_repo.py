@@ -70,7 +70,17 @@ def list_recent_feedback(limit: int = 25) -> list[dict]:
     with session() as con:
         rows = con.execute(
             """
-            SELECT f.id, f.rating, f.reason, f.created_at, u.email AS user_email, m.content AS message_excerpt
+            SELECT f.id, f.message_id, f.rating, f.reason, f.created_at,
+                   u.email AS user_email, m.content AS message_excerpt,
+                   (
+                       SELECT m2.content
+                       FROM messages m2
+                       WHERE m2.conversation_id = m.conversation_id
+                         AND m2.role = 'user'
+                         AND m2.id < m.id
+                       ORDER BY m2.id DESC
+                       LIMIT 1
+                   ) AS user_question
             FROM feedback f
             JOIN users u ON u.id = f.user_id
             JOIN messages m ON m.id = f.message_id

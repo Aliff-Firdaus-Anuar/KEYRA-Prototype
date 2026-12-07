@@ -14,14 +14,14 @@ from db.connection import session
 from repositories import audit_repo, rag_repo
 from services import security
 from services.errors import AppError
-from services.rag import chunker, ollama_client, readers
+from services.rag import advanced_rag, chunker, ollama_client, readers
 
 ACCESS_TIERS = ("general", "department", "admin_confidential")
 DEPARTMENTS = (
     "general", "management", "pmo", "leasing", "maintenance",
     "finance", "front_desk", "hr", "sales", "it", "project",
 )
-ABSTAIN_THRESHOLD = 0.28
+ABSTAIN_THRESHOLD = 0.30
 
 _STRONG_MALAY = {
     "adakah", "adalah", "apa", "apakah", "atau", "bagaimana", "bagaimanakah",
@@ -339,6 +339,93 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b)) / (na * nb)
 
 
+def _merge_fts_variants(question: str, expanded: str) -> dict[int, float]:
+    """Run multi-query FTS5 lookups across generated query variants."""
+    merged: dict[int, float] = {}
+    for variant in advanced_rag.generate_search_queries(question, expanded):
+        v_tokens = _tokens(variant)
+        if not v_tokens:
+            continue
+        fts_query = " OR ".join(dict.fromkeys(v_tokens[:12]))
+        for cid, fscore in rag_repo.fts_search_ids(fts_query, limit=40).items():
+            if fscore > merged.get(cid, 0.0):
+                merged[cid] = fscore
+    return merged
+
+
+def _score_and_rank_chunks(chunks: list[dict], question: str, expanded: str) -> tuple[list[tuple[float, dict]], bool]:
+    """Score RBAC-filtered chunks with IDF lexical, char-trigram, FTS5, Ollama dense cosine & RRF."""
+    q_tokens = _tokens(expanded)
+    q_set = set(q_tokens)
+    if not q_set:
+        return [], False
+
+    chunk_token_sets = [set(_tokens(c["text"])) for c in chunks]
+    idf_map = advanced_rag.compute_idf(chunk_token_sets)
+    fts_scores = _merge_fts_variants(question, expanded)
+    max_fts = max(fts_scores.values(), default=1.0) or 1.0
+
+    q_vecs = ollama_client.embed([expanded]) if any(c["embedding_json"] not in ("[]", "") for c in chunks) else []
+    q_vec = q_vecs[0] if q_vecs else []
+
+    q_phrases = [
+        p for p in re.findall(r"[a-z]{4,}\s+[a-z]{4,}", expanded.lower())
+        if len([w for w in p.split() if w not in _STOPWORDS]) == 2
+    ]
+
+    q_clean_str = " ".join(q_tokens)
+    metrics: dict[int, dict] = {}
+    for c, c_tokens in zip(chunks, chunk_token_sets):
+        cid = int(c["id"])
+        overlap = len(q_set & c_tokens) / max(1, len(q_set))
+        idf_sc = advanced_rag.idf_overlap_score(q_set, c_tokens, idf_map)
+        tri_sc = advanced_rag.char_trigram_cosine(q_clean_str, " ".join(sorted(c_tokens))) if c_tokens else 0.0
+        fts_norm = (fts_scores.get(cid, 0.0) / max_fts) if fts_scores else 0.0
+        sem = 0.0
+        if q_vec and c["embedding_json"] not in ("[]", ""):
+            try:
+                sem = max(0.0, _cosine(q_vec, json.loads(c["embedding_json"])))
+            except ValueError:
+                sem = 0.0
+        metrics[cid] = {
+            "chunk": c,
+            "overlap": overlap,
+            "idf": idf_sc,
+            "tri": tri_sc,
+            "fts": fts_norm,
+            "sem": sem,
+        }
+
+    fts_rank = [cid for cid, _ in sorted(fts_scores.items(), key=lambda x: x[1], reverse=True)]
+    idf_rank = [cid for cid, m in sorted(metrics.items(), key=lambda x: x[1]["idf"], reverse=True) if m["idf"] > 0]
+    tri_rank = [cid for cid, m in sorted(metrics.items(), key=lambda x: x[1]["tri"], reverse=True) if m["tri"] > 0.15]
+    sem_rank = [cid for cid, m in sorted(metrics.items(), key=lambda x: x[1]["sem"], reverse=True) if m["sem"] > 0.25]
+    rrf_scores = advanced_rag.reciprocal_rank_fusion([fts_rank, idf_rank, tri_rank, sem_rank])
+
+    scored: list[tuple[float, dict]] = []
+    for cid, m in metrics.items():
+        c = m["chunk"]
+        overlap, idf_sc, tri_sc, fts_norm, sem = m["overlap"], m["idf"], m["tri"], m["fts"], m["sem"]
+        if not (overlap >= 0.24 or tri_sc >= 0.36 or sem >= 0.45):
+            continue
+        c_low = c["text"].lower()
+        phrase_bonus = 0.14 if any(p in c_low for p in q_phrases) else 0.0
+        file_bonus = 0.04 if overlap > 0.0 and any(t in c["filename"].lower() for t in q_set) else 0.0
+        doc_type = c.get("doc_type") or ""
+        authority_bonus = 0.26 if doc_type == "training_qa" else (-0.22 if doc_type == "sample_template" else 0.0)
+        fts_gated = fts_norm * min(1.0, max(overlap, tri_sc) * 2.5)
+        rrf_gated = rrf_scores.get(cid, 0.0) * min(1.0, overlap * 2.2 + 0.25 * tri_sc)
+
+        if sem > 0.0:
+            base = 0.38 * sem + 0.24 * idf_sc + 0.16 * rrf_gated + 0.12 * fts_gated + 0.10 * tri_sc
+        else:
+            base = 0.36 * idf_sc + 0.24 * overlap + 0.18 * fts_gated + 0.12 * rrf_gated + 0.10 * tri_sc
+        scored.append((round(base + phrase_bonus + file_bonus + authority_bonus, 4), c))
+
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return scored, bool(q_vec)
+
+
 def search(
     question: str,
     actor: dict,
@@ -368,6 +455,7 @@ def search(
                 "best_score": 1.0,
                 "scope_hash": shash,
                 "cache_key": ckey,
+                "rag_engine": "instant_cache",
             }
 
     # 1. Metadata-first pre-filter BEFORE any scoring (strict RBAC)
@@ -382,54 +470,13 @@ def search(
             "best_score": 0.0,
             "scope_hash": shash,
             "cache_key": ckey,
+            "rag_engine": "offline_advanced_rag_v4",
         }
 
     expanded = expand_query(question)
-    q_tokens = _tokens(expanded)
-    q_set = set(q_tokens)
-
-    fts_query = " OR ".join(dict.fromkeys(q_tokens[:12]))
-    fts_scores = rag_repo.fts_search_ids(fts_query, limit=40) if fts_query else {}
-    max_fts = max(fts_scores.values(), default=1.0) or 1.0
-
-    q_vecs = ollama_client.embed([expanded]) if any(c["embedding_json"] not in ("[]", "") for c in chunks) else []
-    q_vec = q_vecs[0] if q_vecs else []
-
-    scored: list[tuple[float, dict]] = []
-    q_phrases = [
-        p for p in re.findall(r"[a-z]{4,}\s+[a-z]{4,}", expanded.lower())
-        if len([w for w in p.split() if w not in _STOPWORDS]) == 2
-    ]
-    for c in chunks:
-        c_tokens = set(_tokens(c["text"]))
-        if not q_set:
-            continue
-        overlap = len(q_set & c_tokens) / max(1, len(q_set))
-        fts_norm = (fts_scores.get(c["id"], 0.0) / max_fts) if fts_scores else 0.0
-        sem = 0.0
-        if q_vec and c["embedding_json"] not in ("[]", ""):
-            try:
-                c_vec = json.loads(c["embedding_json"])
-                sem = max(0.0, _cosine(q_vec, c_vec))
-            except ValueError:
-                sem = 0.0
-
-        # Boost exact phrase matches on meaningful words
-        c_low = c["text"].lower()
-        phrase_bonus = 0.15 if any(p in c_low for p in q_phrases) else 0.0
-        file_bonus = 0.04 if overlap > 0.0 and any(t in c["filename"].lower() for t in q_set) else 0.0
-        authority_bonus = -0.22 if c.get("doc_type") == "sample_template" else 0.0
-        fts_gated = fts_norm * min(1.0, overlap * 2.5)
-        if sem > 0.0:
-            score = 0.45 * sem + 0.35 * overlap + 0.20 * fts_gated + phrase_bonus + file_bonus + authority_bonus
-        else:
-            score = 0.65 * overlap + 0.35 * fts_gated + phrase_bonus + file_bonus + authority_bonus
-
-        if overlap >= 0.22 or sem >= 0.45:
-            scored.append((round(score, 4), c))
-
-    scored.sort(key=lambda pair: pair[0], reverse=True)
+    scored, used_vec = _score_and_rank_chunks(chunks, question, expanded)
     best_score = scored[0][0] if scored else 0.0
+    engine = "hybrid_rrf_ollama" if used_vec else "offline_advanced_rag_v4"
 
     if not scored or best_score < ABSTAIN_THRESHOLD:
         return {
@@ -441,8 +488,10 @@ def search(
             "best_score": best_score,
             "scope_hash": shash,
             "cache_key": ckey,
+            "rag_engine": engine,
         }
 
+    diversified = advanced_rag.mmr_diversify(scored, top_k=top_k)
     hits = [
         {
             "citation": idx,
@@ -451,10 +500,11 @@ def search(
             "filename": c["filename"],
             "access_tier": c["access_tier"],
             "department": c["department"],
+            "doc_type": c.get("doc_type", "sop"),
             "score": sc,
             "text": c["text"],
         }
-        for idx, (sc, c) in enumerate(scored[:top_k], 1)
+        for idx, (sc, c) in enumerate(diversified, 1)
     ]
     return {
         "hits": hits,
@@ -465,6 +515,7 @@ def search(
         "best_score": best_score,
         "scope_hash": shash,
         "cache_key": ckey,
+        "rag_engine": engine,
     }
 
 
