@@ -8,7 +8,7 @@ import { StatusBadge } from "../../components/StatusBadge";
 import { StepUpModal } from "../../components/StepUpModal";
 
 const ALL_ROLES: Array<{ role: Role; dept: string; label: string }> = [
-  { role: "super_admin", dept: "management", label: "Super Admin (Management)" },
+  { role: "super_admin", dept: "management", label: "Admin (Management)" },
   { role: "pmo_manager", dept: "pmo", label: "PMO Manager (PMO)" },
   { role: "leasing_officer", dept: "leasing", label: "Leasing Officer (Leasing)" },
   { role: "maintenance_tech", dept: "maintenance", label: "Maintenance Tech (Maintenance)" },
@@ -141,7 +141,7 @@ export function AdminPage() {
         }),
       });
       setAdminMsg(
-        `${res.created ? "Created" : "Promoted"} ${res.user.email} as Super Admin` +
+        `${res.created ? "Created" : "Promoted"} ${res.user.email} as Admin` +
           (appointPassword.trim() ? " with custom password." : " (default password: Admin@12345)."),
       );
       setAppointEmail("");
@@ -162,7 +162,7 @@ export function AdminPage() {
           reset_password_if_exists: true,
         }),
       });
-      setAdminMsg(`Promoted ${res.user.email} to Super Admin (password: Admin@12345).`);
+      setAdminMsg(`Promoted ${res.user.email} to Admin (password: Admin@12345).`);
     });
   }
 
@@ -189,7 +189,7 @@ export function AdminPage() {
             </span>
           </div>
           <p className="page-subtitle" style={{ marginBottom: 12 }}>
-            Enter a <code className="mono">@glenmarieproperties.com</code> username or email to create or promote a Super Admin. Leave password blank to assign the standard Admin password (<code className="mono">Admin@12345</code>).
+            Enter a <code className="mono">@glenmarieproperties.com</code> username or email to create or promote an Admin. Leave password blank to assign the standard Admin password (<code className="mono">Admin@12345</code>).
           </p>
           <form onSubmit={submitAppointAdmin} className="form-grid" style={{ gap: 10 }}>
             <input
@@ -232,7 +232,7 @@ export function AdminPage() {
             </label>
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
               <button type="submit" className="btn btn-primary btn-sm">
-                <UserPlus size={14} /> Appoint Super Admin
+                <UserPlus size={14} /> Appoint Admin
               </button>
             </div>
           </form>

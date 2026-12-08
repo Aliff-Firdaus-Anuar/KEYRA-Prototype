@@ -25,12 +25,17 @@ Unlike `KEYRA_MODE=demo`, setting `KEYRA_MODE=production` completely suppresses 
 ## 3. IT Go-Live Checklist (Step-by-Step)
 
 ### Step 1: Prepare Host & Production Environment
-1. Build frontend assets once per release:
+1. Install Python dependencies from the pinned manifest (includes the PDF/DOCX/PPTX/image parsers the Vault ingestion pipeline imports at startup):
+   ```powershell
+   cd "D:\KEYRA V3\backend"
+   python -m pip install -r requirements.txt
+   ```
+2. Build frontend assets once per release:
    ```powershell
    cd "D:\KEYRA V3\frontend"
    npm run build
    ```
-2. Copy `.env.example` to `.env` in `D:\KEYRA V3\.env` (never commit `.env`):
+3. Copy `.env.example` to `.env` in `D:\KEYRA V3\.env` (never commit `.env`):
    - Set `KEYRA_MODE=production`
    - Set `KEYRA_DATA_DIR=D:\GlenmarieV3ProdData` (outside the Git repository)
    - Set `KEYRA_ALLOWED_DOMAIN=glenmarieproperties.com`
@@ -68,6 +73,67 @@ $PyExe = (Get-Command python).Source
 $BkpAction = New-ScheduledTaskAction -Execute $PyExe -Argument "`"$RepoRoot\backend\app\tools\hourly_backup.py`"" -WorkingDirectory $RepoRoot
 Register-ScheduledTask -TaskName "KEYRA-V3-Hourly-Backup" -Action $BkpAction -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1)) -User "SYSTEM" -RunLevel Highest -Force
 ```
+
+---
+
+## 3.1 Automated Go-Live Preflight (run this last, on the real server)
+
+Before you point DNS at the host, run the single-command preflight. It validates the actual machine, not the repository:
+
+```powershell
+cd "D:\KEYRA V3"
+python backend/app/tools/preflight_deploy.py
+# machine-readable variant for scripted release gates:
+python backend/app/tools/preflight_deploy.py --json
+```
+
+| Exit | Meaning |
+| :---: | :--- |
+| `0` | Every check passed — safe to expose behind Caddy/Nginx. |
+| `2` | No blockers, but review each `[warn]` row (e.g. stale frontend bundle, no restore point yet). |
+| `1` | Blocking problem. Fix every `[FAIL]` row and re-run; do not go live. |
+
+What it verifies, without ever printing secrets:
+- `.env` present, `KEYRA_MODE=production`, `KEYRA_AUTO_SEED=0`, and a non-default bootstrap admin password.
+- `KEYRA_DATA_DIR` is absolute, writable, **outside the Git repository**, with at least 20 GB free.
+- `PRAGMA integrity_check == "ok"` and `journal_mode == wal` on the live `keyra_v3.db`.
+- `frontend/dist/index.html` exists **and is newer than every `frontend/src` file** (catches the classic "shipped yesterday's UI" bug).
+- Local Ollama is reachable and both `KEYRA_CHAT_MODEL` and `KEYRA_EMBED_MODEL` are pulled.
+- Hourly backup scheduler enabled and the newest backup archive is under 26 hours old.
+- `.env` is not tracked by git, and TLS certificate paths exist if the Nginx vhost is in use.
+
+Then optionally raise the bar for the service itself: set `KEYRA_STRICT_STARTUP=1` in `.env` so Uvicorn **refuses to boot** if the data directory is unwritable, the database is corrupt, or Ollama is unreachable. Leave it `0` on developer laptops.
+
+---
+
+## 3.2 Post-Cutover Smoke Test (2 minutes)
+
+```powershell
+# 1. Liveness
+curl.exe -s http://127.0.0.1:8030/api/health
+# 2. Readiness (db + storage; ollama: online|offline)
+curl.exe -s http://127.0.0.1:8030/api/health/ready
+# 3. Through the proxy over TLS
+curl.exe -s https://keyra.glenmarieproperties.com/api/health/ready
+```
+
+`/api/health/ready` returns **HTTP 200** with `{"status":"ready","db":"ok","data_dir":"ok"}` when healthy, and **HTTP 503** with `{"status":"degraded"}` when the data directory is unwritable or the database fails `integrity_check`. Wire it into your uptime monitor; it is content-free and requires no authentication.
+
+---
+
+## 3.3 Policy Corpus Readiness (do this before you promise anyone an answer)
+
+Measured on the reference host with `bge-m3` on CPU: **281 chunks ≈ 41 seconds**, i.e. roughly **7 chunks/second**. A 2,000-file policy pack of ~30–50 KB documents is 60,000–100,000 chunks, so plan **3–5 hours of background embedding**. That is fine overnight, but it is not a "click and wait" operation.
+
+Three numbers decide whether the corpus is trustworthy:
+
+| Number | Where it comes from | What to do |
+| :--- | :--- | :--- |
+| `failed_files` | `/api/documents/ingestion-jobs/{id}` | Almost always image-only/scanned PDFs (no text layer). Export digital copies or plan a local OCR pass. |
+| `summary.unembedded_chunks` | Same endpoint | Chunks stored without vectors (Ollama was down or a batch failed). Retrieval still works via FTS5 keywords, but hybrid quality drops — re-run `/api/training/reindex` once Ollama is healthy. |
+| Mastery % | Training Studio → Policy Learning Studio | Ask the self-test to retrieve each distilled clause. Below ~80% means the policy text is too sparse or fragmented to cite reliably. |
+
+**No OCR exists in the codebase.** A scanned PDF is rejected with `EMPTY_DOCUMENT` and counted as failed — never silently indexed — so an empty knowledge area is visible in the job report rather than hidden behind a confident wrong answer.
 
 ---
 

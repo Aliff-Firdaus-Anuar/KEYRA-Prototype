@@ -1551,16 +1551,23 @@ html[data-theme="light"] .copilot-mode-pill[aria-pressed="true"] {
   gap: 0.58rem;
 }
 
-@media (max-width: 780px) {
+@media (max-width: 700px) {
   .copilot-starter-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 520px) {
-  .copilot-starter-grid {
-    grid-template-columns: 1fr;
-  }
+.copilot-starter-group {
+  display: grid;
+  grid-template-rows: auto 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.copilot-starter-group h2 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 0.86rem;
+  font-weight: 600;
 }
 
 .copilot-starter-card {
@@ -1610,15 +1617,16 @@ html[data-theme="light"] .copilot-mode-pill[aria-pressed="true"] {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24), 0 0 16px rgba(212, 162, 76, 0.12);
 }
 
-.copilot-starter-tag {
-  font-size: 0.64rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--primary);
-  padding: 0.08rem 0.42rem;
-  border-radius: 999px;
-  background: rgba(212, 162, 76, 0.14);
-  border: 1px solid rgba(212, 162, 76, 0.34);
+.copilot-starter-card strong {
+  color: var(--text-strong);
+  font-size: 0.82rem;
+  line-height: 1.28;
+}
+
+.copilot-starter-card span {
+  color: var(--muted);
+  font-size: 0.73rem;
+  line-height: 1.3;
 }
 
 html[data-theme="light"] .copilot-starter-card {
@@ -1685,10 +1693,19 @@ html[data-theme="light"] .keyra-run-loader {
   background: rgba(252, 249, 242, 0.94);
 }
 
+.app-shell.sidebar-collapsed {
+  grid-template-columns: 1fr;
+}
+
+.app-shell.sidebar-collapsed .sidebar {
+  display: none;
+}
+
 .keyra-run-avatar {
   position: relative;
   width: 52px;
   height: 52px;
+  padding: 3px;
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--border-brass);
@@ -1703,7 +1720,9 @@ html[data-theme="light"] .keyra-run-loader {
 .keyra-run-avatar img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
   display: block;
 }
 

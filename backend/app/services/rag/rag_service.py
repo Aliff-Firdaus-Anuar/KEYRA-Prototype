@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -22,6 +23,31 @@ DEPARTMENTS = (
     "finance", "front_desk", "hr", "sales", "it", "project",
 )
 ABSTAIN_THRESHOLD = 0.30
+
+
+def _min_free_disk_bytes() -> int:
+    """Refuse new uploads before the volume runs dry; SQLite corruption on a full disk is unrecoverable."""
+    raw = os.environ.get("KEYRA_MIN_FREE_DISK_MB", "").strip()
+    try:
+        megabytes = int(raw) if raw else 2048
+    except ValueError:
+        megabytes = 2048
+    return max(128, min(megabytes, 102400)) * 1024 * 1024
+
+
+def _assert_disk_headroom(path: Path) -> None:
+    try:
+        free = shutil.disk_usage(str(path)).free
+    except OSError:
+        return
+    required = _min_free_disk_bytes()
+    if free < required:
+        raise AppError(
+            507,
+            f"Storage is nearly full ({free // (1024 * 1024)} MB free, {required // (1024 * 1024)} MB required). "
+            "Free space or raise KEYRA_MIN_FREE_DISK_MB before uploading more documents.",
+            "INSUFFICIENT_DISK",
+        )
 
 _STRONG_MALAY = {
     "adakah", "adalah", "apa", "apakah", "atau", "bagaimana", "bagaimanakah",
@@ -119,6 +145,12 @@ def _cache_key(question: str, scope_hash: str) -> str:
 def _safe_filename(name: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(name).name).strip("._")
     return cleaned[:120] or "document.txt"
+
+
+def canonical_policy_stem(filename: str) -> str:
+    stem = Path(_safe_filename(filename)).stem.lower()
+    stem = re.sub(r"(?:[._-]+(?:v\d+(?:\.\d+)?|rev\d+|20\d{2}|draft|final|updated|new))+$", "", stem)
+    return stem.strip("._-") or Path(_safe_filename(filename)).stem.lower()
 
 
 def list_documents(
@@ -301,6 +333,13 @@ def ingest_document_bytes(
     doc_type: str,
     actor: dict,
     ip: str = "",
+    skip_embed: bool = False,
+    deduplicate: bool = False,
+    invalidate_cache: bool = True,
+    sync_disk: bool = True,
+    supersede_previous: bool = False,
+    source_document_id: int | None = None,
+    active_con=None,
 ) -> dict:
     if access_tier not in ACCESS_TIERS:
         raise AppError(422, "Invalid access_tier.", "INVALID_ACCESS_TIER")
@@ -309,16 +348,27 @@ def ingest_document_bytes(
     if access_tier == "admin_confidential" and actor.get("role") != "super_admin":
         raise AppError(403, "Only Super Admin can upload admin_confidential documents.", "FORBIDDEN")
 
+    readers.validate_upload_bytes(filename, content)
+    sha = hashlib.sha256(content).hexdigest()
+    if deduplicate:
+        if active_con is not None:
+            existing = rag_repo.find_indexed_document_by_sha256(active_con, sha)
+        else:
+            with session() as con:
+                existing = rag_repo.find_indexed_document_by_sha256(con, sha)
+        if existing:
+            return {**existing, "duplicate": True, "chunk_count": 0, "superseded_doc_ids": []}
+
     text = readers.extract_text(filename, content)
     if not text.strip():
         raise AppError(422, "No readable text found in document.", "EMPTY_DOCUMENT")
 
     safe_name = _safe_filename(filename)
     ext = "." + safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ".txt"
-    sha = hashlib.sha256(content).hexdigest()
 
     config.ensure_storage()
     vault_dir = (config.get_data_root() / "vault").resolve()
+    _assert_disk_headroom(vault_dir)
     relpath = f"{sha[:12]}_{safe_name}"
     target = (vault_dir / relpath).resolve()
     if target.parent != vault_dir:
@@ -329,19 +379,34 @@ def ingest_document_bytes(
         with os.fdopen(fd, "wb") as fh:
             fh.write(content)
             fh.flush()
-            os.fsync(fh.fileno())
+            if sync_disk:
+                os.fsync(fh.fileno())
         os.replace(tmp, target)
     finally:
         Path(tmp).unlink(missing_ok=True)
 
     chunks = chunker.chunk_document(text, safe_name)
-    vecs = ollama_client.embed([c["text"] for c in chunks]) if chunks else []
-    embed_used = ollama_client.embed_model() if vecs else ""
+    vecs = ([] if skip_embed else (ollama_client.embed([c["text"] for c in chunks]) if chunks else []))
+    embedded_chunks = sum(1 for v in vecs if v)
+    embed_used = ollama_client.embed_model() if embedded_chunks else ""
     if vecs:
         for c, v in zip(chunks, vecs):
             c["vec"] = v
+    unembedded_chunks = len(chunks) - embedded_chunks
 
-    with session(write=True) as con:
+    superseded_ids: list[int] = []
+
+    def _write_db(con) -> dict:
+        if supersede_previous:
+            stem = canonical_policy_stem(safe_name)
+            if len(stem) >= 4:
+                prior_docs = rag_repo.find_indexed_policies_matching_stem(con, stem, department=department)
+                for pdoc in prior_docs:
+                    if canonical_policy_stem(pdoc["filename"]) == stem and pdoc.get("sha256") != sha:
+                        rag_repo.archive_document(con, int(pdoc["id"]))
+                        superseded_ids.append(int(pdoc["id"]))
+                        rag_repo.archive_derived_documents(con, int(pdoc["id"]))
+
         doc_id = rag_repo.insert_document(
             con,
             filename=safe_name,
@@ -353,10 +418,12 @@ def ingest_document_bytes(
             property_id=property_id,
             doc_type=security.sanitize_cell(doc_type or "sop")[:40],
             uploaded_by=actor.get("id"),
+            source_document_id=source_document_id,
         )
         rag_repo.insert_chunks(con, doc_id, chunks, embed_used)
-        rag_repo.cache_invalidate_all(con)
-        if actor.get("id") is not None:
+        if invalidate_cache:
+            rag_repo.cache_invalidate_all(con)
+        if actor.get("id") is not None and active_con is None:
             audit_repo.record_audit(
                 con,
                 actor_id=actor["id"],
@@ -364,11 +431,20 @@ def ingest_document_bytes(
                 action="document_uploaded",
                 resource_type="document",
                 resource_id=doc_id,
-                detail_redacted=f"tier={access_tier} dept={department} chunks={len(chunks)}",
+                detail_redacted=f"tier={access_tier} dept={department} chunks={len(chunks)} superseded={len(superseded_ids)}",
                 ip=ip,
             )
-        doc = rag_repo.get_document(con, doc_id)
+        return rag_repo.get_document(con, doc_id)
+
+    if active_con is not None:
+        doc = _write_db(active_con)
+    else:
+        with session(write=True) as con:
+            doc = _write_db(con)
     doc["chunk_count"] = len(chunks)
+    doc["duplicate"] = False
+    doc["superseded_doc_ids"] = superseded_ids
+    doc["unembedded_chunks"] = unembedded_chunks
     return doc
 
 
@@ -380,6 +456,7 @@ def ingest_text_document(
     department: str,
     doc_type: str = "sop",
     actor: dict | None = None,
+    source_document_id: int | None = None,
 ) -> dict:
     return ingest_document_bytes(
         filename=filename,
@@ -389,6 +466,7 @@ def ingest_text_document(
         property_id=None,
         doc_type=doc_type,
         actor=actor or {"id": None, "email": "system", "role": "super_admin", "department": "management"},
+        source_document_id=source_document_id,
     )
 
 
@@ -454,6 +532,36 @@ def _merge_fts_variants(question: str, expanded: str) -> dict[int, float]:
     return merged
 
 
+def _merge_scoped_fts_variants(
+    question: str,
+    expanded: str,
+    allowed_tiers: tuple[str, ...],
+    department: str | None,
+    property_id: int | None = None,
+    *,
+    granted_doc_ids: list[int] | None = None,
+) -> dict[int, float]:
+    """Run RBAC-scoped FTS5 lookups so large 2,000+ file corpora stay fast and never miss department chunks."""
+    merged: dict[int, float] = {}
+    for variant in advanced_rag.generate_search_queries(question, expanded):
+        v_tokens = _tokens(variant)
+        if not v_tokens:
+            continue
+        fts_query = " OR ".join(dict.fromkeys(v_tokens[:12]))
+        hits = rag_repo.fts_search_scoped_ids(
+            fts_query,
+            allowed_tiers,
+            department,
+            property_id=property_id,
+            granted_doc_ids=granted_doc_ids,
+            limit=80,
+        )
+        for cid, fscore in hits.items():
+            if fscore > merged.get(cid, 0.0):
+                merged[cid] = fscore
+    return merged
+
+
 def _score_and_rank_chunks(chunks: list[dict], question: str, expanded: str) -> tuple[list[tuple[float, dict]], bool]:
     """Score RBAC-filtered chunks with IDF lexical, char-trigram, FTS5, Ollama dense cosine & RRF."""
     q_tokens = _tokens(expanded)
@@ -513,7 +621,14 @@ def _score_and_rank_chunks(chunks: list[dict], question: str, expanded: str) -> 
         phrase_bonus = 0.14 if any(p in c_low for p in q_phrases) else 0.0
         file_bonus = 0.04 if overlap > 0.0 and any(t in c["filename"].lower() for t in q_set) else 0.0
         doc_type = c.get("doc_type") or ""
-        authority_bonus = 0.26 if doc_type == "training_qa" else (-0.22 if doc_type == "sample_template" else 0.0)
+        if doc_type == "training_qa":
+            authority_bonus = 0.26
+        elif doc_type in ("policy", "official_policy"):
+            authority_bonus = 0.18
+        elif doc_type == "sample_template":
+            authority_bonus = -0.22
+        else:
+            authority_bonus = 0.0
         fts_gated = fts_norm * min(1.0, max(overlap, tri_sc) * 2.5)
         rrf_gated = rrf_scores.get(cid, 0.0) * min(1.0, overlap * 2.2 + 0.25 * tri_sc)
 
@@ -561,8 +676,25 @@ def search(
                 "rag_engine": "instant_cache",
             }
 
-    # 1. Metadata-first pre-filter BEFORE any scoring (strict RBAC + explicit grants)
-    chunks = rag_repo.fetch_scoped_chunks(tiers, dept, property_id=property_id, granted_doc_ids=granted_ids)
+    # 1. Metadata-first pre-filter BEFORE any scoring (use RBAC-scoped FTS5 candidate narrowing on large corpora >400 chunks)
+    expanded = expand_query(question)
+    chunks: list[dict] = []
+    if rag_repo.count_indexed_chunks() > 400:
+        cand_scores = _merge_scoped_fts_variants(
+            question,
+            expanded,
+            tiers,
+            dept,
+            property_id=property_id,
+            granted_doc_ids=granted_ids,
+        )
+        if len(cand_scores) >= 1:
+            top_ids = [cid for cid, _ in sorted(cand_scores.items(), key=lambda x: x[1], reverse=True)[:240]]
+            chunks = rag_repo.fetch_scoped_chunks_by_ids(
+                top_ids, tiers, dept, property_id=property_id, granted_doc_ids=granted_ids
+            )
+    if not chunks:
+        chunks = rag_repo.fetch_scoped_chunks(tiers, dept, property_id=property_id, granted_doc_ids=granted_ids)
     if not chunks:
         return {
             "hits": [],
@@ -576,7 +708,6 @@ def search(
             "rag_engine": "offline_advanced_rag_v4",
         }
 
-    expanded = expand_query(question)
     scored, used_vec = _score_and_rank_chunks(chunks, question, expanded)
     best_score = scored[0][0] if scored else 0.0
     engine = "hybrid_rrf_ollama" if used_vec else "offline_advanced_rag_v4"

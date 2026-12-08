@@ -111,14 +111,14 @@ def parse_chat_attachment(filename: str, content: bytes) -> dict:
 
     sha_short = hashlib.sha256(content).hexdigest()[:12]
 
-    if ext in readers.ALLOWED_DOC_EXTS:
-        category = "document"
-        extracted = readers.extract_markdown(safe_name, content)
-        summary = f"Document ({ext or 'text'}, {len(extracted)} chars extracted)"
-    elif ext in _TEXT_CODE_EXTS:
+    if ext in _TEXT_CODE_EXTS:
         category = "structured_text"
         extracted = f"# {safe_name}\n\n" + content.decode("utf-8", errors="replace")
         summary = f"Structured text ({ext}, {len(content)} bytes)"
+    elif ext in readers.ALLOWED_DOC_EXTS:
+        category = "document"
+        extracted = readers.extract_markdown(safe_name, content)
+        summary = f"Document ({ext or 'text'}, {len(extracted)} chars extracted)"
     elif ext == ".zip":
         category = "archive"
         extracted, summary = _parse_zip_archive(safe_name, content)

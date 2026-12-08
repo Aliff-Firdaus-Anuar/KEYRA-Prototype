@@ -1,13 +1,18 @@
 """AI Skills Registry, Hourly Backup telemetry, RAG health, and 24-hour Live Security Monitor."""
 from __future__ import annotations
 
+import json
 import re
+import subprocess
+import sys
 import time
 from pathlib import Path
 
+import config
 from db.connection import session
 from repositories import audit_repo, rag_repo
-from services import backup_service, event_bus
+from services import automation_service, backup_service, event_bus
+from services.errors import AppError
 from services.rag import ollama_client
 
 _SKILL_CATEGORIES: dict[str, str] = {
@@ -15,6 +20,7 @@ _SKILL_CATEGORIES: dict[str, str] = {
     "sast-sca-supply-chain-auditor": "Governance & Audit",
     "static-code-quality-scanner": "Governance & Audit",
     "cybersecurity-24x7-guardian": "Governance & Audit",
+    "pentest-zero-leak-auditor": "Governance & Audit",
     "longevity-10yr-architecture": "Governance & Audit",
     "planner": "Governance & Audit",
     "dept-finance": "Department",
@@ -96,6 +102,7 @@ def get_system_ops_overview() -> dict:
         "telemetry_24h": telemetry,
         "rag_stats": rag_stats,
         "backup_scheduler": backup_status,
+        "automation": automation_service.get_status(),
         "recent_agent_runs": recent_runs,
         "ollama": {
             "online": ollama_client.is_up(timeout=0.5),
@@ -166,3 +173,38 @@ def run_live_audit(actor: dict, ip: str = "") -> dict:
         )
     event_bus.publish("security_event", {"kind": "system_audit_run", "overall": overall})
     return {"overall": overall, "checked_at": time.time(), "checks": checks}
+
+
+def run_pentest_audit(actor: dict, ip: str = "") -> dict:
+    """Execute the isolated OWASP & Zero-Leak pentest suite in a clean subprocess."""
+    script = (config.APP_DIR / "tools" / "run_pentest_audit.py").resolve()
+    if not script.is_file():
+        raise AppError(404, "Pentest runner script not found.", "NOT_FOUND")
+    proc = subprocess.run(
+        [sys.executable, str(script), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=False,
+    )
+    raw = (proc.stdout or "").strip().splitlines()
+    if not raw:
+        raise AppError(500, f"Pentest suite failed: {(proc.stderr or '')[:200]}", "PENTEST_FAILED")
+    try:
+        report = json.loads(raw[-1])
+    except ValueError as exc:
+        raise AppError(500, "Could not parse pentest report JSON.", "PENTEST_PARSE_ERROR") from exc
+
+    with session(write=True) as con:
+        audit_repo.record_audit(
+            con,
+            actor_id=actor.get("id"),
+            actor_email=actor.get("email", ""),
+            action="pentest_audit_run",
+            resource_type="security",
+            resource_id="pentest",
+            detail_redacted=f"overall={report.get('overall')} passed={report.get('passed')}/{report.get('total')}",
+            ip=ip,
+        )
+    event_bus.publish("security_event", {"kind": "pentest_audit_run", "overall": report.get("overall")})
+    return report

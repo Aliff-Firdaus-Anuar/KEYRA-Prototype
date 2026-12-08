@@ -42,14 +42,32 @@ def update_user_profile(
     con: sqlite3.Connection,
     user_id: int,
     *,
+    name: str | None = None,
+    department: str | None = None,
     job_title: str,
     office_location: str,
     phone: str,
 ) -> None:
-    con.execute(
-        "UPDATE users SET job_title = ?, office_location = ?, phone = ? WHERE id = ?",
-        (job_title[:80], office_location[:120], phone[:40], user_id),
-    )
+    if name and department:
+        con.execute(
+            "UPDATE users SET name = ?, department = ?, job_title = ?, office_location = ?, phone = ? WHERE id = ?",
+            (name[:100], department[:40], job_title[:80], office_location[:120], phone[:40], user_id),
+        )
+    elif department:
+        con.execute(
+            "UPDATE users SET department = ?, job_title = ?, office_location = ?, phone = ? WHERE id = ?",
+            (department[:40], job_title[:80], office_location[:120], phone[:40], user_id),
+        )
+    elif name:
+        con.execute(
+            "UPDATE users SET name = ?, job_title = ?, office_location = ?, phone = ? WHERE id = ?",
+            (name[:100], job_title[:80], office_location[:120], phone[:40], user_id),
+        )
+    else:
+        con.execute(
+            "UPDATE users SET job_title = ?, office_location = ?, phone = ? WHERE id = ?",
+            (job_title[:80], office_location[:120], phone[:40], user_id),
+        )
 
 
 def list_users() -> list[dict]:

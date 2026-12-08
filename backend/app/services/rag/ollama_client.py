@@ -16,11 +16,11 @@ def _ollama_url() -> str:
 
 
 def chat_model() -> str:
-    return os.environ.get("KEYRA_CHAT_MODEL", "gemma4:e2b").strip()
+    return os.environ.get("KEYRA_CHAT_MODEL", "qwen3:8b").strip()
 
 
 def vision_model() -> str:
-    return os.environ.get("KEYRA_VISION_MODEL", chat_model()).strip()
+    return os.environ.get("KEYRA_VISION_MODEL", "gemma4:e2b").strip()
 
 
 def embed_model() -> str:
@@ -57,19 +57,57 @@ def list_chat_models(timeout: float = 0.8) -> list[str]:
 
 
 def embed(texts: list[str], model: str | None = None) -> list[list[float]]:
-    if not texts or os.environ.get("KEYRA_DISABLE_OLLAMA") == "1":
+    """Embed texts in bounded batches, always returning a list aligned with the input.
+
+    A single request carrying every chunk of a 500 KB SOP (~1,000 chunks) cannot finish inside any
+    sane timeout on CPU-only Ollama. It used to time out, return [], and store the document with no
+    vectors at all — silently degrading hybrid search to keyword-only. Batching keeps each request
+    short, and failed batches return empty vectors as placeholders so callers can count and report
+    exactly how many chunks were embedded.
+    """
+    if not texts:
         return []
+    if os.environ.get("KEYRA_DISABLE_OLLAMA") == "1":
+        return [[] for _ in texts]
+
+    model_name = model or embed_model()
+    batch_size = _embed_batch_size()
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), batch_size):
+        batch = texts[start : start + batch_size]
+        batch_vectors = _embed_batch(batch, model_name)
+        if batch_vectors is None:
+            vectors.extend([] for _ in batch)
+        else:
+            vectors.extend(batch_vectors)
+    return vectors
+
+
+def _embed_batch_size() -> int:
+    raw = os.environ.get("KEYRA_EMBED_BATCH_SIZE", "").strip()
     try:
-        r = httpx.post(
-            _ollama_url() + "/api/embed",
-            json={"model": model or embed_model(), "input": texts},
-            timeout=10.0,
-        )
-        r.raise_for_status()
-        embs = r.json().get("embeddings", [])
-        return embs if len(embs) == len(texts) else []
-    except Exception:
-        return []
+        return max(1, min(int(raw) if raw else 32, 128))
+    except ValueError:
+        return 32
+
+
+def _embed_batch(batch: list[str], model_name: str) -> list[list[float]] | None:
+    """One embed request with a single retry; None means the batch could not be embedded."""
+    timeout = 120.0
+    for _ in range(2):
+        try:
+            r = httpx.post(
+                _ollama_url() + "/api/embed",
+                json={"model": model_name, "input": batch},
+                timeout=timeout,
+            )
+            r.raise_for_status()
+            embs = r.json().get("embeddings") or []
+            if len(embs) == len(batch):
+                return embs
+        except Exception:
+            continue
+    return None
 
 
 def chat(messages: list[dict], model: str | None = None, temperature: float = 0.2) -> str | None:

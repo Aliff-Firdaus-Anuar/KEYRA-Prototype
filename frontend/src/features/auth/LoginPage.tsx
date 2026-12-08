@@ -7,8 +7,8 @@ import { useAuth } from "./AuthContext";
 const COMPANY_DOMAIN = "@glenmarieproperties.com";
 
 const DEMO_ACCOUNTS = [
-  { role: "Super Admin (Aliff)", username: "aliff.firdaus" },
-  { role: "Super Admin (Demo)", username: "admin" },
+  { role: "Admin (Aliff)", username: "aliff.firdaus" },
+  { role: "Admin (Demo)", username: "admin" },
   { role: "Test Staff (Normal)", username: "test" },
   { role: "PMO Manager", username: "pmo" },
   { role: "Leasing Officer", username: "leasing" },
@@ -180,16 +180,16 @@ export function LoginPage() {
           </div>
           <img
             src={isLight ? "/brand/logo-word-teal.png" : "/brand/logo-word-light.png"}
-            alt="Glenmarie KEYRA V3"
+            alt="PAC KEYRA"
             className="auth-wordmark"
           />
           <div>
-            <div className="page-kicker">Glenmarie Property Group · PropOS</div>
-            <h1 className="auth-headline">Property Intelligence, Crafted for Glenmarie.</h1>
+            <div className="page-kicker">PAC · PropOS</div>
+            <h1 className="auth-headline">Property Intelligence, Crafted for PAC.</h1>
           </div>
           <p className="auth-lede">
             An on-premise operational cockpit uniting commercial & residential leasing, escrow deposit ledgers,
-            weekend-aware SLA dispatch, and a grounded EN/BM AI Copilot with zero cloud cost.
+            weekend-aware SLA dispatch, and a grounded EN/BM AI Copilot.
           </p>
 
           <div className="auth-robot-stage">

@@ -469,6 +469,7 @@ CREATE TABLE IF NOT EXISTS documents (
     property_id INTEGER REFERENCES properties(id) ON DELETE SET NULL,
     doc_type TEXT NOT NULL DEFAULT 'sop',
     uploaded_by INTEGER REFERENCES users(id),
+    source_document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL,
     indexed_at REAL NOT NULL,
     status TEXT NOT NULL DEFAULT 'indexed' CHECK (status IN ('indexed','failed','archived'))
 );
@@ -505,6 +506,35 @@ CREATE TABLE IF NOT EXISTS document_access_grants (
 );
 CREATE INDEX IF NOT EXISTS idx_doc_grants_user_doc
     ON document_access_grants(user_id, document_id, revoked_at);
+
+CREATE TABLE IF NOT EXISTS ingestion_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_by INTEGER REFERENCES users(id),
+    access_tier TEXT NOT NULL DEFAULT 'general',
+    department TEXT NOT NULL DEFAULT 'general',
+    doc_type TEXT NOT NULL DEFAULT 'sop',
+    total_files INTEGER NOT NULL DEFAULT 0,
+    processed_files INTEGER NOT NULL DEFAULT 0,
+    indexed_files INTEGER NOT NULL DEFAULT 0,
+    skipped_duplicates INTEGER NOT NULL DEFAULT 0,
+    failed_files INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','completed','failed')),
+    summary_json TEXT NOT NULL DEFAULT '{}',
+    created_at REAL NOT NULL,
+    finished_at REAL
+);
+
+CREATE TABLE IF NOT EXISTS ingestion_job_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER NOT NULL REFERENCES ingestion_jobs(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    sha256 TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','indexed','duplicate','failed')),
+    error_message TEXT NOT NULL DEFAULT '',
+    document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ingest_items_job ON ingestion_job_items(job_id, id);
 
 CREATE TABLE IF NOT EXISTS conversations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -698,6 +728,12 @@ def init_db() -> None:
         cols = {row["name"] for row in con.execute("PRAGMA table_info(users)").fetchall()}
         if "office_location" not in cols:
             con.execute("ALTER TABLE users ADD COLUMN office_location TEXT NOT NULL DEFAULT ''")
+        doc_cols = {row["name"] for row in con.execute("PRAGMA table_info(documents)").fetchall()}
+        if "source_document_id" not in doc_cols:
+            con.execute("ALTER TABLE documents ADD COLUMN source_document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL")
+        pair_cols = {row["name"] for row in con.execute("PRAGMA table_info(training_pairs)").fetchall()}
+        if "source_document_id" not in pair_cols:
+            con.execute("ALTER TABLE training_pairs ADD COLUMN source_document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL")
         for dept, loc in _DEFAULT_OFFICES.items():
             con.execute(
                 "UPDATE users SET office_location = ? WHERE department = ? AND (office_location IS NULL OR office_location = '')",

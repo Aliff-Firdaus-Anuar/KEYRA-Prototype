@@ -45,7 +45,23 @@ $ServerLog = Join-Path $LogsDir "server.log"
 $PythonExe = if ($env:KEYRA_PYTHON) { $env:KEYRA_PYTHON } else { "python" }
 $AppDir = Join-Path $RepoRoot "backend\app"
 
+# Keep the supervisor log bounded: at 50 MB rotate to a timestamped file and keep the newest 5.
+# Unbounded growth would eventually fill the data volume and break SQLite writes.
+function Rotate-Log([string]$Path, [int]$MaxBytes = 50MB, [int]$Keep = 5) {
+    if (-not (Test-Path $Path)) { return }
+    if ((Get-Item $Path).Length -lt $MaxBytes) { return }
+    $Dir = Split-Path $Path -Parent
+    $Leaf = [System.IO.Path]::GetFileNameWithoutExtension($Path)
+    $Target = Join-Path $Dir ("{0}-{1}.log" -f $Leaf, (Get-Date).ToString("yyyyMMdd-HHmmss"))
+    Move-Item -Path $Path -Destination $Target -Force
+    Get-ChildItem -Path $Dir -Filter "$Leaf-*.log" |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -Skip $Keep |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+}
+
 while ($true) {
+    Rotate-Log -Path $ServerLog
     $stamp = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
     Add-Content -Path $ServerLog -Value "[$stamp] Starting KEYRA V3 production node on http://${BindHost}:${Port}"
     & $PythonExe -m uvicorn main:app --app-dir $AppDir --host $BindHost --port $Port 2>&1 | Add-Content -Path $ServerLog

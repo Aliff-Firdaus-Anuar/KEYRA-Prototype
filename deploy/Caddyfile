@@ -4,8 +4,29 @@
 keyra.glenmarieproperties.com {
     encode gzip zstd
 
-    request_body {
-        max_size 50MB
+    # Vault bulk ingestion (up to 2,500 files / 512 MB per request). Must stay in sync with
+    # backend/app/services/request_guard.py.
+    @bulk path /api/documents/bulk /api/documents/bulk/*
+    handle @bulk {
+        request_body {
+            max_size 512MB
+        }
+        reverse_proxy 127.0.0.1:8030 {
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-For {remote_host}
+        }
+    }
+
+    # Long-running synchronous work: policy learning, re-indexing, exports, backups.
+    @long path /api/training/* /api/reports/* /api/admin/backups*
+    handle @long {
+        reverse_proxy 127.0.0.1:8030 {
+            transport http {
+                read_timeout 15m
+            }
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-For {remote_host}
+        }
     }
 
     # Disable buffering for real-time Server-Sent Events (/api/events/stream)
@@ -19,6 +40,9 @@ keyra.glenmarieproperties.com {
     }
 
     handle {
+        request_body {
+            max_size 50MB
+        }
         reverse_proxy 127.0.0.1:8030 {
             header_up X-Forwarded-Proto {scheme}
             header_up X-Forwarded-For {remote_host}

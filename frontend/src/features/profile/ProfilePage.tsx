@@ -48,6 +48,8 @@ export function ProfilePage() {
     queryFn: () => apiFetch<OutlookSummaryResponse>("/api/identity/outlook-summary"),
   });
 
+  const [fullName, setFullName] = useState("");
+  const [department, setDepartment] = useState("general");
   const [jobTitle, setJobTitle] = useState("");
   const [officeLoc, setOfficeLoc] = useState("");
   const [phone, setPhone] = useState("");
@@ -58,6 +60,8 @@ export function ProfilePage() {
   useEffect(() => {
     const p = profQ.data?.profile;
     if (p) {
+      setFullName(p.name || "");
+      setDepartment(p.department || "general");
       setJobTitle(p.job_title || "");
       setOfficeLoc(p.office_location || "");
       setPhone(p.phone || "");
@@ -73,12 +77,14 @@ export function ProfilePage() {
       await apiFetch("/api/identity/me", {
         method: "PATCH",
         body: JSON.stringify({
+          name: fullName.trim(),
+          department,
           job_title: jobTitle.trim(),
           office_location: officeLoc.trim(),
           phone: phone.trim(),
         }),
       });
-      setNotice("Staff directory card updated and recorded to Security Monitor.");
+      setNotice("Staff profile & department updated and recorded to Security Monitor.");
       await qc.invalidateQueries({ queryKey: ["my-identity-profile"] });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to update profile.");
@@ -130,7 +136,7 @@ export function ProfilePage() {
               <UserCheck size={18} style={{ color: "var(--primary)" }} />
               <h2 style={{ margin: 0, fontSize: "1.08rem" }}>{p?.name ?? "Loading profile..."}</h2>
             </div>
-            {p && <span className="badge badge-ok">{p.role}</span>}
+            {p && <span className="badge badge-ok">{p.role === "super_admin" ? "Admin" : p.role.replace(/_/g, " ")}</span>}
           </div>
 
           <div className="kv-grid" style={{ gap: "1rem 1.75rem" }}>
@@ -166,8 +172,28 @@ export function ProfilePage() {
         </section>
 
         <section className="panel" aria-label="Update Directory Details">
-          <h2 style={{ margin: "0 0 0.75rem", fontSize: "1rem" }}>Update Office & Contact Details</h2>
+          <h2 style={{ margin: "0 0 0.75rem", fontSize: "1rem" }}>Edit Your Staff Profile &amp; Department</h2>
           <form onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+            <label className="field" style={{ margin: 0 }}>
+              <span className="field-label">Full Name</span>
+              <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} required minLength={2} />
+            </label>
+            <label className="field" style={{ margin: 0 }}>
+              <span className="field-label">Department</span>
+              <select value={department} onChange={(e) => setDepartment(e.target.value)}>
+                <option value="general">General</option>
+                <option value="management">Management</option>
+                <option value="pmo">PMO</option>
+                <option value="finance">Finance</option>
+                <option value="leasing">Leasing</option>
+                <option value="maintenance">Maintenance</option>
+                <option value="hr">HR</option>
+                <option value="sales">Sales</option>
+                <option value="it">IT</option>
+                <option value="project">Project</option>
+                <option value="front_desk">Front Desk</option>
+              </select>
+            </label>
             <label className="field" style={{ margin: 0 }}>
               <span className="field-label">Position / Job Title</span>
               <input type="text" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />

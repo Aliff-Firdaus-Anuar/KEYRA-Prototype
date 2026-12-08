@@ -46,14 +46,24 @@ def insert_pair(
     department: str,
     source_message_id: int | None,
     submitted_by: int | None,
+    source_document_id: int | None = None,
 ) -> int:
     cur = con.execute(
         """
         INSERT INTO training_pairs(
-            question, approved_answer, department, source_message_id, status, submitted_by, created_at
-        ) VALUES (?, ?, ?, ?, 'pending', ?, ?)
+            question, approved_answer, department, source_message_id, source_document_id,
+            status, submitted_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
         """,
-        (question[:1000], approved_answer[:4000], department[:40], source_message_id, submitted_by, time.time()),
+        (
+            question[:1000],
+            approved_answer[:4000],
+            department[:40],
+            source_message_id,
+            source_document_id,
+            submitted_by,
+            time.time(),
+        ),
     )
     return int(cur.lastrowid)
 

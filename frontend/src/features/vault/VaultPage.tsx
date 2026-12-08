@@ -42,6 +42,31 @@ interface DocGrantRow {
   created_at: number;
 }
 
+interface IngestionJobRow {
+  id: number;
+  access_tier: string;
+  department: string;
+  doc_type: string;
+  total_files: number;
+  processed_files: number;
+  indexed_files: number;
+  skipped_duplicates: number;
+  failed_files: number;
+  status: "queued" | "running" | "completed" | "failed";
+  created_by_name?: string | null;
+  created_at: number;
+  summary_json?: string;
+}
+
+/** Chunks stored without a vector (Ollama down or a failed batch) — retrieval falls back to keywords. */
+function unembeddedChunks(job: IngestionJobRow): number {
+  try {
+    return Number(JSON.parse(job.summary_json || "{}").unembedded_chunks || 0);
+  } catch {
+    return 0;
+  }
+}
+
 interface MarkdownDocDetail extends VaultDoc {
   markdown: string;
 }
@@ -82,7 +107,7 @@ export function VaultPage() {
   const [tierFilter, setTierFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadFiles, setUploadFiles] = useState<File[]>([]);
   const [uploadDept, setUploadDept] = useState("general");
   const [uploadTier, setUploadTier] = useState<"general" | "department" | "admin_confidential">("general");
   const [uploadType, setUploadType] = useState("sop");
@@ -96,6 +121,7 @@ export function VaultPage() {
   const [requestDocId, setRequestDocId] = useState<number | null>(null);
   const [requestReason, setRequestReason] = useState("");
   const [requestBusy, setRequestBusy] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(150);
 
   const docsQ = useQuery({
     queryKey: ["vault-docs", deptFilter, tierFilter, searchQuery],
@@ -119,6 +145,16 @@ export function VaultPage() {
     queryKey: ["vault-doc-grants"],
     queryFn: () => apiFetch<{ grants: DocGrantRow[] }>("/api/documents/grants"),
     enabled: isSuperAdmin,
+  });
+
+  const jobsQ = useQuery({
+    queryKey: ["vault-ingestion-jobs"],
+    queryFn: () => apiFetch<{ jobs: IngestionJobRow[] }>("/api/documents/ingestion-jobs?limit=8"),
+    enabled: canManageDocs,
+    refetchInterval: (query) => {
+      const jobs = query.state.data?.jobs ?? [];
+      return jobs.some((j) => j.status === "running" || j.status === "queued") ? 3000 : false;
+    },
   });
 
   const mdQ = useQuery({
@@ -183,29 +219,60 @@ export function VaultPage() {
   }
 
   async function doUpload() {
-    if (!uploadFile) return;
+    if (uploadFiles.length === 0) return;
     setUploading(true);
     setErrorMsg("");
     setStatusMsg("");
+    const isBulk = uploadFiles.length > 1 || uploadFiles[0].name.toLowerCase().endsWith(".zip");
     try {
-      const form = new FormData();
-      form.append("file", uploadFile);
-      form.append("department", uploadDept);
-      form.append("access_tier", uploadTier);
-      form.append("doc_type", uploadType);
-      const res = await apiFetch<{ document: VaultDoc }>("/api/documents", {
-        method: "POST",
-        body: form,
-      });
-      setStatusMsg(
-        `Indexed "${res.document.filename}" into ${res.document.department} (${res.document.chunk_count} Markdown chunks).`,
-      );
-      setUploadFile(null);
-      await qc.invalidateQueries({ queryKey: ["vault-docs"] });
+      if (isBulk) {
+        const CHUNK = 200;
+        if (uploadFiles.length > 2500) {
+          setErrorMsg("A single batch is capped at 2,500 files. Please split the upload into smaller groups.");
+          return;
+        }
+        const submitted: IngestionJobRow[] = [];
+        for (let i = 0; i < uploadFiles.length; i += CHUNK) {
+          const slice = uploadFiles.slice(i, i + CHUNK);
+          const form = new FormData();
+          slice.forEach((f) => form.append("files", f));
+          form.append("department", uploadDept);
+          form.append("access_tier", uploadTier);
+          form.append("doc_type", uploadType);
+          const res = await apiFetch<{ job: IngestionJobRow }>("/api/documents/bulk", {
+            method: "POST",
+            body: form,
+          });
+          submitted.push(res.job);
+        }
+        const totalFiles = submitted.reduce((n, j) => n + j.total_files, 0);
+        const jobRefs = submitted.map((j) => `#${j.id}`).join(", ");
+        setStatusMsg(
+          `${totalFiles} file(s) accepted into batch job(s) ${jobRefs}. Ingestion is queued and runs in the background — progress appears in the job list below.`,
+        );
+        setUploadFiles([]);
+        await qc.invalidateQueries({ queryKey: ["vault-ingestion-jobs"] });
+        await qc.invalidateQueries({ queryKey: ["vault-docs"] });
+      } else {
+        const form = new FormData();
+        form.append("file", uploadFiles[0]);
+        form.append("department", uploadDept);
+        form.append("access_tier", uploadTier);
+        form.append("doc_type", uploadType);
+        const res = await apiFetch<{ document: VaultDoc }>("/api/documents", {
+          method: "POST",
+          body: form,
+        });
+        setStatusMsg(
+          `Indexed "${res.document.filename}" into ${res.document.department} (${res.document.chunk_count} Markdown chunks).`,
+        );
+        setUploadFiles([]);
+        await qc.invalidateQueries({ queryKey: ["vault-docs"] });
+      }
     } catch (err) {
       if (err instanceof ApiError && err.code === "STEPUP_REQUIRED") {
         setPendingStepUp({
-          label: `Upload confidential document (${uploadFile.name})`,
+          label: `Upload Private document${uploadFiles.length > 1 ? ` batch (${uploadFiles.length} files)` : ` (${uploadFiles[0].name})`}`,
           run: doUpload,
         });
       } else {
@@ -227,6 +294,7 @@ export function VaultPage() {
   }
 
   const docs = docsQ.data?.documents ?? [];
+  const shownDocs = docs.slice(0, visibleCount);
 
   return (
     <div>
@@ -277,12 +345,12 @@ export function VaultPage() {
         <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="Upload and Convert to Markdown">
           <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: "1rem" }}>Upload & Auto-Convert to Markdown</h2>
+              <h2 style={{ margin: 0, fontSize: "1rem" }}>Upload &amp; Bulk-Index up to 2,500 Files</h2>
               <span className="kpi-sub">
-                Supports PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV, HTML, Markdown & Text
+                Supports single files, multi-select batches, or .zip archives (PDF, DOCX, XLSX, PPTX, CSV, HTML, JSON, YAML, XML, MD, TXT) with SHA-256 deduplication. Batches are sent 200 files at a time, max 512 MB per request.
               </span>
             </div>
-            <span className="badge badge-info">Auto-Markdown Active</span>
+            <span className="badge badge-info">Auto-Markdown + 2,500-File Queue</span>
           </div>
 
           <div
@@ -294,11 +362,14 @@ export function VaultPage() {
             }}
           >
             <label className="field" style={{ margin: 0 }}>
-              <span className="field-label">Source File</span>
+              <span className="field-label">
+                Source File(s) or .zip {uploadFiles.length > 0 ? `(${uploadFiles.length} selected)` : ""}
+              </span>
               <input
                 type="file"
-                accept=".pdf,.docx,.xlsx,.pptx,.csv,.html,.htm,.md,.txt"
-                onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+                multiple
+                accept=".pdf,.docx,.xlsx,.pptx,.csv,.html,.htm,.md,.txt,.json,.xml,.yaml,.yml,.log,.zip"
+                onChange={(e) => setUploadFiles(Array.from(e.target.files ?? []))}
               />
             </label>
 
@@ -340,13 +411,59 @@ export function VaultPage() {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!uploadFile || uploading}
+              disabled={uploadFiles.length === 0 || uploading}
               onClick={doUpload}
             >
               <Upload size={15} />
-              <span>{uploading ? "Converting..." : "Index as Markdown"}</span>
+              <span>
+                {uploading
+                  ? "Processing..."
+                  : uploadFiles.length > 1 || uploadFiles[0]?.name.toLowerCase().endsWith(".zip")
+                    ? "Run Batch Ingestion"
+                    : "Index as Markdown"}
+              </span>
             </button>
           </div>
+
+          {jobsQ.data && jobsQ.data.jobs.length > 0 && (
+            <div style={{ marginTop: "0.9rem", borderTop: "1px solid var(--border)", paddingTop: "0.75rem" }}>
+              <div style={{ fontSize: "0.82rem", fontWeight: 600, marginBottom: "0.45rem", color: "var(--text-strong)" }}>
+                Recent Batch Ingestion Jobs
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                {jobsQ.data.jobs.slice(0, 4).map((job) => (
+                  <div
+                    key={job.id}
+                    style={{
+                      padding: "0.45rem 0.72rem",
+                      borderRadius: "var(--radius-sm)",
+                      background: "var(--surface-2)",
+                      border: "1px solid var(--border)",
+                      fontSize: "0.76rem",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.45rem",
+                    }}
+                  >
+                    <strong className="mono">#{job.id}</strong>
+                    <span className={job.status === "completed" ? "badge badge-ok" : "badge badge-warn"}>{job.status}</span>
+                    <span className="tabular">
+                      {job.indexed_files}/{job.total_files} indexed · {job.skipped_duplicates} dupes · {job.failed_files} failed
+                      {unembeddedChunks(job) > 0 && (
+                        <span
+                          style={{ color: "var(--brass, #d4a24c)" }}
+                          title="These chunks were stored without embeddings because Ollama was unreachable or a batch failed. Keyword search still works; re-index once Ollama is healthy."
+                        >
+                          {" "}
+                          · {unembeddedChunks(job)} not vectorised
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -442,7 +559,7 @@ export function VaultPage() {
                   </td>
                 </tr>
               )}
-              {docs.map((doc) => (
+              {shownDocs.map((doc) => (
                 <tr key={doc.id}>
                   <td>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", maxWidth: "16.5rem" }}>
@@ -497,6 +614,17 @@ export function VaultPage() {
             </tbody>
           </table>
         </div>
+
+        {docs.length > visibleCount && (
+          <div className="row-actions" style={{ justifyContent: "center", marginTop: "0.75rem" }}>
+            <span className="kpi-sub">
+              Showing {visibleCount} of {docs.length} documents
+            </span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setVisibleCount((n) => n + 150)}>
+              Load 150 more
+            </button>
+          </div>
+        )}
       </section>
 
       {!isSuperAdmin && (
@@ -658,7 +786,7 @@ export function VaultPage() {
                         <div className="mono" style={{ fontSize: "0.75rem", color: "var(--muted)" }}>{g.user_email}</div>
                       </td>
                       <td>{g.note || "—"}</td>
-                      <td>{g.granted_by_name || "Super Admin"}</td>
+                      <td>{g.granted_by_name || "Admin"}</td>
                       <td>
                         <button
                           type="button"

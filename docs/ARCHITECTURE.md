@@ -120,10 +120,12 @@ flowchart LR
     RERANK -- "Grounded" --> LLM["5. Local LLM Synthesis<br/>+ Grounding Check + Cache Write"]
 ```
 
-1. **Offline Async Ingestion:** Document upload writes atomically to `GlenmarieV3Data/vault/`, queues parsing (`pypdf` + selective OCR only on scanned pages, `docx`, `xlsx`, `pptx`, `md`), chunks procedures intact, and stores vectors + rich metadata (`access_tier`, `department`, `property_id`, `unit_id`, `doc_type`, `effective_date`) directly in the database (replacing V2's flat JSON RAM file).
+1. **Offline Async Ingestion:** Document upload writes atomically to `GlenmarieV3Data/vault/`, queues parsing (`pypdf` text-layer, `docx`, `xlsx`, `pptx`, `md`), chunks procedures intact, and stores vectors + rich metadata (`access_tier`, `department`, `property_id`, `unit_id`, `doc_type`, `effective_date`) directly in the database (replacing V2's flat JSON RAM file). Embeddings are computed in bounded batches (`KEYRA_EMBED_BATCH_SIZE`, default 32) so a 300-chunk SOP never rides on one long HTTP call; any chunk that could not be embedded is counted and reported (`unembedded_chunks`) instead of being stored silently. Image-only / scanned PDFs carry no text layer and are rejected with `EMPTY_DOCUMENT`, surfacing in the ingestion job's `failed_files` rather than being indexed as empty documents.
 2. **Metadata-First Pre-Filter:** Access tier and department filters run *before* similarity scoring so unauthorized chunks are mathematically unreachable.
 3. **Multi-Layer Caching:** Caches high-frequency tenant/staff SOP answers and top-k chunk sets, invalidated automatically whenever a document in that scope is uploaded, updated, or archived.
 4. **Rerank + Abstention Gate:** Limits LLM context to `5–10` top reranked chunks. If evidence falls below `abstain_threshold`, KEYRA refuses to guess and offers to escalate or search a different scope.
+5. **Policy Learning Studio (Official Policy Distillation):** `POST /api/training/learn-policy` ingests official policies as `doc_type = "policy"` (authority boost in ranking), archives older versions of the same policy together with their derived `training_qa` documents, distills headings/bullet clauses/RM-and-SLA table rows into verified Q&A rules, and runs an immediate mastery self-test that reports grounded `policy mastery_rate`.
+6. **2,500-File Batch Ingestion:** Bulk/ZIP uploads commit `document` + `chunk` + `ingestion_job_item` rows in transactional batches of `25` files (no per-file fsync for batches `> 50`), narrow candidate chunks with **RBAC-scoped FTS5** before scoring, and re-embed via Ollama in non-locking micro-batches so a large corpus never blocks the SQLite write path.
 
 ---
 

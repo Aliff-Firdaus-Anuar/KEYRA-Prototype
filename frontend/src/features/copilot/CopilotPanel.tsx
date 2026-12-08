@@ -70,49 +70,42 @@ const MODE_META: Record<AgentModeKey, { label: string; short: string }> = {
 
 const STARTER_CARDS: Array<{
   mode: AgentModeKey;
-  badge: string;
   title: string;
   hint: string;
   prompt: string;
 }> = [
   {
     mode: "auto",
-    badge: "CHAT",
     title: "Unit A-08-02 Deposit & Arrears",
     hint: "Check held deposits & arrears",
     prompt: "Unit A-08-02 deposit refund & arrears",
   },
   {
+    mode: "data_tools",
+    title: "Live Portfolio KPI Snapshot",
+    hint: "Occupancy, rent roll & SLA pulse",
+    prompt: "/kpi",
+  },
+  {
+    mode: "sop_only",
+    title: "Renovation & Hacking Hours",
+    hint: "Deposits, fees & permitted hours",
+    prompt: "What are the renovation deposit and hacking hours?",
+  },
+  {
     mode: "auto",
-    badge: "CHAT",
     title: "90-Day Expiring Leases",
     hint: "Upcoming renewals & refund radar",
     prompt: "/expiring",
   },
   {
     mode: "data_tools",
-    badge: "TASK",
-    title: "Live Portfolio KPI Snapshot",
-    hint: "Occupancy, rent roll & SLA pulse",
-    prompt: "/kpi",
-  },
-  {
-    mode: "data_tools",
-    badge: "TASK",
     title: "Draft Maintenance Task",
     hint: "Create a Task Hub card via /task",
     prompt: "/task Inspect Tower A chiller SLA #maintenance !high @tomorrow",
   },
   {
     mode: "sop_only",
-    badge: "SOP",
-    title: "Renovation & Hacking Hours",
-    hint: "Deposits, fees & permitted hours",
-    prompt: "What are the renovation deposit and hacking hours?",
-  },
-  {
-    mode: "sop_only",
-    badge: "SOP",
     title: "Termination & Refund Timeline",
     hint: "60-day notice & 30-day refund rules",
     prompt: "What is the termination notice period and deposit refund timeline?",
@@ -204,16 +197,19 @@ export function CopilotPanel({
 
   const caps = capQ.data;
   const modelOptions: CopilotModelOption[] = caps?.available_models ?? [
-    { id: "gemma4:e2b", label: "Gemma 4 E2B", tier: "Fast", description: "Quick answers & vision — fastest response", available: Boolean(caps?.ollama_online) },
     { id: "qwen3:8b", label: "Qwen 3 8B", tier: "Everyday", description: "Balanced EN / BM reasoning for everyday tasks", available: Boolean(caps?.ollama_online) },
+    { id: "gemma4:e2b", label: "Gemma 4 E2B", tier: "Fast", description: "Quick answers & vision — fastest response", available: Boolean(caps?.ollama_online) },
     { id: "gpt-oss:20b", label: "GPT-OSS 20B", tier: "Detailed · Slower", description: "Thorough, detailed analysis — takes longer", available: Boolean(caps?.ollama_online) },
     { id: "offline_rag", label: "Offline RAG v4", tier: "Instant", description: "Direct SOP & live ledger lookup — no LLM wait", available: true },
   ];
-  const resolvedDefaultModel = caps?.ollama_online
-    ? (modelOptions.find((m) => m.id === caps.chat_model && m.available)?.id ?? modelOptions.find((m) => m.available)?.id ?? "offline_rag")
-    : "offline_rag";
+  const resolvedDefaultModel = caps && (
+    modelOptions.find((m) => m.id === caps.chat_model && m.available)?.id ??
+    modelOptions.find((m) => m.available)?.id ??
+    "offline_rag"
+  );
   const activeModel = selectedModel || resolvedDefaultModel;
-  const activeModelOption = modelOptions.find((m) => m.id === activeModel) ?? modelOptions[0];
+  const activeModelOption = modelOptions.find((m) => m.id === activeModel);
+  const activeModelLabel = activeModelOption?.label ?? activeModel ?? "Default model";
 
   useEffect(() => {
     setActiveConvId(conversationId);
@@ -421,7 +417,7 @@ export function CopilotPanel({
           conversation_id: activeConvId,
           mode: activeMode,
           persona: activePersona,
-          model: activeModel || undefined,
+          model: activeModel,
           attachments: activeAttachments,
         }),
       });
@@ -814,7 +810,7 @@ export function CopilotPanel({
                 }}
               >
                 <span style={{ fontWeight: 600, color: "var(--text-strong)" }}>
-                  {activeModelOption?.label ?? activeModel}
+                  {activeModelLabel}
                 </span>
                 {activeModelOption?.tier && (
                   <span
@@ -1030,7 +1026,7 @@ export function CopilotPanel({
         >
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", alignItems: "center" }}>
             <span className="badge badge-info mono">
-              <Cpu size={11} /> {activeModel === "offline_rag" ? "Offline RAG v4" : activeModel}
+              <Cpu size={11} /> {activeModelLabel}
             </span>
             <span className="badge badge-ok tabular">MCP: {caps?.mcp_tools.length ?? 6} Tools</span>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowToolsTray((v) => !v)}>
@@ -1110,39 +1106,33 @@ export function CopilotPanel({
             >
               How can KEYRA help today?
             </h1>
-            <p style={{ margin: "0.28rem auto 0", color: "var(--muted)", fontSize: "0.86rem", maxWidth: "50ch" }}>
-              Offline SOPs, live Glenmarie unit ledgers, and voice commands — RM 0 cloud.
-            </p>
+      <div className="copilot-hero-subtitle" style={{ margin: "0.28rem auto 0", color: "var(--muted)", fontSize: "0.86rem", maxWidth: "50ch" }}>
+        Offline SOPs, live PAC unit ledgers, and voice commands.
+      </div>
           </div>
 
           {renderComposerBlock(680)}
 
           <div className="copilot-starter-grid" aria-label="Suggested Prompts">
-            {STARTER_CARDS.map((card) => {
-              const isModeActive = card.mode === agentMode;
-              return (
-                <button
-                  key={card.title}
-                  type="button"
-                  className={`copilot-starter-card${isModeActive ? " copilot-starter-card--active" : ""}`}
-                  onClick={() => {
-                    setAgentMode(card.mode);
-                    void sendQuestion(card.prompt, { overrideMode: card.mode });
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.45rem", width: "100%" }}>
-                    <span className="copilot-starter-tag mono">{card.badge}</span>
-                    <Sparkles size={12} style={{ color: "var(--primary)", opacity: isModeActive ? 1 : 0.72 }} />
-                  </div>
-                  <strong style={{ fontSize: "0.82rem", color: "var(--text-strong)", lineHeight: 1.28 }}>
-                    {card.title}
-                  </strong>
-                  <span style={{ fontSize: "0.73rem", color: "var(--muted)", lineHeight: 1.3 }}>
-                    {card.hint}
-                  </span>
-                </button>
-              );
-            })}
+            {(["auto", "data_tools", "sop_only"] as const).map((mode) => (
+              <section key={mode} className="copilot-starter-group" aria-labelledby={`copilot-starter-${mode}`}>
+                <h2 id={`copilot-starter-${mode}`}>{MODE_META[mode].label}</h2>
+                {STARTER_CARDS.filter((card) => card.mode === mode).map((card) => (
+                  <button
+                    key={card.title}
+                    type="button"
+                    className={`copilot-starter-card${mode === agentMode ? " copilot-starter-card--active" : ""}`}
+                    onClick={() => {
+                      setAgentMode(mode);
+                      void sendQuestion(card.prompt, { overrideMode: mode });
+                    }}
+                  >
+                    <strong>{card.title}</strong>
+                    <span>{card.hint}</span>
+                  </button>
+                ))}
+              </section>
+            ))}
           </div>
         </div>
       ) : (
@@ -1298,8 +1288,8 @@ export function CopilotPanel({
                         </details>
                       ) : t.grounded_policy && !t.streaming ? (
                         <div style={{ marginTop: "0.6rem" }}>
-                          <span className="badge badge-ok" title="Response is grounded in verified Glenmarie SOPs (filenames restricted to Super Admin)">
-                            <ShieldCheck size={12} /> Verified Glenmarie Policy
+                          <span className="badge badge-ok" title="Response is grounded in verified PAC SOPs (filenames restricted to Admin)">
+                            <ShieldCheck size={12} /> Verified PAC Policy
                           </span>
                         </div>
                       ) : null}

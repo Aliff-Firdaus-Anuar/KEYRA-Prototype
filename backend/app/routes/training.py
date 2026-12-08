@@ -1,10 +1,10 @@
 """AI Training Studio routes: Q&A curation, RAG promotion & ChatML LoRA JSONL export."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
-from routes.deps import client_ip, require_roles, require_user
+from routes.deps import client_ip, require_roles, require_stepup, require_user
 from services import training_service
 
 router = APIRouter(prefix="/api/training", tags=["training"])
@@ -21,6 +21,12 @@ class TrainingPairIn(BaseModel):
 
 class PairReviewIn(BaseModel):
     decision: str = Field(pattern="^(approved|rejected)$")
+
+
+class GeneratePolicyQaIn(BaseModel):
+    document_id: int = Field(gt=0)
+    max_pairs: int = Field(default=6, ge=1, le=20)
+    auto_approve: bool = False
 
 
 @router.get("/studio")
@@ -68,6 +74,58 @@ def review_pair(
     actor: dict = Depends(require_roles(*_REVIEWERS)),
 ) -> dict:
     return training_service.review_pair(pair_id, payload.decision, actor, ip=client_ip(request))
+
+
+@router.post("/generate-from-doc", status_code=201)
+def generate_from_doc(
+    payload: GeneratePolicyQaIn,
+    request: Request,
+    actor: dict = Depends(require_roles(*_REVIEWERS)),
+) -> dict:
+    return training_service.generate_policy_qa_drafts(
+        payload.document_id,
+        actor,
+        max_pairs=payload.max_pairs,
+        auto_approve=payload.auto_approve,
+        ip=client_ip(request),
+    )
+
+
+@router.post("/learn-policy", status_code=201)
+async def learn_policy(
+    request: Request,
+    files: list[UploadFile] = File(...),
+    department: str = Form(default="general"),
+    access_tier: str = Form(default="general"),
+    auto_approve: bool = Form(default=True),
+    supersede_previous: bool = Form(default=True),
+    max_pairs_per_doc: int = Form(default=16),
+    actor: dict = Depends(require_roles(*_REVIEWERS)),
+) -> dict:
+    if access_tier == "admin_confidential":
+        require_stepup(request, actor)
+    items: list[tuple[str, bytes]] = []
+    for f in files:
+        data = await f.read()
+        items.append((f.filename or "policy.md", data))
+    return training_service.learn_policy_files(
+        items=items,
+        department=department,
+        access_tier=access_tier,
+        auto_approve=auto_approve,
+        supersede_previous=supersede_previous,
+        max_pairs_per_doc=max_pairs_per_doc,
+        actor=actor,
+        ip=client_ip(request),
+    )
+
+
+@router.post("/approve-pending")
+def approve_pending(
+    request: Request,
+    actor: dict = Depends(require_roles(*_REVIEWERS)),
+) -> dict:
+    return training_service.approve_pending_pairs(actor, ip=client_ip(request))
 
 
 @router.get("/modelfile")

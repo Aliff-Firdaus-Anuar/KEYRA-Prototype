@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, BarChart3, Bot, Building2, Camera, CheckSquare, ClipboardCheck,
+  Activity, Archive, ArchiveRestore, BarChart3, Bot, Building2, Camera, CheckSquare, ClipboardCheck,
   FileSearch, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Moon,
   MoreHorizontal, PanelLeftClose, PanelLeftOpen, PlayCircle, Plus, Receipt, Search,
   Settings, Shield, SquarePen, Sun, Trash2, Upload, User as UserIcon, Users, Wrench,
@@ -28,6 +28,7 @@ export function CopilotPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const [selectedConvId, setSelectedConvId] = useState<number | null>(null);
   const [panelKey, setPanelKey] = useState(0);
   const [error, setError] = useState("");
@@ -51,8 +52,8 @@ export function CopilotPage() {
   const [docDept, setDocDept] = useState("general");
 
   const convQ = useQuery({
-    queryKey: ["copilot-convs"],
-    queryFn: () => apiFetch<{ conversations: ConversationSummary[] }>("/api/copilot/conversations"),
+    queryKey: ["copilot-convs", showArchived],
+    queryFn: () => apiFetch<{ conversations: ConversationSummary[] }>(`/api/copilot/conversations?archived=${showArchived}`),
   });
   const convDetailQ = useQuery({
     queryKey: ["copilot-conv-detail", selectedConvId],
@@ -78,6 +79,20 @@ export function CopilotPage() {
     setTab("chat");
     setSelectedConvId(null);
     setPanelKey((k) => k + 1);
+  }
+
+  async function archiveThread(cid: number, archive: boolean) {
+    setError("");
+    try {
+      await apiFetch(`/api/copilot/conversations/${cid}/${archive ? "archive" : "unarchive"}`, { method: "POST" });
+      if (archive && selectedConvId === cid) {
+        setSelectedConvId(null);
+        setPanelKey((k) => k + 1);
+      }
+      await qc.invalidateQueries({ queryKey: ["copilot-convs"] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to update conversation archive.");
+    }
   }
 
   async function deleteThread(cid: number) {
@@ -161,8 +176,8 @@ export function CopilotPage() {
         <aside className="copilot-rail" aria-label="KEYRA Chat Sidebar">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0.15rem 0.25rem 0.35rem" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <img src="/brand/logo-mark.png" alt="KEYRA" style={{ width: 22, height: 22, objectFit: "contain" }} />
-              <strong style={{ fontSize: "1.02rem", color: "var(--text-strong)", fontWeight: 600 }}>KEYRA</strong>
+              <img src="/brand/logo-mark.png" alt="PAC Glenmarie Logo" style={{ width: 22, height: 22, objectFit: "contain" }} />
+              <strong style={{ fontSize: "1.02rem", color: "var(--text-strong)", fontWeight: 600 }}>PAC · KEYRA</strong>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "0.15rem" }}>
               <button
@@ -302,12 +317,34 @@ export function CopilotPage() {
             </button>
           </div>
 
-          <div style={{ padding: "0.25rem 0.25rem 0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <span className="kv-label">All</span>
+          <div style={{ padding: "0.25rem 0.25rem 0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.3rem" }}>
+            <div style={{ display: "inline-flex", gap: "0.2rem" }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${!showArchived ? "btn-primary" : "btn-ghost"}`}
+                style={{ padding: "0.12rem 0.45rem", fontSize: "0.7rem" }}
+                onClick={() => setShowArchived(false)}
+              >
+                Active
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${showArchived ? "btn-primary" : "btn-ghost"}`}
+                style={{ padding: "0.12rem 0.45rem", fontSize: "0.7rem" }}
+                onClick={() => setShowArchived(true)}
+              >
+                Archived
+              </button>
+            </div>
             <button type="button" className="btn btn-ghost btn-sm" aria-label="Filter threads" onClick={() => setSearchOpen((v) => !v)} style={{ padding: "0.1rem 0.3rem" }}>
               <Users size={12} style={{ color: "var(--muted)" }} />
             </button>
           </div>
+          {showArchived && (
+            <div style={{ fontSize: "0.68rem", color: "var(--muted)", padding: "0.15rem 0.3rem" }}>
+              Inactive chats auto-archive (7d) &amp; auto-delete after 14 days.
+            </div>
+          )}
           <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.18rem", minHeight: 0 }}>
             {filteredConvs.length ? (
               filteredConvs.map((c) => (
@@ -334,6 +371,16 @@ export function CopilotPage() {
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
+                    aria-label={showArchived ? `Restore thread ${c.title}` : `Archive thread ${c.title}`}
+                    title={showArchived ? "Restore from Archive" : "Archive chat"}
+                    onClick={() => void archiveThread(c.id, !showArchived)}
+                    style={{ flexShrink: 0, padding: "0.2rem" }}
+                  >
+                    {showArchived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
                     aria-label={`Delete thread ${c.title}`}
                     onClick={() => void deleteThread(c.id)}
                     style={{ flexShrink: 0, padding: "0.2rem" }}
@@ -344,7 +391,7 @@ export function CopilotPage() {
               ))
             ) : (
               <div style={{ fontSize: "0.78rem", color: "var(--muted)", padding: "0.25rem 0.35rem" }}>
-                No conversations yet.
+                {showArchived ? "No archived chats." : "No conversations yet."}
               </div>
             )}
           </div>
@@ -381,7 +428,7 @@ export function CopilotPage() {
                     {user?.name || "Staff"}
                   </strong>
                   <span className="mono" style={{ fontSize: "0.68rem", color: "var(--muted)" }}>
-                    {user?.role?.replace("_", " ") || "staff"}
+                    {user?.role === "super_admin" ? "Admin" : user?.role?.replace(/_/g, " ") || "staff"}
                   </span>
                 </span>
               </span>
@@ -477,7 +524,7 @@ export function CopilotPage() {
                 <PanelLeftOpen size={15} /> Sidebar
               </button>
             )}
-            <span className="badge badge-ok mono" style={{ fontSize: "0.72rem" }}>On-Premise Local Node · RM 0 Cloud</span>
+            <span className="badge badge-ok mono" style={{ fontSize: "0.72rem" }}>On-Premise Local Node</span>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>

@@ -8,7 +8,6 @@ import {
   MessageSquare,
   Moon,
   Play,
-  QrCode,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
@@ -190,11 +189,11 @@ export function IntroPage() {
 
       <header className="intro-header">
         <div className="intro-header-inner">
-          <Link to="/" className="intro-brand" aria-label="KEYRA V3 Home">
-            <img src="/brand/logo-mark.png" alt="KEYRA Mark" />
+          <Link to="/" className="intro-brand" aria-label="PAC KEYRA Home">
+            <img src="/brand/logo-mark.png" alt="PAC Glenmarie Logo" />
             <div className="intro-brand-text">
-              <b>KEYRA V3</b>
-              <span>Glenmarie Property OS</span>
+              <b>KEYRA</b>
+              <span>PAC Property OS</span>
             </div>
           </Link>
 
@@ -215,10 +214,6 @@ export function IntroPage() {
             >
               {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
             </button>
-            <Link to="/portal" className="btn btn-ghost">
-              <QrCode size={15} />
-              <span>Tenant QR</span>
-            </Link>
             <Link to={user ? "/dashboard" : "/login"} className="btn btn-secondary">
               {user ? "Dashboard" : "Staff Sign In"}
             </Link>
@@ -282,10 +277,6 @@ export function IntroPage() {
                   <MessageSquare size={14} />
                   <span>Direct to Copilot Chat</span>
                 </Link>
-                <Link to="/portal" className="intro-text-link">
-                  <QrCode size={14} />
-                  <span>Tenant QR Fault Portal</span>
-                </Link>
               </div>
             </div>
           </div>
@@ -309,7 +300,7 @@ export function IntroPage() {
               </button>
             </div>
 
-            <div id="workspace" className="app-frame" aria-label="KEYRA V3 Interactive Preview">
+            <div id="workspace" className="app-frame" aria-label="PAC KEYRA Interactive Preview">
             <div className="app-frame-bar">
               <div className="app-frame-title">
                 <div className="app-frame-dots" aria-hidden="true">
@@ -618,8 +609,8 @@ export function IntroPage() {
         </section>
 
         <footer className="intro-footer">
-          <span>KEYRA V3 · Glenmarie Commercial Centre Property Operating System</span>
-          <span>Local Ollama Qwen2.5 · Deterministic SQLite Ledgers · Zero Slop UI</span>
+          <span>PAC · KEYRA Property Operating System</span>
+          <span>Local Ollama AI · Deterministic SQLite Ledgers</span>
         </footer>
       </main>
     </div>

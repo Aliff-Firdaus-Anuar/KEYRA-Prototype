@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { LoginPage } from "./features/auth/LoginPage";
 import { IntroPage } from "./features/intro/IntroPage";
-import { TenantPortalPage } from "./features/portal/TenantPortalPage";
 import { AppShell } from "./components/AppShell";
 
 const DashboardPage = lazy(() => import("./features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })));
@@ -41,7 +40,7 @@ function ProtectedApp({ children }: { children: ReactNode }) {
   if (loading) {
     return (
       <div className="auth-stage" style={{ placeItems: "center", gridTemplateColumns: "1fr", color: "var(--muted)" }}>
-        Loading KEYRA V3...
+        Loading PAC · KEYRA...
       </div>
     );
   }
@@ -66,7 +65,7 @@ function ProtectedFullscreen({ children }: { children: ReactNode }) {
   if (loading) {
     return (
       <div className="auth-stage" style={{ placeItems: "center", gridTemplateColumns: "1fr", color: "var(--muted)" }}>
-        Loading KEYRA V3...
+        Loading PAC · KEYRA...
       </div>
     );
   }
@@ -88,12 +87,10 @@ function AppRoutes() {
 
   return (
     <Routes>
-      {/* Public animated showcase, direct chat shortcut, tenant QR portal, and sign-in */}
+      {/* Public animated showcase, direct chat shortcut, and sign-in */}
       <Route path="/" element={<IntroPage />} />
       <Route path="/intro" element={<IntroPage />} />
       <Route path="/launch" element={<Navigate to="/copilot" replace />} />
-      <Route path="/portal" element={<TenantPortalPage />} />
-      <Route path="/portal/:unitCode" element={<TenantPortalPage />} />
       <Route path="/login" element={<LoginPage />} />
 
       {/* Protected Operational Workspaces */}

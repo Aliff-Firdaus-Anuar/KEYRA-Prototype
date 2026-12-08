@@ -536,6 +536,7 @@ export interface CopilotChatResponse {
 export interface ConversationSummary {
   id: number;
   title: string;
+  archived_at?: number | null;
   updated_at: number;
 }
 

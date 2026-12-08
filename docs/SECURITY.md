@@ -31,10 +31,12 @@
 | **SQL Injection** | `100%` parameterized `?` SQL queries; zero string interpolation or f-strings in SQL |
 | **Stored / Reflected XSS** | React JSX auto-escaping; **zero `dangerouslySetInnerHTML`**; strict Content-Security-Policy (CSP) headers |
 | **Malicious File Uploads** | Verify file magic bytes (not extension alone); reject executables/macros; stage in temp dir before atomic commit |
-| **ZIP Bombs & Zip-Slip** | Enforce max entry count (`50`), max uncompressed size (`50 MB`), reject symlinks & `..` traversal paths |
+| **ZIP Bombs & Zip-Slip** | Enforce max entry count (`2,500` per batch), max uncompressed size (`600 MB`, ops-tunable via `KEYRA_BULK_UNCOMPRESSED_MB`, clamped 50–4096), reject symlinks, absolute paths & `..` traversal, and stream extraction entry-by-entry |
+| **Oversized Request Bodies** | `BodySizeLimitMiddleware` rejects bodies by `Content-Length` (and mid-stream for chunked uploads) before Starlette buffers them: 512 MB for `/api/documents/bulk`, 64 MB for single/copilot/policy uploads, 16 MB for JSON APIs. Reverse proxy limits mirror these values |
 | **Spreadsheet Formula Injection** | Every exported `.xlsx` / `.csv` cell starting with `=`, `+`, `-`, `@`, `\t`, `\r` is typed/escaped as literal text |
 | **Secrets / `.env` Exposure** | `.env` and `GlenmarieV3Data/` excluded from git and AI agent file-read tools; zero API keys in frontend bundle |
 | **DDoS / Abuse** | Per-IP and per-user rate limits on auth, upload, and LLM streaming endpoints; reverse proxy (Caddy) TLS termination |
+| **Spoofed Client IP (rate-limit evasion)** | `X-Forwarded-For` is honoured only when the socket peer is loopback (the local proxy); both shipped proxy configs **overwrite** the header rather than append, so callers cannot choose their own rate-limit bucket |
 
 ---
 

@@ -34,7 +34,7 @@ _MODEL_LABELS: dict[str, tuple[str, str, str]] = {
     "qwen3:8b": ("Qwen 3 8B", "Everyday", "Balanced EN / BM reasoning for everyday tasks"),
     "gpt-oss:20b": ("GPT-OSS 20B", "Detailed · Slower", "Thorough, detailed analysis — takes longer"),
 }
-_PRESET_MODEL_ORDER = ("gemma4:e2b", "qwen3:8b", "gpt-oss:20b")
+_PRESET_MODEL_ORDER = ("qwen3:8b", "gemma4:e2b", "gpt-oss:20b")
 
 
 def _build_available_models(online: bool) -> list[dict]:
@@ -125,14 +125,16 @@ def get_copilot_capabilities(actor: dict) -> dict:
     }
 
 
-def list_conversations(user_id: int) -> list[dict]:
-    return rag_repo.list_conversations(user_id)
+def list_conversations(user_id: int, *, archived: bool = False) -> list[dict]:
+    with session(write=True) as con:
+        rag_repo.run_conversation_retention(con, inactive_days=7, delete_after_days=14)
+    return rag_repo.list_archived_conversations(user_id) if archived else rag_repo.list_conversations(user_id)
 
 
 def get_conversation_detail(conv_id: int, actor: dict) -> dict:
     show_sources = can_view_rag_sources(actor)
     with session() as con:
-        conv = rag_repo.get_conversation_for_user(con, conv_id, actor["id"])
+        conv = rag_repo.get_conversation_for_user_any(con, conv_id, actor["id"])
         if not conv:
             raise AppError(404, "Conversation not found.", "NOT_FOUND")
         msgs = rag_repo.list_messages(con, conv_id)
@@ -158,6 +160,20 @@ def delete_conversation(conv_id: int, actor: dict) -> None:
         ok = rag_repo.delete_conversation_for_user(con, conv_id, actor["id"])
         if not ok:
             raise AppError(404, "Conversation not found.", "NOT_FOUND")
+
+
+def archive_conversation(conv_id: int, actor: dict) -> None:
+    with session(write=True) as con:
+        ok = rag_repo.archive_conversation_for_user(con, conv_id, actor["id"])
+        if not ok:
+            raise AppError(404, "Active conversation not found.", "NOT_FOUND")
+
+
+def unarchive_conversation(conv_id: int, actor: dict) -> None:
+    with session(write=True) as con:
+        ok = rag_repo.unarchive_conversation_for_user(con, conv_id, actor["id"])
+        if not ok:
+            raise AppError(404, "Archived conversation not found.", "NOT_FOUND")
 
 
 def record_feedback(message_id: int, rating: int, reason: str, actor: dict) -> dict:

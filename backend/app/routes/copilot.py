@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from agents import copilot, tools
 from routes.deps import client_ip, require_roles, require_stepup, require_user
 from services import chat_file_service, voice_service
-from services.rag import rag_service, suggest_service
+from services.rag import bulk_ingest_service, rag_service, suggest_service
 
 router = APIRouter(tags=["copilot"])
 _DOC_MANAGERS = ("super_admin", "pmo_manager")
@@ -68,8 +68,11 @@ def suggest_query(
 
 
 @router.get("/api/copilot/conversations")
-def list_conversations(actor: dict = Depends(require_user)) -> dict:
-    return {"conversations": copilot.list_conversations(actor["id"])}
+def list_conversations(
+    archived: bool = Query(default=False),
+    actor: dict = Depends(require_user),
+) -> dict:
+    return {"conversations": copilot.list_conversations(actor["id"], archived=archived)}
 
 
 @router.get("/api/copilot/conversations/{conv_id}")
@@ -80,6 +83,18 @@ def get_conversation(conv_id: int, actor: dict = Depends(require_user)) -> dict:
 @router.delete("/api/copilot/conversations/{conv_id}")
 def delete_conversation(conv_id: int, actor: dict = Depends(require_user)) -> dict:
     copilot.delete_conversation(conv_id, actor)
+    return {"ok": True}
+
+
+@router.post("/api/copilot/conversations/{conv_id}/archive")
+def archive_conversation(conv_id: int, actor: dict = Depends(require_user)) -> dict:
+    copilot.archive_conversation(conv_id, actor)
+    return {"ok": True}
+
+
+@router.post("/api/copilot/conversations/{conv_id}/unarchive")
+def unarchive_conversation(conv_id: int, actor: dict = Depends(require_user)) -> dict:
+    copilot.unarchive_conversation(conv_id, actor)
     return {"ok": True}
 
 
@@ -209,6 +224,50 @@ def list_document_grants(
     _: dict = Depends(require_roles("super_admin")),
 ) -> dict:
     return {"grants": rag_service.list_document_grants(document_id=document_id)}
+
+
+@router.get("/api/documents/ingestion-jobs")
+def list_ingestion_jobs(
+    limit: int = Query(default=25, ge=1, le=100),
+    _: dict = Depends(require_roles(*_DOC_MANAGERS)),
+) -> dict:
+    return {"jobs": bulk_ingest_service.list_jobs(limit=limit)}
+
+
+@router.get("/api/documents/ingestion-jobs/{job_id}")
+def get_ingestion_job(
+    job_id: int,
+    _: dict = Depends(require_roles(*_DOC_MANAGERS)),
+) -> dict:
+    return {"job": bulk_ingest_service.get_job(job_id)}
+
+
+@router.post("/api/documents/bulk", status_code=201)
+async def bulk_upload_documents(
+    request: Request,
+    files: list[UploadFile] = File(...),
+    access_tier: str = Form(default="general"),
+    department: str = Form(default="general"),
+    doc_type: str = Form(default="sop"),
+    property_id: int | None = Form(default=None),
+    actor: dict = Depends(require_roles(*_DOC_MANAGERS)),
+) -> dict:
+    if access_tier == "admin_confidential":
+        require_stepup(request, actor)
+    items: list[tuple[str, bytes]] = []
+    for f in files:
+        data = await f.read()
+        items.append((f.filename or "document.txt", data))
+    job = bulk_ingest_service.enqueue_bulk_ingestion(
+        items=items,
+        access_tier=access_tier,
+        department=department,
+        doc_type=doc_type,
+        property_id=property_id,
+        actor=actor,
+        ip=client_ip(request),
+    )
+    return {"job": job}
 
 
 @router.delete("/api/documents/grants/{grant_id}")

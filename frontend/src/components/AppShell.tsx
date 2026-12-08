@@ -37,6 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const qc = useQueryClient();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
@@ -184,14 +185,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="spatial-grid" />
       </div>
 
-      <div className="app-shell">
+      <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
         <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
           <div className="brand-block">
             <div className="brand-mark-wrap">
-              <img src="/brand/logo-mark.png" alt="KEYRA Mark" className="brand-logo-mark" />
+              <img src="/brand/logo-mark.png" alt="PAC Glenmarie Logo" className="brand-logo-mark" />
               <div>
-                <div className="brand-eyebrow">Glenmarie</div>
-                <div className="brand-title">KEYRA V3</div>
+                <div className="brand-eyebrow">PAC</div>
+                <div className="brand-title">KEYRA</div>
               </div>
             </div>
             {mobileOpen && (
@@ -242,7 +243,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 style={{ minWidth: 0, flex: 1, display: "block" }}
               >
                 <div className="user-name">{user?.name}</div>
-                <div className="user-role">{user?.role.replace("_", " ")} · Profile</div>
+                <div className="user-role">{user?.role === "super_admin" ? "Admin" : user?.role.replace(/_/g, " ")} · Profile</div>
               </NavLink>
               <button
                 type="button"
@@ -262,15 +263,22 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="topbar-left">
               <button
                 type="button"
-                className="btn btn-sm mobile-menu-btn"
-                onClick={() => setMobileOpen(true)}
-                aria-label="Open navigation"
+                className="btn btn-sm"
+                onClick={() => {
+                  if (typeof window !== "undefined" && window.innerWidth <= 980) {
+                    setMobileOpen((v) => !v);
+                  } else {
+                    setSidebarCollapsed((v) => !v);
+                  }
+                }}
+                aria-label="Toggle navigation menu"
+                title="Toggle sidebar"
               >
                 <Menu size={16} /> Menu
               </button>
               <span className="status-pill">
                 <span className="pulse-dot" aria-hidden="true" />
-                <span>{healthQ.data?.mode === "production" ? "Production Node · RM 0 Cloud" : "On-Premise Local Node · RM 0 Cloud"}</span>
+                <span>{healthQ.data?.mode === "production" ? "Production Node" : "On-Premise Local Node"}</span>
               </span>
             </div>
 
@@ -393,7 +401,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <div className="modal-header">
                 <div>
-                  <div className="brand-eyebrow">KEYRA V3 Copilot</div>
+                  <div className="brand-eyebrow">PAC · KEYRA Copilot</div>
                   <h2 className="modal-title" style={{ marginTop: "0.2rem" }}>
                     Ask About Units, SLAs & SOPs
                   </h2>

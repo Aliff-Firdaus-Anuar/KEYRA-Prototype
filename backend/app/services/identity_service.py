@@ -10,6 +10,7 @@ from db.connection import session
 from repositories import audit_repo, users_repo
 from services import auth_service, event_bus, security
 from services.errors import AppError
+from services.rag import rag_service
 
 _RATE_LOCK = threading.Lock()
 _RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
@@ -66,11 +67,19 @@ def get_my_profile(actor: dict) -> dict:
 def update_my_profile(
     actor: dict,
     *,
+    name: str = "",
+    department: str = "",
     job_title: str,
     office_location: str,
     phone: str,
     ip: str = "",
 ) -> dict:
+    clean_name = " ".join(security.sanitize_cell(name).split())[:100] if name.strip() else ""
+    if name.strip() and len(clean_name) < 2:
+        raise AppError(422, "Name must be at least 2 characters.", "INVALID_NAME")
+    clean_dept = department.strip().lower()
+    if clean_dept and clean_dept not in rag_service.DEPARTMENTS:
+        raise AppError(422, "Invalid department selection.", "INVALID_DEPARTMENT")
     clean_title = security.sanitize_cell(job_title).strip()[:80]
     clean_office = security.sanitize_cell(office_location).strip()[:120]
     clean_phone = security.sanitize_cell(phone).strip()[:40]
@@ -78,6 +87,8 @@ def update_my_profile(
         users_repo.update_user_profile(
             con,
             actor["id"],
+            name=clean_name or None,
+            department=clean_dept or None,
             job_title=clean_title,
             office_location=clean_office,
             phone=clean_phone,
@@ -89,7 +100,7 @@ def update_my_profile(
             action="profile_updated",
             resource_type="user",
             resource_id=actor["id"],
-            detail_redacted=f"office={clean_office[:50]}",
+            detail_redacted=f"dept={clean_dept or actor.get('department', '')} office={clean_office[:40]}",
             ip=ip,
         )
         fresh = users_repo.get_by_id(con, actor["id"])

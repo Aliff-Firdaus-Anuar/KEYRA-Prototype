@@ -6,7 +6,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 import config
-from routes.deps import COOKIE_CSRF, COOKIE_SESSION, client_ip, require_user
+from routes.deps import COOKIE_CSRF, COOKIE_SESSION, client_ip, is_secure_request, require_user
 from services import auth_service, microsoft_sso_service
 
 router = APIRouter(tags=["auth"])
@@ -53,7 +53,7 @@ def login(payload: LoginIn, request: Request, response: Response) -> dict:
         ip=client_ip(request),
         user_agent=request.headers.get("User-Agent", ""),
     )
-    secure_cookie = request.url.scheme == "https"
+    secure_cookie = is_secure_request(request)
     response.set_cookie(
         key=COOKIE_SESSION,
         value=token,
@@ -158,7 +158,7 @@ def microsoft_sso_callback(
     if result["outcome"] != "signed_in":
         return RedirectResponse(url=result["redirect"], status_code=302)
 
-    secure_cookie = request.url.scheme == "https"
+    secure_cookie = is_secure_request(request)
     resp = RedirectResponse(url=microsoft_sso_service.sanitize_next_path(result["next_path"]), status_code=302)
     resp.set_cookie(
         key=COOKIE_SESSION,

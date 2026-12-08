@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, CheckCircle2, Cpu, DatabaseBackup, FilterX, Radio, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Activity, Bot, CheckCircle2, Cpu, DatabaseBackup, FilterX, Play, Radio, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { ClusteredColumnChart, InteractiveDonutChart, LiveAreaTimelineChart } from "../../components/DataViz";
@@ -56,6 +56,21 @@ interface SystemOpsOverview {
     chat_model: string;
     embed_model: string;
   };
+  automation?: {
+    enabled: boolean;
+    interval_seconds: number;
+    last_run_at: number | null;
+    next_run_at: number | null;
+    runs_total: number;
+    outlook_mode: string;
+    outlook_configured: boolean;
+    last_summary?: {
+      sla_escalations_created: number;
+      lease_tasks_created: number;
+      overdue_tasks: number;
+      outlook_mode: string;
+    } | null;
+  };
   telemetry_24h?: {
     hourly: Array<{
       hour_label: string;
@@ -75,6 +90,15 @@ interface AuditCheckResult {
   checks: Array<{ key: string; label: string; status: "pass" | "warn" | "fail"; detail: string }>;
 }
 
+interface PentestReport {
+  overall: "pass" | "fail";
+  total: number;
+  passed: number;
+  pass_rate: number;
+  duration_ms: number;
+  checks: Array<{ id: string; title: string; passed: boolean; detail: string }>;
+}
+
 const CATEGORIES = ["All", "Governance & Audit", "Department", "Design & UX", "Analytics & Export", "Engineering & Ops"];
 
 export function SystemOpsPage() {
@@ -85,7 +109,10 @@ export function SystemOpsPage() {
   const [skillCategory, setSkillCategory] = useState("All");
   const [actionFilter, setActionFilter] = useState<string | null>(null);
   const [auditReport, setAuditReport] = useState<AuditCheckResult | null>(null);
+  const [pentestReport, setPentestReport] = useState<PentestReport | null>(null);
   const [auditing, setAuditing] = useState(false);
+  const [pentesting, setPentesting] = useState(false);
+  const [autoBusy, setAutoBusy] = useState(false);
   const [backupNotice, setBackupNotice] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -106,6 +133,58 @@ export function SystemOpsPage() {
       setErrorMsg(err instanceof ApiError ? err.message : "Live audit failed.");
     } finally {
       setAuditing(false);
+    }
+  }
+
+  async function runPentestAudit() {
+    setPentesting(true);
+    setErrorMsg("");
+    setBackupNotice("");
+    try {
+      const res = await apiFetch<PentestReport>("/api/system-ops/run-pentest", { method: "POST" });
+      setPentestReport(res);
+      setBackupNotice(`Pentest & Zero-Leak Audit: ${res.passed}/${res.total} checks passed (${res.duration_ms}ms).`);
+      await qc.invalidateQueries({ queryKey: ["system-ops-overview"] });
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : "Pentest audit failed.");
+    } finally {
+      setPentesting(false);
+    }
+  }
+
+  async function runAutomationNow() {
+    setAutoBusy(true);
+    setErrorMsg("");
+    setBackupNotice("");
+    try {
+      const res = await apiFetch<{ summary: { sla_escalations_created: number; lease_tasks_created: number; outlook_mode: string } }>(
+        "/api/system-ops/automation/run",
+        { method: "POST" },
+      );
+      setBackupNotice(
+        `Automation cycle complete: ${res.summary.sla_escalations_created} SLA task(s), ${res.summary.lease_tasks_created} Lease/Refund task(s) (Outlook: ${res.summary.outlook_mode}).`,
+      );
+      await qc.invalidateQueries({ queryKey: ["system-ops-overview"] });
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : "Automation run failed.");
+    } finally {
+      setAutoBusy(false);
+    }
+  }
+
+  async function toggleAutomation(nextEnabled: boolean) {
+    setAutoBusy(true);
+    setErrorMsg("");
+    try {
+      await apiFetch("/api/system-ops/automation/toggle", {
+        method: "PATCH",
+        body: JSON.stringify({ enabled: nextEnabled }),
+      });
+      await qc.invalidateQueries({ queryKey: ["system-ops-overview"] });
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : "Could not toggle automation.");
+    } finally {
+      setAutoBusy(false);
     }
   }
 
@@ -175,6 +254,11 @@ export function SystemOpsPage() {
           <button type="button" className="btn btn-primary" onClick={runLiveAudit} disabled={auditing}>
             <ShieldCheck size={15} /> {auditing ? "Running Audit..." : "Run Integrity & Security Audit"}
           </button>
+          {isSuper && (
+            <button type="button" className="btn btn-secondary" onClick={runPentestAudit} disabled={pentesting}>
+              <ShieldAlert size={15} /> {pentesting ? "Running Pentest..." : "Run Pentest & Zero-Leak Audit"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -211,6 +295,28 @@ export function SystemOpsPage() {
                 <div className="kpi-sub" style={{ marginTop: "0.45rem" }}>
                   {c.detail}
                 </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {pentestReport && (
+        <section className="panel" style={{ marginBottom: "1.1rem", borderColor: pentestReport.overall === "pass" ? "var(--ok-border)" : "var(--danger-border)" }}>
+          <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.65rem" }}>
+            <strong>OWASP Top 10 &amp; Zero-Leak Penetration Test Scorecard</strong>
+            <span className={pentestReport.overall === "pass" ? "badge badge-ok" : "badge badge-danger"}>
+              {pentestReport.passed}/{pentestReport.total} Passed ({pentestReport.duration_ms}ms)
+            </span>
+          </div>
+          <div className="kpi-grid">
+            {pentestReport.checks.map((c) => (
+              <div key={c.id} className="kpi-card">
+                <div className="row-actions" style={{ justifyContent: "space-between" }}>
+                  <span className="kpi-label">{c.title}</span>
+                  <span className={c.passed ? "badge badge-ok" : "badge badge-danger"}>{c.passed ? "PASS" : "FAIL"}</span>
+                </div>
+                <div className="kpi-sub" style={{ marginTop: "0.45rem" }}>{c.detail}</div>
               </div>
             ))}
           </div>
@@ -372,6 +478,44 @@ export function SystemOpsPage() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="24/7 Automation Watchdog and Outlook Sync">
+        <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.65rem", marginBottom: "0.75rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <Bot size={17} style={{ color: "var(--primary)" }} />
+            <h2 style={{ margin: 0, fontSize: "1.02rem" }}>24/7 SLA &amp; Lease Watchdog + Outlook Sync</h2>
+            <span className={data?.automation?.enabled ? "badge badge-ok" : "badge badge-warn"}>
+              {data?.automation?.enabled ? "Active 24/7" : "Paused"}
+            </span>
+            <span className="badge badge-info mono">
+              {data?.automation?.outlook_configured ? "M365 Graph Live" : "Outlook .ics + Domain Ready"}
+            </span>
+          </div>
+          <div className="row-actions" style={{ gap: "0.45rem" }}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void runAutomationNow()} disabled={autoBusy}>
+              <Play size={13} /> {autoBusy ? "Running..." : "Run Cycle Now"}
+            </button>
+            {isSuper && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={autoBusy}
+                onClick={() => void toggleAutomation(!(data?.automation?.enabled ?? true))}
+              >
+                {data?.automation?.enabled ? "Pause Watchdog" : "Resume Watchdog"}
+              </button>
+            )}
+          </div>
+        </div>
+        <p className="kpi-sub" style={{ margin: 0 }}>
+          Interval: every <strong>{Math.round((data?.automation?.interval_seconds ?? 900) / 60)} min</strong> · Cycles completed:{" "}
+          <strong className="tabular">{data?.automation?.runs_total ?? 0}</strong> · Last run:{" "}
+          {data?.automation?.last_run_at ? new Date(data.automation.last_run_at * 1000).toLocaleTimeString() : "Pending first cycle"}
+          {data?.automation?.last_summary
+            ? ` · Latest: ${data.automation.last_summary.sla_escalations_created} SLA + ${data.automation.last_summary.lease_tasks_created} Lease/Refund task(s), ${data.automation.last_summary.overdue_tasks} overdue open.`
+            : "."}
+        </p>
       </section>
 
       <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="Hourly Backup & Recovery">

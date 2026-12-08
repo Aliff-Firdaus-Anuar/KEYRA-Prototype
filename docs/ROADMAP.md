@@ -54,6 +54,7 @@
 - **Backend Slices:**
   - DB-backed `documents` & `document_chunks` (FTS5 + `bge-m3` vectors), async ingestion + selective OCR, metadata pre-filtering, `rag_cache` invalidation, optional local reranker, and abstention gate.
   - Confidential Policy Vault (30-min unlock, `super_admin` only).
+  - **Policy Learning Studio:** one-click official policy ingestion (`learn-policy`) with authoritative ranking, automatic supersede of outdated policy versions + their distilled Q&A, clause/table distillation, and a mastery self-test scorecard.
   - Agentic Copilot router (`app/agents/`): read-only SQL tools (`get_unit_360`, `query_lease_expiries`, `query_sla_status`), Level 2 draft tools (`extract_lease_pdf`, `triage_defect_photo` via VLM, `draft_bilingual_notice` EN/BM), PII redaction guardrails, and `agent_runs` logging.
   - Offline `faster-whisper` Live Voice & attachment intake + upgraded local MCP server (`app/mcp/`).
 - **Frontend Slices:**

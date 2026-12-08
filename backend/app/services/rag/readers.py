@@ -14,7 +14,11 @@ from pypdf import PdfReader
 
 from services.errors import AppError
 
-ALLOWED_DOC_EXTS = frozenset({".txt", ".md", ".pdf", ".docx", ".pptx", ".xlsx", ".csv", ".html", ".htm"})
+ALLOWED_DOC_EXTS = frozenset({
+    ".txt", ".md", ".pdf", ".docx", ".pptx", ".xlsx", ".csv", ".html", ".htm",
+    ".json", ".xml", ".yaml", ".yml", ".log",
+})
+BLOCKED_EXEC_EXTS = frozenset({".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".msi", ".vbs", ".scr", ".com", ".js"})
 _ZIP_BASED = frozenset({".docx", ".pptx", ".xlsx"})
 MAX_DOC_BYTES = 20 * 1024 * 1024
 
@@ -88,6 +92,8 @@ def validate_upload_bytes(filename: str, content: bytes) -> str:
     if not content or len(content) > MAX_DOC_BYTES:
         raise AppError(422, "File is empty or exceeds 20 MB limit.", "INVALID_FILE_SIZE")
     ext = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext in BLOCKED_EXEC_EXTS:
+        raise AppError(422, f"Blocked executable file type '{ext}'.", "BLOCKED_FILE_TYPE")
     if ext not in ALLOWED_DOC_EXTS:
         raise AppError(422, f"Unsupported document type '{ext}'.", "UNSUPPORTED_FILE_TYPE")
     if ext == ".pdf" and not content.lstrip().startswith(b"%PDF"):
@@ -130,11 +136,16 @@ def extract_markdown(filename: str, content: bytes) -> str:
     if via_mid:
         return via_mid
 
-    if ext in (".txt", ".md"):
+    if ext in (".txt", ".md", ".log"):
         body = content.decode("utf-8", errors="replace").strip()
-        if ext == ".txt" and body and not body.lstrip().startswith("#"):
+        if ext in (".txt", ".log") and body and not body.lstrip().startswith("#"):
             return f"# {filename}\n\n{body}"
         return body
+
+    if ext in (".json", ".xml", ".yaml", ".yml"):
+        body = content.decode("utf-8", errors="replace").strip()
+        lang_tag = "json" if ext == ".json" else ("xml" if ext == ".xml" else "yaml")
+        return f"# {filename}\n\n```{lang_tag}\n{body}\n```" if body else ""
 
     if ext in (".html", ".htm"):
         parser = _HtmlToMarkdownParser()

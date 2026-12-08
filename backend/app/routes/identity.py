@@ -15,6 +15,8 @@ router = APIRouter(tags=["identity"])
 
 
 class ProfilePatchIn(BaseModel):
+    name: str = Field(default="", max_length=100)
+    department: str = Field(default="", max_length=40)
     job_title: str = Field(default="", max_length=80)
     office_location: str = Field(default="", max_length=120)
     phone: str = Field(default="", max_length=40)
@@ -38,6 +40,8 @@ def update_my_profile(
 ) -> dict:
     return identity_service.update_my_profile(
         actor,
+        name=payload.name,
+        department=payload.department,
         job_title=payload.job_title,
         office_location=payload.office_location,
         phone=payload.phone,

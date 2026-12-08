@@ -1,6 +1,21 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Cpu, Download, FileCode2, GraduationCap, Play, PlusCircle, RefreshCw, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import {
+  Check,
+  Cpu,
+  Download,
+  FileCode2,
+  GraduationCap,
+  Play,
+  PlusCircle,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  ThumbsDown,
+  ThumbsUp,
+  Upload,
+  X,
+} from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import { useAuth } from "../auth/AuthContext";
 
@@ -42,6 +57,7 @@ interface RagStatusResponse {
   chunks_total: number;
   embedded_chunks: number;
   training_qa_docs: number;
+  policy_docs?: number;
   cache_entries: number;
 }
 
@@ -53,6 +69,44 @@ interface EvalReportResponse {
   rbac_pass_rate: number;
   redteam_pass_rate: number;
   latency_ms: number;
+}
+
+interface PolicyDocOption {
+  id: number;
+  filename: string;
+  department: string;
+  access_tier: string;
+}
+
+interface PolicyLearnCheck {
+  question: string;
+  answer_preview: string;
+  top_source: string;
+  score: number;
+  passed: boolean;
+}
+
+interface PolicyLearnReport {
+  policies_processed: number;
+  policies: Array<{
+    id: number;
+    filename: string;
+    department: string;
+    access_tier: string;
+    chunk_count: number;
+    superseded_doc_ids: number[];
+    qa_generated: number;
+    qa_approved: number;
+  }>;
+  total_clauses_extracted: number;
+  total_qa_approved: number;
+  superseded_count: number;
+  self_test: {
+    tested: number;
+    passed: number;
+    mastery_rate: number;
+    checks: PolicyLearnCheck[];
+  };
 }
 
 export function TrainingStudioPage() {
@@ -68,6 +122,15 @@ export function TrainingStudioPage() {
   const [busy, setBusy] = useState(false);
   const [benchBusy, setBenchBusy] = useState(false);
   const [reindexBusy, setReindexBusy] = useState(false);
+  const [wizardDocId, setWizardDocId] = useState<number>(0);
+  const [wizardBusy, setWizardBusy] = useState(false);
+  const [policyFiles, setPolicyFiles] = useState<File[]>([]);
+  const [policyDept, setPolicyDept] = useState("general");
+  const [policyTier, setPolicyTier] = useState<"general" | "department" | "admin_confidential">("general");
+  const [policyAutoApprove, setPolicyAutoApprove] = useState(true);
+  const [policySupersede, setPolicySupersede] = useState(true);
+  const [policyBusy, setPolicyBusy] = useState(false);
+  const [policyReport, setPolicyReport] = useState<PolicyLearnReport | null>(null);
   const [evalReport, setEvalReport] = useState<EvalReportResponse | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -79,6 +142,11 @@ export function TrainingStudioPage() {
   const ragQ = useQuery({
     queryKey: ["training-rag-status"],
     queryFn: () => apiFetch<RagStatusResponse>("/api/training/rag-status"),
+  });
+  const docsQ = useQuery({
+    queryKey: ["training-policy-docs"],
+    queryFn: () => apiFetch<{ documents: PolicyDocOption[] }>("/api/documents"),
+    enabled: canReview,
   });
 
   async function submitPair(e: FormEvent) {
@@ -167,6 +235,89 @@ export function TrainingStudioPage() {
     }
   }
 
+  async function handleGenerateFromPolicy() {
+    const chosenId = wizardDocId || docsQ.data?.documents[0]?.id;
+    if (!chosenId) return;
+    setWizardBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await apiFetch<{ generated_count: number; approved_count: number; filename: string }>(
+        "/api/training/generate-from-doc",
+        {
+          method: "POST",
+          body: JSON.stringify({ document_id: chosenId, max_pairs: 6, auto_approve: policyAutoApprove }),
+        },
+      );
+      setNotice(
+        res.generated_count > 0
+          ? `Policy Wizard drafted ${res.generated_count} Q&A pair(s) from "${res.filename}"${res.approved_count > 0 ? ` and approved ${res.approved_count} into RAG memory` : " into Pending Review"}.`
+          : `No new unique Q&A sections extracted from "${res.filename}" (already covered).`,
+      );
+      await qc.invalidateQueries({ queryKey: ["training-studio"] });
+      await qc.invalidateQueries({ queryKey: ["training-rag-status"] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to draft Q&A from policy.");
+    } finally {
+      setWizardBusy(false);
+    }
+  }
+
+  async function handleLearnPolicy() {
+    if (policyFiles.length === 0) return;
+    setPolicyBusy(true);
+    setError("");
+    setNotice("");
+    setPolicyReport(null);
+    try {
+      const form = new FormData();
+      policyFiles.forEach((f) => form.append("files", f));
+      form.append("department", policyDept);
+      form.append("access_tier", policyTier);
+      form.append("auto_approve", String(policyAutoApprove));
+      form.append("supersede_previous", String(policySupersede));
+      form.append("max_pairs_per_doc", "16");
+      const res = await apiFetch<PolicyLearnReport>("/api/training/learn-policy", {
+        method: "POST",
+        body: form,
+      });
+      setPolicyReport(res);
+      setPolicyFiles([]);
+      setNotice(
+        `Learned ${res.policies_processed} official policy file(s): ${res.total_clauses_extracted} clauses distilled, ` +
+          `${res.total_qa_approved} approved into RAG memory, ${res.superseded_count} older version(s) superseded. ` +
+          `Self-test mastery ${Math.round(res.self_test.mastery_rate * 100)}% (${res.self_test.passed}/${res.self_test.tested}).`,
+      );
+      await qc.invalidateQueries({ queryKey: ["training-studio"] });
+      await qc.invalidateQueries({ queryKey: ["training-rag-status"] });
+      await qc.invalidateQueries({ queryKey: ["vault-docs"] });
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "STEPUP_REQUIRED") {
+        setError("Private policy upload requires step-up password confirmation. Re-authenticate in Profile, then retry.");
+      } else {
+        setError(err instanceof ApiError ? err.message : "Policy learning failed.");
+      }
+    } finally {
+      setPolicyBusy(false);
+    }
+  }
+
+  async function handleApproveAllPending() {
+    setWizardBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await apiFetch<{ approved_count: number }>("/api/training/approve-pending", { method: "POST" });
+      setNotice(`Approved & indexed ${res.approved_count} policy Q&A pair(s) into KEYRA RAG memory.`);
+      await qc.invalidateQueries({ queryKey: ["training-studio"] });
+      await qc.invalidateQueries({ queryKey: ["training-rag-status"] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Batch approval failed.");
+    } finally {
+      setWizardBusy(false);
+    }
+  }
+
   function promoteFeedback(fb: FeedbackSignal) {
     setQuestion(fb.user_question || "Staff Copilot Follow-Up Query");
     setAnswer(fb.message_excerpt || "");
@@ -215,6 +366,165 @@ export function TrainingStudioPage() {
         </div>
       )}
 
+      {canReview && (
+        <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="Official Policy Learning Studio">
+          <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.85rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+              <ShieldCheck size={17} style={{ color: "var(--primary)" }} />
+              <h2 style={{ margin: 0, fontSize: "1rem" }}>Official Policy Learning Studio</h2>
+              <span className="badge badge-info">Authoritative Sources · Highest Priority</span>
+              <span className="badge badge-ok">{rag?.policy_docs ?? 0} Policies Learned</span>
+            </div>
+          </div>
+
+          <p className="kpi-sub" style={{ marginTop: 0, marginBottom: "0.85rem" }}>
+            Upload only official Glenmarie policies and SOPs here. Each file is indexed as an authoritative policy source, its clauses
+            and RM/SLA tables are distilled into verified Q&amp;A rules, older versions of the same policy are superseded, and KEYRA
+            immediately self-tests its mastery of the new policy.
+          </p>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "minmax(240px, 1.6fr) repeat(2, minmax(130px, 0.8fr)) auto",
+              gap: "0.65rem",
+              alignItems: "end",
+            }}
+          >
+            <label className="field" style={{ margin: 0 }}>
+              <span className="field-label">
+                Official Policy File(s) {policyFiles.length > 0 ? `(${policyFiles.length} selected)` : ""}
+              </span>
+              <input
+                type="file"
+                multiple
+                accept=".pdf,.docx,.xlsx,.pptx,.csv,.html,.htm,.md,.txt,.zip"
+                onChange={(e) => setPolicyFiles(Array.from(e.target.files ?? []))}
+              />
+            </label>
+
+            <label className="field" style={{ margin: 0 }}>
+              <span className="field-label">Policy Owner Department</span>
+              <select value={policyDept} onChange={(e) => setPolicyDept(e.target.value)}>
+                <option value="general">General (All Staff)</option>
+                <option value="management">Management</option>
+                <option value="pmo">PMO</option>
+                <option value="finance">Finance</option>
+                <option value="leasing">Leasing</option>
+                <option value="maintenance">Maintenance</option>
+                <option value="hr">HR</option>
+                <option value="sales">Sales</option>
+                <option value="it">IT</option>
+                <option value="project">Project</option>
+              </select>
+            </label>
+
+            <label className="field" style={{ margin: 0 }}>
+              <span className="field-label">Visibility</span>
+              <select
+                value={policyTier}
+                onChange={(e) => setPolicyTier(e.target.value as "general" | "department" | "admin_confidential")}
+              >
+                <option value="general">Public (All Staff)</option>
+                <option value="department">Department Scoped</option>
+                {user?.role === "super_admin" && <option value="admin_confidential">Private (Admin Approval)</option>}
+              </select>
+            </label>
+
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={policyFiles.length === 0 || policyBusy}
+              onClick={() => void handleLearnPolicy()}
+            >
+              <Sparkles size={15} />
+              <span>{policyBusy ? "Teaching KEYRA..." : "Teach Policy to KEYRA"}</span>
+            </button>
+          </div>
+
+          <div className="row-actions" style={{ marginTop: "0.7rem", flexWrap: "wrap", gap: "0.9rem" }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem", cursor: "pointer" }}>
+              <input type="checkbox" checked={policyAutoApprove} onChange={(e) => setPolicyAutoApprove(e.target.checked)} />
+              <span>Auto-approve distilled clauses into RAG memory</span>
+            </label>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem", cursor: "pointer" }}>
+              <input type="checkbox" checked={policySupersede} onChange={(e) => setPolicySupersede(e.target.checked)} />
+              <span>Supersede older versions of the same policy</span>
+            </label>
+            <span className="kpi-sub">Max 25 policy files per run · 20 MB each · .zip supported</span>
+          </div>
+
+          {policyReport && (
+            <div style={{ marginTop: "0.95rem", borderTop: "1px solid var(--border)", paddingTop: "0.85rem" }}>
+              <div className="kpi-grid">
+                <div className="kpi-card">
+                  <div className="kpi-label">Policies Learned</div>
+                  <div className="kpi-value tabular">{policyReport.policies_processed}</div>
+                  <div className="kpi-sub">{policyReport.superseded_count} older version(s) superseded</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Clauses Distilled</div>
+                  <div className="kpi-value tabular">{policyReport.total_clauses_extracted}</div>
+                  <div className="kpi-sub">{policyReport.total_qa_approved} approved into RAG memory</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Mastery Self-Test</div>
+                  <div className="kpi-value tabular">{Math.round(policyReport.self_test.mastery_rate * 100)}%</div>
+                  <div className="kpi-sub tabular">
+                    {policyReport.self_test.passed}/{policyReport.self_test.tested} policy questions grounded
+                  </div>
+                </div>
+              </div>
+
+              {policyReport.self_test.checks.length > 0 && (
+                <div className="table-wrap" style={{ marginTop: "0.85rem" }}>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Policy Question Verified</th>
+                        <th>Top Grounded Source</th>
+                        <th className="tabular">Score</th>
+                        <th>Result</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {policyReport.self_test.checks.map((chk, i) => (
+                        <tr key={`${chk.question}-${i}`}>
+                          <td style={{ fontWeight: 600 }}>{chk.question}</td>
+                          <td className="mono" style={{ fontSize: "0.78rem" }}>{chk.top_source || "—"}</td>
+                          <td className="mono tabular">{chk.score.toFixed(3)}</td>
+                          <td>
+                            <span className={chk.passed ? "badge badge-ok" : "badge badge-danger"}>
+                              {chk.passed ? <Check size={11} /> : <X size={11} />}
+                              {chk.passed ? "Grounded" : "Weak"}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div style={{ marginTop: "0.75rem", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                {policyReport.policies.map((p) => (
+                  <div key={p.id} className="kpi-sub" style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", alignItems: "center" }}>
+                    <Upload size={12} style={{ color: "var(--primary)" }} />
+                    <strong>{p.filename}</strong>
+                    <span className="mono">[{p.department}]</span>
+                    <span className="tabular">{p.chunk_count} chunks</span>
+                    <span className="tabular">{p.qa_generated} clauses distilled</span>
+                    {p.superseded_doc_ids.length > 0 && (
+                      <span className="badge badge-warn">Replaced {p.superseded_doc_ids.length} prior version(s)</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="Offline Advanced RAG & Local Model Workbench">
         <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.85rem" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
@@ -255,8 +565,63 @@ export function TrainingStudioPage() {
             <div className="kpi-label">Local Model Targets</div>
             <div className="kpi-value mono" style={{ fontSize: "1.15rem" }}>{rag?.chat_model ?? "gemma4:e2b"}</div>
             <div className="kpi-sub">
-              {rag?.installed_models.length ? `Detected: ${rag.installed_models.join(", ")}` : `Embed target: ${rag?.embed_model ?? "bge-m3"} (RM 0 cloud)`}
+              {rag?.installed_models.length ? `Detected: ${rag.installed_models.join(", ")}` : `Embed target: ${rag?.embed_model ?? "bge-m3"}`}
             </div>
+          </div>
+        </div>
+
+        <div style={{ marginTop: "0.95rem", borderTop: "1px solid var(--border)", paddingTop: "0.85rem" }}>
+          <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.65rem" }}>
+            <div>
+              <strong style={{ fontSize: "0.9rem", color: "var(--text-strong)" }}>
+                Policy Training Wizard (Vault SOPs &rarr; Verified Q&amp;A &rarr; Ollama Model)
+              </strong>
+              <div className="kpi-sub">
+                Extract clean Q&amp;A drafts directly from your uploaded policies, approve into RAG memory, then export Modelfile / LoRA JSONL for Proxmox GPU training.
+              </div>
+            </div>
+            {canReview && (
+              <div className="row-actions" style={{ flexWrap: "wrap", gap: "0.45rem" }}>
+                <select
+                  aria-label="Select policy document"
+                  value={wizardDocId || docsQ.data?.documents[0]?.id || ""}
+                  onChange={(e) => setWizardDocId(Number(e.target.value))}
+                  style={{
+                    width: "16rem",
+                    maxWidth: "100%",
+                    minWidth: 0,
+                    fontSize: "0.8rem",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    flexShrink: 0,
+                  }}
+                >
+                  {(docsQ.data?.documents ?? []).map((doc) => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.filename} ({doc.department})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={wizardBusy || !(docsQ.data?.documents.length)}
+                  onClick={() => void handleGenerateFromPolicy()}
+                >
+                  <PlusCircle size={13} /> {wizardBusy ? "Extracting..." : "Auto-Draft Q&A from Policy"}
+                </button>
+                {(data?.counts.pending ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={wizardBusy}
+                    onClick={() => void handleApproveAllPending()}
+                  >
+                    <Check size={13} /> Approve All Pending ({data?.counts.pending})
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
