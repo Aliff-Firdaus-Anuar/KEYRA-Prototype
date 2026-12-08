@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Check, Copy, Cpu, GraduationCap, Mic, MicOff, Paperclip, RotateCcw,
-  Send, Sparkles, Square, Terminal, ThumbsDown, ThumbsUp, Volume2, VolumeX, Wrench, X,
+  AudioWaveform, Check, Copy, Cpu, FileSearch, FolderOpen, GraduationCap, Mic,
+  Paperclip, Plus, RotateCcw, Send, Sparkles, Square, Terminal, ThumbsDown,
+  ThumbsUp, Upload, Volume2, Wrench, X,
 } from "lucide-react";
 import { apiFetch, ApiError, getCsrfToken } from "../../api/client";
 import type {
@@ -10,7 +11,8 @@ import type {
 } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { InteractiveAiCards } from "../../components/InteractiveAiCards";
-import { JarvisVoiceOrb, type JarvisOrbState } from "../../components/JarvisVoiceOrb";
+import { JarvisSiriPopup } from "../../components/JarvisSiriPopup";
+import { KeyraRunningLoader } from "../../components/KeyraRunningLoader";
 import { RichMarkdown } from "../../components/RichMarkdown";
 
 export interface ChatTurn {
@@ -55,25 +57,50 @@ export function CopilotPanel({
   conversationId,
   onConversationCreated,
   initialTurns,
+  persona: controlledPersona,
+  onPersonaChange,
+  agentMode: controlledAgentMode,
+  onAgentModeChange,
+  voiceLang: controlledVoiceLang,
+  onVoiceLangChange,
+  onOpenToolsTab,
+  onOpenKbTab,
 }: {
   conversationId: number | null;
   onConversationCreated?: (id: number) => void;
   initialTurns?: ChatTurn[];
+  persona?: CopilotPersona;
+  onPersonaChange?: (next: CopilotPersona) => void;
+  agentMode?: "auto" | "sop_only" | "data_tools";
+  onAgentModeChange?: (next: "auto" | "sop_only" | "data_tools") => void;
+  voiceLang?: "en-MY" | "ms-MY";
+  onVoiceLangChange?: (next: "en-MY" | "ms-MY") => void;
+  onOpenToolsTab?: () => void;
+  onOpenKbTab?: () => void;
 }) {
   const { user } = useAuth();
   const canAutoTrain = user?.role === "super_admin" || user?.role === "pmo_manager";
+  const firstName = (user?.name || "Team").split(" ")[0];
 
   const [turns, setTurns] = useState<ChatTurn[]>(initialTurns ?? []);
   const [activeConvId, setActiveConvId] = useState<number | null>(conversationId);
-  const [agentMode, setAgentMode] = useState<"auto" | "sop_only" | "data_tools">("auto");
-  const [persona, setPersona] = useState<CopilotPersona>("executive");
-  const [jarvisAutoSpeak, setJarvisAutoSpeak] = useState(false);
+  const [localAgentMode, setLocalAgentMode] = useState<"auto" | "sop_only" | "data_tools">("auto");
+  const [localPersona, setLocalPersona] = useState<CopilotPersona>("executive");
+  const [localVoiceLang, setLocalVoiceLang] = useState<"en-MY" | "ms-MY">("en-MY");
+
+  const agentMode = controlledAgentMode ?? localAgentMode;
+  const setAgentMode = onAgentModeChange ?? setLocalAgentMode;
+  const persona = controlledPersona ?? localPersona;
+  const setPersona = onPersonaChange ?? setLocalPersona;
+  const voiceLang = controlledVoiceLang ?? localVoiceLang;
+  const setVoiceLang = onVoiceLangChange ?? setLocalVoiceLang;
+
+  const [siriOpen, setSiriOpen] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
   const [showToolsTray, setShowToolsTray] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [voiceLang, setVoiceLang] = useState<"en-MY" | "ms-MY">("en-MY");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -89,7 +116,6 @@ export function CopilotPanel({
   const [teachBusy, setTeachBusy] = useState(false);
   const [trainedIndices, setTrainedIndices] = useState<Record<number, string>>({});
 
-  const recRef = useRef<{ stop: () => void } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -114,6 +140,17 @@ export function CopilotPanel({
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [turns.length, busy]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.altKey && e.key.toLowerCase() === "v") {
+        e.preventDefault();
+        setSiriOpen((v) => !v);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     const trimmed = input.trim();
@@ -180,11 +217,12 @@ export function CopilotPanel({
       if ("speechSynthesis" in window) {
         const utter = new SpeechSynthesisUtterance(res.speech_text);
         const voices = window.speechSynthesis.getVoices();
-        const preferred = voices.find((v) =>
-          persona === "jarvis"
-            ? /en[-_]gb/i.test(v.lang) && /(george|daniel|ryan|arthur|libby|male)/i.test(v.name)
-            : v.lang.toLowerCase().startsWith(res.voice_hint.lang.slice(0, 2).toLowerCase()),
-        ) || voices.find((v) => v.lang.toLowerCase().startsWith(res.voice_hint.lang.slice(0, 2).toLowerCase()));
+        const preferred =
+          voices.find((v) =>
+            persona === "jarvis"
+              ? /en[-_]gb/i.test(v.lang) && /(george|daniel|ryan|arthur|libby|male)/i.test(v.name)
+              : v.lang.toLowerCase().startsWith(res.voice_hint.lang.slice(0, 2).toLowerCase()),
+          ) || voices.find((v) => v.lang.toLowerCase().startsWith(res.voice_hint.lang.slice(0, 2).toLowerCase()));
         if (preferred) utter.voice = preferred;
         utter.lang = res.voice_hint.lang;
         utter.rate = res.voice_hint.rate;
@@ -198,51 +236,6 @@ export function CopilotPanel({
     } catch {
       setSpeakingIdx(null);
     }
-  }
-
-  function toggleVoice() {
-    if (listening) {
-      recRef.current?.stop();
-      setListening(false);
-      return;
-    }
-    const w = window as unknown as {
-      SpeechRecognition?: new () => {
-        lang: string; interimResults: boolean;
-        onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onerror: () => void; onend: () => void; start: () => void; stop: () => void;
-      };
-      webkitSpeechRecognition?: new () => {
-        lang: string; interimResults: boolean;
-        onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onerror: () => void; onend: () => void; start: () => void; stop: () => void;
-      };
-    };
-    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setError("Live microphone dictation requires Chrome or Edge Web Speech support; you can also upload audio clips directly.");
-      return;
-    }
-    stopSpeaking();
-    setError("");
-    const rec = new SpeechRec();
-    rec.lang = voiceLang;
-    rec.interimResults = false;
-    rec.onresult = (ev) => {
-      const text = ev.results?.[0]?.[0]?.transcript || "";
-      if (text) {
-        if (jarvisAutoSpeak) {
-          void sendQuestion(text);
-        } else {
-          setInput((prev) => (prev ? `${prev} ${text}` : text));
-        }
-      }
-    };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
-    recRef.current = rec;
-    setListening(true);
-    rec.start();
   }
 
   async function handleFilesUpload(fileList: FileList | null) {
@@ -292,13 +285,16 @@ export function CopilotPanel({
     return null;
   }
 
-  async function sendQuestion(qText: string) {
+  async function sendQuestion(qText: string, options?: { speakAfter?: boolean; overridePersona?: CopilotPersona }) {
     const q = qText.trim();
     if (!q || busy) return;
     stopSpeaking();
+    setPlusOpen(false);
+    setSuggest(null);
     setError("");
     setBusy(true);
 
+    const activePersona = options?.overridePersona ?? persona;
     const activeAttachments = [...attachments];
     setAttachments([]);
     const userIdx = turns.length;
@@ -306,7 +302,7 @@ export function CopilotPanel({
     setTurns((prev) => [
       ...prev,
       { role: "user", content: q },
-      { role: "assistant", content: "", agent_steps: [], persona, streaming: true },
+      { role: "assistant", content: "", agent_steps: [], persona: activePersona, streaming: true },
     ]);
     setInput("");
 
@@ -327,7 +323,7 @@ export function CopilotPanel({
           question: q,
           conversation_id: activeConvId,
           mode: agentMode,
-          persona,
+          persona: activePersona,
           attachments: activeAttachments,
         }),
       });
@@ -400,7 +396,7 @@ export function CopilotPanel({
               : t,
           ),
         );
-        if (jarvisAutoSpeak && doneRes.speech_text) {
+        if (options?.speakAfter && doneRes.speech_text) {
           void speakReply(doneRes.speech_text, doneRes.lang, assistantIdx);
         }
       }
@@ -488,7 +484,11 @@ export function CopilotPanel({
   const caps = capQ.data;
   const showSlashMenu = input.trim().startsWith("/") && !busy;
   const slashMatches = (caps?.slash_commands ?? []).filter((c) => c.cmd.startsWith(input.trim().toLowerCase().split(" ")[0]));
-  const orbState: JarvisOrbState = listening ? "listening" : busy ? "thinking" : speakingIdx !== null ? "speaking" : "idle";
+  const lastAssistant = [...turns].reverse().find((t) => t.role === "assistant" && !t.streaming);
+  const activeStepDetail = [...turns]
+    .reverse()
+    .find((t) => t.role === "assistant" && t.streaming)
+    ?.agent_steps?.slice(-1)[0]?.step;
 
   return (
     <div
@@ -511,6 +511,7 @@ export function CopilotPanel({
         void handleFilesUpload(e.dataTransfer.files);
       }}
     >
+      {/* Minimal Status Bar */}
       <div
         style={{
           display: "flex",
@@ -518,7 +519,7 @@ export function CopilotPanel({
           alignItems: "center",
           justifyContent: "space-between",
           gap: "0.5rem",
-          paddingBottom: "0.55rem",
+          paddingBottom: "0.5rem",
           borderBottom: "1px solid var(--border)",
         }}
       >
@@ -533,57 +534,32 @@ export function CopilotPanel({
           </button>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
-          <JarvisVoiceOrb
-            state={orbState}
-            onClick={() => {
-              if (speakingIdx !== null) stopSpeaking();
-              else toggleVoice();
-            }}
-          />
-          <button
-            type="button"
-            className={`btn btn-sm ${jarvisAutoSpeak ? "btn-primary" : "btn-ghost"}`}
-            onClick={() => {
-              const next = !jarvisAutoSpeak;
-              setJarvisAutoSpeak(next);
-              if (next) setPersona("jarvis");
-              else stopSpeaking();
-            }}
-            title="Toggle J.A.R.V.I.S. Hands-Free Voice Loop"
-            aria-label="Toggle J.A.R.V.I.S. Auto-Speak"
-          >
-            {jarvisAutoSpeak ? <Volume2 size={13} /> : <VolumeX size={13} />}
-            {jarvisAutoSpeak ? "Voice Loop ON" : "Auto-Speak"}
-          </button>
-          <select
-            aria-label="Copilot persona"
-            value={persona}
-            onChange={(e) => setPersona(e.target.value as CopilotPersona)}
-            style={{ width: "auto", fontSize: "0.78rem", padding: "0.26rem 0.5rem" }}
-          >
-            <option value="executive">Persona: Executive</option>
-            <option value="jarvis">Persona: J.A.R.V.I.S.</option>
-            <option value="friendly_my">Persona: Friendly MY</option>
-          </select>
-          <div className="segmented" role="group" aria-label="Agent Mode" style={{ maxWidth: "17.5rem" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", alignItems: "center" }}>
+          <div className="segmented" role="group" aria-label="Agent Mode" style={{ maxWidth: "17rem" }}>
             <button type="button" aria-pressed={agentMode === "auto"} onClick={() => setAgentMode("auto")}>Auto Agent</button>
             <button type="button" aria-pressed={agentMode === "sop_only"} onClick={() => setAgentMode("sop_only")}>SOP RAG</button>
             <button type="button" aria-pressed={agentMode === "data_tools"} onClick={() => setAgentMode("data_tools")}>Live Tools</button>
           </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            style={{ borderRadius: "999px", borderColor: "var(--border-brass)" }}
+            onClick={() => setSiriOpen(true)}
+            title="Open Siri-style J.A.R.V.I.S. Voice Pop-Up (Alt+V)"
+          >
+            <AudioWaveform size={13} style={{ color: "var(--primary)" }} /> J.A.R.V.I.S. Voice
+          </button>
         </div>
       </div>
 
       {showToolsTray && caps && (
         <div
+          className="copilot-popover"
           style={{
             display: "grid",
             gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
             gap: "0.45rem",
             padding: "0.65rem",
-            borderRadius: "var(--radius-sm)",
-            border: "1px solid var(--border)",
-            background: "var(--bg-elevated)",
           }}
         >
           {caps.mcp_tools.map((tl) => (
@@ -606,407 +582,593 @@ export function CopilotPanel({
 
       {error && <div className="alert-banner">{error}</div>}
 
-      <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.95rem", minHeight: 260, paddingRight: "0.2rem" }}>
-        {turns.length === 0 ? (
-          <div style={{ margin: "auto 0", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: "1.1rem", padding: "1.2rem 0.5rem" }}>
-            <img src="/brand/logo-mark.png" alt="KEYRA Mark" style={{ width: "2.8rem", height: "2.8rem", objectFit: "contain" }} />
-            <div>
-              <div className="page-kicker">100% Offline PropOS · Humanized · Manglish + Voice + Universal Files</div>
-              <h3 className="serif" style={{ margin: 0, fontSize: "1.75rem", fontWeight: 400, color: "var(--text-strong)" }}>
-                How can KEYRA assist your portfolio today?
-              </h3>
-              <p style={{ margin: "0.35rem auto 0", color: "var(--muted)", fontSize: "0.88rem", maxWidth: "58ch" }}>
-                Ask in natural English, Bahasa Melayu, or casual Manglish — attach PDFs, spreadsheets, ZIPs, images, or voice clips, run <code className="mono">/kpi</code> commands, or switch to J.A.R.V.I.S. voice mode.
-              </p>
+      {/* Centered Editorial Conversation Column */}
+      <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", minHeight: 240, paddingRight: "0.25rem" }}>
+        <div style={{ maxWidth: 820, margin: "0 auto", width: "100%", display: "flex", flexDirection: "column", gap: "1.05rem", minHeight: "100%" }}>
+          {turns.length === 0 ? (
+            <div style={{ margin: "auto 0", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: "1rem", padding: "1rem 0.5rem" }}>
+              <div
+                style={{
+                  width: 74,
+                  height: 74,
+                  borderRadius: "50%",
+                  padding: 3,
+                  background: "linear-gradient(135deg, rgba(212,162,76,0.55), rgba(99,174,232,0.45))",
+                  boxShadow: "0 12px 32px rgba(212, 162, 76, 0.2)",
+                }}
+              >
+                <img
+                  src="/brand/keyra.webp"
+                  alt="KEYRA AI Companion"
+                  style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%", background: "#080d18" }}
+                />
+              </div>
+              <div>
+                <div className="page-kicker">Glenmarie Offline PropOS · Siri Voice · Universal Files</div>
+                <h3 className="serif" style={{ margin: "0.2rem 0 0", fontSize: "2rem", fontWeight: 400, color: "var(--text-strong)" }}>
+                  Hello, {firstName}. Where should we start?
+                </h3>
+                <p style={{ margin: "0.38rem auto 0", color: "var(--muted)", fontSize: "0.9rem", maxWidth: "56ch" }}>
+                  Speak to J.A.R.V.I.S. in English, Bahasa Melayu, or Manglish, drop PDFs/Excel/ZIP/audio straight in, or run live MCP tools.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ borderRadius: "999px", padding: "0.52rem 1.25rem" }}
+                onClick={() => setSiriOpen(true)}
+              >
+                <Mic size={15} /> Launch J.A.R.V.I.S. Voice Pop-Up
+              </button>
+              <div className="form-grid" style={{ width: "100%", maxWidth: "42rem", gap: "0.6rem" }}>
+                {STARTER_PROMPTS.map((item) => (
+                  <button
+                    key={item.prompt}
+                    type="button"
+                    className="unit-tile"
+                    data-status="vacant"
+                    onClick={() => void sendQuestion(item.prompt)}
+                  >
+                    <span className="kpi-label" style={{ color: "var(--primary)" }}>{item.title}</span>
+                    <span style={{ fontSize: "0.84rem", color: "var(--text-strong)" }}>{item.prompt}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="form-grid" style={{ width: "100%", maxWidth: "42rem", gap: "0.6rem" }}>
-              {STARTER_PROMPTS.map((item) => (
-                <button
-                  key={item.prompt}
-                  type="button"
-                  className="unit-tile"
-                  data-status="vacant"
-                  onClick={() => void sendQuestion(item.prompt)}
+          ) : (
+            turns.map((t, i) => (
+              <div
+                key={i}
+                style={{
+                  alignSelf: t.role === "user" ? "flex-end" : "stretch",
+                  maxWidth: t.role === "user" ? "76%" : "100%",
+                  display: "flex",
+                  gap: "0.75rem",
+                  alignItems: "flex-start",
+                  justifyContent: t.role === "user" ? "flex-end" : "flex-start",
+                }}
+              >
+                {t.role === "assistant" && (
+                  <img
+                    src="/brand/keyra-small.webp"
+                    alt="KEYRA"
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: "50%",
+                      objectFit: "cover",
+                      border: "1px solid var(--border-brass)",
+                      flexShrink: 0,
+                      marginTop: "0.2rem",
+                    }}
+                  />
+                )}
+                <div
+                  style={{
+                    flex: t.role === "assistant" ? 1 : undefined,
+                    minWidth: 0,
+                    padding: t.role === "user" ? "0.7rem 1.05rem" : "0.75rem 1rem",
+                    borderRadius: t.role === "user" ? "20px 20px 6px 20px" : "var(--radius-md)",
+                    background: t.role === "user" ? "var(--primary-soft)" : "var(--bg-elevated)",
+                    border: `1px solid ${t.role === "user" ? "var(--border-brass)" : "var(--border)"}`,
+                  }}
                 >
-                  <span className="kpi-label" style={{ color: "var(--primary)" }}>{item.title}</span>
-                  <span style={{ fontSize: "0.84rem", color: "var(--text-strong)" }}>{item.prompt}</span>
+                  {t.role === "assistant" && t.normalization?.changed && (
+                    <div
+                      style={{
+                        marginBottom: "0.5rem",
+                        padding: "0.35rem 0.55rem",
+                        borderRadius: "var(--radius-xs)",
+                        background: "rgba(212, 162, 76, 0.08)",
+                        border: "1px solid var(--border-brass)",
+                        fontSize: "0.75rem",
+                        color: "var(--muted)",
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.35rem",
+                        alignItems: "center",
+                      }}
+                    >
+                      <Sparkles size={11} style={{ color: "var(--primary)" }} />
+                      <span>
+                        Understood as: <strong style={{ color: "var(--text-strong)" }}>&ldquo;{t.normalization.normalized}&rdquo;</strong>
+                      </span>
+                      {t.normalization.notes.slice(0, 3).map((n) => (
+                        <span key={n} className="badge badge-info mono">{n}</span>
+                      ))}
+                    </div>
+                  )}
+
+                  {t.role === "assistant" && t.agent_steps && t.agent_steps.length > 0 && (
+                    <details style={{ marginBottom: "0.55rem", fontSize: "0.76rem", color: "var(--muted)" }}>
+                      <summary style={{ cursor: "pointer", fontWeight: 600, color: "var(--primary)" }}>
+                        Agent Execution Trace ({t.agent_steps.length} steps)
+                      </summary>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.28rem", marginTop: "0.4rem", paddingLeft: "0.55rem", borderLeft: "2px solid var(--border-brass)" }}>
+                        {t.agent_steps.map((st, sIdx) => (
+                          <div key={sIdx} style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
+                            <span><strong>{st.step}</strong> — {st.detail}</span>
+                            <span className="mono">{st.status}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+
+                  {t.role === "assistant" && t.streaming && (
+                    <div style={{ marginBottom: t.content ? "0.6rem" : 0 }}>
+                      <KeyraRunningLoader
+                        compact={Boolean(t.content)}
+                        stageText={t.agent_steps?.slice(-1)[0]?.step ? `Running: ${t.agent_steps.slice(-1)[0].step}` : "KEYRA is running through SOPs & live ledgers..."}
+                      />
+                    </div>
+                  )}
+
+                  {t.role === "assistant" ? (
+                    t.content ? <RichMarkdown text={t.content} /> : null
+                  ) : (
+                    <div style={{ lineHeight: 1.55 }}>{t.content}</div>
+                  )}
+
+                  {t.cards && t.cards.length > 0 && <InteractiveAiCards cards={t.cards} />}
+
+                  {t.role === "assistant" && !t.streaming && (t.rag_engine || t.contextualized) && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.55rem" }}>
+                      {t.rag_engine && (
+                        <span className="badge badge-info mono">
+                          {t.rag_engine === "hybrid_rrf_ollama"
+                            ? "Local Ollama + RRF"
+                            : t.rag_engine === "instant_cache"
+                              ? "Instant Verified Cache"
+                              : t.rag_engine === "mcp_sql_tools"
+                                ? "Live MCP / SQL Tools"
+                                : "Advanced Offline RAG v4"}
+                        </span>
+                      )}
+                      {t.contextualized && <span className="badge badge-ok">Thread Context Linked</span>}
+                    </div>
+                  )}
+
+                  {t.sources && t.sources.length > 0 && (
+                    <details style={{ marginTop: "0.65rem", fontSize: "0.78rem", color: "var(--muted)" }}>
+                      <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+                        Grounded SOP Citations ({t.sources.length}) {t.cache_hit ? "· Instant Cache" : ""}
+                      </summary>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem", marginTop: "0.5rem" }}>
+                        {t.sources.map((s) => (
+                          <div key={s.citation} style={{ padding: "0.55rem 0.7rem", background: "var(--surface-solid)", borderRadius: "var(--radius-xs)", border: "1px solid var(--border)" }}>
+                            <strong style={{ color: "var(--text-strong)" }}>[{s.citation}] {s.filename}</strong> ({s.access_tier})
+                            <div style={{ marginTop: "0.2rem" }}>{s.text.slice(0, 260)}...</div>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+
+                  {t.role === "assistant" && !t.streaming && (
+                    <div className="row-actions" style={{ marginTop: "0.55rem", gap: "0.35rem", flexWrap: "wrap" }}>
+                      {t.id && (
+                        <>
+                          <button
+                            type="button"
+                            className={`btn btn-ghost btn-sm ${rated[t.id] === 1 ? "btn-primary" : ""}`}
+                            onClick={() => void sendFeedback(t.id!, 1)}
+                            aria-label="Mark response helpful"
+                          >
+                            <ThumbsUp size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className={`btn btn-ghost btn-sm ${rated[t.id] === -1 ? "btn-danger" : ""}`}
+                            onClick={() => void sendFeedback(t.id!, -1)}
+                            aria-label="Mark response not helpful"
+                          >
+                            <ThumbsDown size={13} />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className={`btn btn-ghost btn-sm ${speakingIdx === i ? "btn-primary" : ""}`}
+                        onClick={() => void speakReply(t.speech_text || t.content, t.persona === "friendly_my" && voiceLang === "ms-MY" ? "ms" : "en", i)}
+                      >
+                        {speakingIdx === i ? <Square size={12} /> : <Volume2 size={13} />} {speakingIdx === i ? "Stop Voice" : "Speak"}
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => copyReply(i, t.content)}>
+                        {copiedIdx === i ? <Check size={13} /> : <Copy size={13} />} {copiedIdx === i ? "Copied" : "Copy"}
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => regenerateTurn(i)}>
+                        <RotateCcw size={13} /> Regenerate
+                      </button>
+                      {t.id && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => openTeachForm(i, t)}>
+                          <GraduationCap size={13} /> Teach / Correct
+                        </button>
+                      )}
+                      {trainedIndices[i] && (
+                        <span className="badge badge-ok">
+                          <Check size={11} /> {trainedIndices[i]}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {t.role === "assistant" && !t.streaming && i === turns.length - 1 && t.follow_ups && t.follow_ups.length > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", marginTop: "0.6rem" }}>
+                      {t.follow_ups.map((fq) => (
+                        <button
+                          key={fq}
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ fontSize: "0.75rem" }}
+                          disabled={busy}
+                          onClick={() => void sendQuestion(fq)}
+                        >
+                          <Sparkles size={11} /> {fq}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {teachIdx === i && (
+                    <div
+                      style={{
+                        marginTop: "0.65rem",
+                        padding: "0.75rem",
+                        borderRadius: "var(--radius-sm)",
+                        border: "1px solid var(--border-brass)",
+                        background: "var(--surface-solid)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "0.5rem",
+                      }}
+                    >
+                      <div style={{ fontSize: "0.78rem", fontWeight: 650, color: "var(--primary)" }}>
+                        Teach KEYRA Verified Answer
+                      </div>
+                      <input
+                        className="input"
+                        value={teachQuestion}
+                        onChange={(e) => setTeachQuestion(e.target.value)}
+                        placeholder="Question to remember..."
+                      />
+                      <textarea
+                        rows={3}
+                        value={teachAnswer}
+                        onChange={(e) => setTeachAnswer(e.target.value)}
+                        placeholder="Enter the exact verified Glenmarie policy answer..."
+                      />
+                      <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.45rem" }}>
+                        <select
+                          aria-label="Training department scope"
+                          value={teachDept}
+                          onChange={(e) => setTeachDept(e.target.value)}
+                          style={{ maxWidth: "11rem" }}
+                        >
+                          <option value="general">General (All Staff)</option>
+                          <option value="pmo">PMO</option>
+                          <option value="finance">Finance</option>
+                          <option value="leasing">Leasing</option>
+                          <option value="maintenance">Maintenance</option>
+                          <option value="hr">HR</option>
+                          <option value="sales">Sales</option>
+                          <option value="it">IT</option>
+                          <option value="project">Project</option>
+                        </select>
+                        <div className="row-actions" style={{ gap: "0.35rem" }}>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTeachIdx(null)}>
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={teachBusy}
+                            onClick={() => void submitInlineTraining(i, t.id)}
+                          >
+                            <GraduationCap size={13} />
+                            {teachBusy ? "Saving..." : canAutoTrain ? "Save & Train Now" : "Submit for Approval"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Centered Elevated Pill Composer + Floating Popovers */}
+      <div style={{ maxWidth: 820, margin: "0 auto", width: "100%", display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+        {attachments.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+            {attachments.map((att, aIdx) => (
+              <span
+                key={`${att.filename}-${aIdx}`}
+                className="badge badge-info"
+                style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", padding: "0.28rem 0.5rem" }}
+              >
+                <Paperclip size={11} />
+                <strong className="mono">{att.filename}</strong> ({att.category})
+                <button
+                  type="button"
+                  aria-label={`Remove ${att.filename}`}
+                  onClick={() => setAttachments((prev) => prev.filter((_, idx) => idx !== aIdx))}
+                  style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0, display: "inline-flex" }}
+                >
+                  <X size={12} />
                 </button>
-              ))}
-            </div>
+              </span>
+            ))}
           </div>
-        ) : (
-          turns.map((t, i) => (
+        )}
+
+        <div style={{ position: "relative" }}>
+          {(showSlashMenu && slashMatches.length > 0) || (suggest && (suggest.changed || suggest.suggestions.length > 0)) ? (
             <div
-              key={i}
+              className="copilot-popover"
               style={{
-                alignSelf: t.role === "user" ? "flex-end" : "stretch",
-                maxWidth: t.role === "user" ? "82%" : "70ch",
-                padding: "0.85rem 1rem",
-                borderRadius: "var(--radius-md)",
-                background: t.role === "user" ? "var(--primary-soft)" : "var(--bg-elevated)",
-                border: `1px solid ${t.role === "user" ? "var(--border-brass)" : "var(--border)"}`,
+                position: "absolute",
+                bottom: "calc(100% + 8px)",
+                left: 0,
+                right: 0,
+                zIndex: 25,
+                padding: "0.5rem 0.65rem",
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "0.35rem",
+                alignItems: "center",
               }}
             >
-              {t.role === "assistant" && t.normalization?.changed && (
-                <div
-                  style={{
-                    marginBottom: "0.5rem",
-                    padding: "0.35rem 0.55rem",
-                    borderRadius: "var(--radius-xs)",
-                    background: "var(--surface-solid)",
-                    border: "1px solid var(--border-brass)",
-                    fontSize: "0.75rem",
-                    color: "var(--muted)",
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "0.35rem",
-                    alignItems: "center",
-                  }}
-                >
-                  <Sparkles size={11} style={{ color: "var(--primary)" }} />
-                  <span>
-                    Understood as: <strong style={{ color: "var(--text-strong)" }}>&ldquo;{t.normalization.normalized}&rdquo;</strong>
-                  </span>
-                  {t.normalization.notes.slice(0, 3).map((n) => (
-                    <span key={n} className="badge badge-info mono">{n}</span>
-                  ))}
-                </div>
-              )}
-
-              {t.role === "assistant" && t.agent_steps && t.agent_steps.length > 0 && (
-                <details style={{ marginBottom: "0.55rem", fontSize: "0.76rem", color: "var(--muted)" }}>
-                  <summary style={{ cursor: "pointer", fontWeight: 600, color: "var(--primary)" }}>
-                    Agent Execution Trace ({t.agent_steps.length} steps)
-                  </summary>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.28rem", marginTop: "0.4rem", paddingLeft: "0.55rem", borderLeft: "2px solid var(--border-brass)" }}>
-                    {t.agent_steps.map((st, sIdx) => (
-                      <div key={sIdx} style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
-                        <span><strong>{st.step}</strong> — {st.detail}</span>
-                        <span className="mono">{st.status}</span>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              )}
-
-              {t.role === "assistant" ? (
-                <RichMarkdown text={t.content || (t.streaming ? "Analyzing offline sources..." : "")} />
-              ) : (
-                <div style={{ lineHeight: 1.55 }}>{t.content}</div>
-              )}
-
-              {t.cards && t.cards.length > 0 && <InteractiveAiCards cards={t.cards} />}
-
-              {t.role === "assistant" && !t.streaming && (t.rag_engine || t.contextualized) && (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.55rem" }}>
-                  {t.rag_engine && (
-                    <span className="badge badge-info mono">
-                      {t.rag_engine === "hybrid_rrf_ollama"
-                        ? "Local Ollama + RRF"
-                        : t.rag_engine === "instant_cache"
-                          ? "Instant Verified Cache"
-                          : t.rag_engine === "mcp_sql_tools"
-                            ? "Live MCP / SQL Tools"
-                            : "Advanced Offline RAG v4"}
-                    </span>
-                  )}
-                  {t.contextualized && <span className="badge badge-ok">Thread Context Linked</span>}
-                </div>
-              )}
-
-              {t.sources && t.sources.length > 0 && (
-                <details style={{ marginTop: "0.65rem", fontSize: "0.78rem", color: "var(--muted)" }}>
-                  <summary style={{ cursor: "pointer", fontWeight: 600 }}>
-                    Grounded SOP Citations ({t.sources.length}) {t.cache_hit ? "· Instant Cache" : ""}
-                  </summary>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem", marginTop: "0.5rem" }}>
-                    {t.sources.map((s) => (
-                      <div key={s.citation} style={{ padding: "0.55rem 0.7rem", background: "var(--surface-solid)", borderRadius: "var(--radius-xs)", border: "1px solid var(--border)" }}>
-                        <strong style={{ color: "var(--text-strong)" }}>[{s.citation}] {s.filename}</strong> ({s.access_tier})
-                        <div style={{ marginTop: "0.2rem" }}>{s.text.slice(0, 260)}...</div>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              )}
-
-              {t.role === "assistant" && !t.streaming && (
-                <div className="row-actions" style={{ marginTop: "0.55rem", gap: "0.35rem", flexWrap: "wrap" }}>
-                  {t.id && (
-                    <>
-                      <button
-                        type="button"
-                        className={`btn btn-ghost btn-sm ${rated[t.id] === 1 ? "btn-primary" : ""}`}
-                        onClick={() => void sendFeedback(t.id!, 1)}
-                        aria-label="Mark response helpful"
-                      >
-                        <ThumbsUp size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn btn-ghost btn-sm ${rated[t.id] === -1 ? "btn-danger" : ""}`}
-                        onClick={() => void sendFeedback(t.id!, -1)}
-                        aria-label="Mark response not helpful"
-                      >
-                        <ThumbsDown size={13} />
-                      </button>
-                    </>
-                  )}
+              {showSlashMenu &&
+                slashMatches.map((sc) => (
                   <button
+                    key={sc.cmd}
                     type="button"
-                    className={`btn btn-ghost btn-sm ${speakingIdx === i ? "btn-primary" : ""}`}
-                    onClick={() => void speakReply(t.speech_text || t.content, t.persona === "friendly_my" && voiceLang === "ms-MY" ? "ms" : "en", i)}
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setInput(sc.example)}
                   >
-                    {speakingIdx === i ? <Square size={12} /> : <Volume2 size={13} />} {speakingIdx === i ? "Stop Voice" : "Speak"}
+                    <Terminal size={12} /> <strong className="mono">{sc.cmd}</strong> {sc.label}
                   </button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => copyReply(i, t.content)}>
-                    {copiedIdx === i ? <Check size={13} /> : <Copy size={13} />} {copiedIdx === i ? "Copied" : "Copy"}
-                  </button>
-                  <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => regenerateTurn(i)}>
-                    <RotateCcw size={13} /> Regenerate
-                  </button>
-                  {t.id && (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => openTeachForm(i, t)}>
-                      <GraduationCap size={13} /> Teach / Correct
-                    </button>
-                  )}
-                  {trainedIndices[i] && (
-                    <span className="badge badge-ok">
-                      <Check size={11} /> {trainedIndices[i]}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {t.role === "assistant" && !t.streaming && i === turns.length - 1 && t.follow_ups && t.follow_ups.length > 0 && (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", marginTop: "0.6rem" }}>
-                  {t.follow_ups.map((fq) => (
-                    <button
-                      key={fq}
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      style={{ fontSize: "0.75rem" }}
-                      disabled={busy}
-                      onClick={() => void sendQuestion(fq)}
-                    >
-                      <Sparkles size={11} /> {fq}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {teachIdx === i && (
-                <div
-                  style={{
-                    marginTop: "0.65rem",
-                    padding: "0.75rem",
-                    borderRadius: "var(--radius-sm)",
-                    border: "1px solid var(--border-brass)",
-                    background: "var(--surface-solid)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.5rem",
-                  }}
+                ))}
+              {!showSlashMenu && suggest?.changed && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ borderColor: "var(--border-brass)", color: "var(--primary)" }}
+                  onClick={() => setInput(suggest.corrected)}
                 >
-                  <div style={{ fontSize: "0.78rem", fontWeight: 650, color: "var(--primary)" }}>
-                    Teach KEYRA Verified Answer
-                  </div>
-                  <input
-                    className="input"
-                    value={teachQuestion}
-                    onChange={(e) => setTeachQuestion(e.target.value)}
-                    placeholder="Question to remember..."
-                  />
-                  <textarea
-                    rows={3}
-                    value={teachAnswer}
-                    onChange={(e) => setTeachAnswer(e.target.value)}
-                    placeholder="Enter the exact verified Glenmarie policy answer..."
-                  />
-                  <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.45rem" }}>
-                    <select
-                      aria-label="Training department scope"
-                      value={teachDept}
-                      onChange={(e) => setTeachDept(e.target.value)}
-                      style={{ maxWidth: "11rem" }}
-                    >
-                      <option value="general">General (All Staff)</option>
-                      <option value="pmo">PMO</option>
-                      <option value="finance">Finance</option>
-                      <option value="leasing">Leasing</option>
-                      <option value="maintenance">Maintenance</option>
-                      <option value="hr">HR</option>
-                      <option value="sales">Sales</option>
-                      <option value="it">IT</option>
-                      <option value="project">Project</option>
-                    </select>
-                    <div className="row-actions" style={{ gap: "0.35rem" }}>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTeachIdx(null)}>
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={teachBusy}
-                        onClick={() => void submitInlineTraining(i, t.id)}
-                      >
-                        <GraduationCap size={13} />
-                        {teachBusy ? "Saving..." : canAutoTrain ? "Save & Train Now" : "Submit for Approval"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                  <Sparkles size={12} /> Did you mean: &ldquo;{suggest.corrected}&rdquo;?
+                </button>
               )}
+              {!showSlashMenu &&
+                suggest?.suggestions.slice(0, 3).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ fontSize: "0.76rem", border: "1px solid var(--border)" }}
+                    onClick={() => setInput(s)}
+                  >
+                    {s}
+                  </button>
+                ))}
             </div>
-          ))
-        )}
-      </div>
+          ) : null}
 
-      {attachments.length > 0 && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
-          {attachments.map((att, aIdx) => (
-            <span
-              key={`${att.filename}-${aIdx}`}
-              className="badge badge-info"
-              style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", padding: "0.28rem 0.5rem" }}
+          {plusOpen && (
+            <div
+              className="copilot-popover"
+              style={{
+                position: "absolute",
+                bottom: "calc(100% + 8px)",
+                left: 0,
+                width: "min(300px, 100%)",
+                zIndex: 30,
+                padding: "0.45rem",
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.25rem",
+              }}
             >
-              <Paperclip size={11} />
-              <strong className="mono">{att.filename}</strong> ({att.category})
               <button
-                type="button"
-                aria-label={`Remove ${att.filename}`}
-                onClick={() => setAttachments((prev) => prev.filter((_, idx) => idx !== aIdx))}
-                style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0, display: "inline-flex" }}
-              >
-                <X size={12} />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-
-      <div style={{ position: "relative" }}>
-        {(showSlashMenu && slashMatches.length > 0) || (suggest && (suggest.changed || suggest.suggestions.length > 0)) ? (
-          <div
-            style={{
-              position: "absolute",
-              bottom: "calc(100% + 6px)",
-              left: 0,
-              right: 0,
-              zIndex: 20,
-              background: "var(--surface-solid)",
-              backdropFilter: "var(--glass-blur)",
-              WebkitBackdropFilter: "var(--glass-blur)",
-              border: "1px solid var(--border-brass)",
-              borderRadius: "var(--radius-sm)",
-              padding: "0.45rem 0.6rem",
-              boxShadow: "var(--shadow-lg)",
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "0.35rem",
-              alignItems: "center",
-            }}
-          >
-            {showSlashMenu && slashMatches.map((sc) => (
-              <button
-                key={sc.cmd}
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setInput(sc.example)}
-              >
-                <Terminal size={12} /> <strong className="mono">{sc.cmd}</strong> {sc.label}
-              </button>
-            ))}
-            {!showSlashMenu && suggest?.changed && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ borderColor: "var(--border-brass)", color: "var(--primary)" }}
-                onClick={() => setInput(suggest.corrected)}
-              >
-                <Sparkles size={12} /> Did you mean: &ldquo;{suggest.corrected}&rdquo;?
-              </button>
-            )}
-            {!showSlashMenu && suggest?.suggestions.slice(0, 3).map((s) => (
-              <button
-                key={s}
                 type="button"
                 className="btn btn-ghost btn-sm"
-                style={{ fontSize: "0.76rem", border: "1px solid var(--border)" }}
-                onClick={() => setInput(s)}
+                style={{ justifyContent: "flex-start" }}
+                onClick={() => {
+                  setPlusOpen(false);
+                  fileInputRef.current?.click();
+                }}
               >
-                {s}
+                <Upload size={14} /> Upload Any File (PDF, Office, ZIP, Audio, Image)
               </button>
-            ))}
-          </div>
-        ) : null}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ justifyContent: "flex-start" }}
+                onClick={() => {
+                  setPlusOpen(false);
+                  setShowToolsTray(true);
+                }}
+              >
+                <Wrench size={14} /> Browse Live MCP Tools
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ justifyContent: "flex-start" }}
+                onClick={() => {
+                  setPlusOpen(false);
+                  setInput("/");
+                }}
+              >
+                <Terminal size={14} /> Insert Slash Command (/kpi, /task)
+              </button>
+              {onOpenToolsTab && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ justifyContent: "flex-start" }}
+                  onClick={() => {
+                    setPlusOpen(false);
+                    onOpenToolsTab();
+                  }}
+                >
+                  <FileSearch size={14} /> Open Lease PDF & Defect Photo Lab
+                </button>
+              )}
+              {onOpenKbTab && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ justifyContent: "flex-start" }}
+                  onClick={() => {
+                    setPlusOpen(false);
+                    onOpenKbTab();
+                  }}
+                >
+                  <FolderOpen size={14} /> Open Knowledge Vault
+                </button>
+              )}
+            </div>
+          )}
 
-        <form
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault();
-            void sendQuestion(input);
-          }}
-          className="row-actions"
-          style={{ borderTop: "1px solid var(--border)", paddingTop: "0.75rem" }}
-        >
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => void handleFilesUpload(e.target.files)}
-        />
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={uploadingFile || busy}
-          onClick={() => fileInputRef.current?.click()}
-          title="Attach any file (PDF, Word, Excel, CSV, ZIP, Image, Audio, Code)"
-          aria-label="Attach file"
-        >
-          <Paperclip size={15} /> {uploadingFile ? "..." : ""}
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => setVoiceLang((l) => (l === "en-MY" ? "ms-MY" : "en-MY"))}
-          title="Switch voice dictation language (EN / BM)"
-          aria-label="Toggle voice language"
-        >
-          {voiceLang === "en-MY" ? "EN" : "BM"}
-        </button>
-        <button
-          type="button"
-          className={`btn btn-sm ${listening ? "btn-danger" : ""}`}
-          onClick={toggleVoice}
-          aria-label={listening ? "Stop voice input" : "Start voice input"}
-          title={listening ? "Stop voice dictation" : "Dictate question"}
-        >
-          {listening ? <MicOff size={15} /> : <Mic size={15} />}
-        </button>
-        <input
-          className="input"
-          style={{ flex: 1 }}
-          placeholder="Ask EN/BM/Manglish, drop any file, or type /kpi, /expiring, /task..."
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          disabled={busy}
-        />
-        {busy ? (
-          <button
-            type="button"
-            className="btn btn-danger"
-            onClick={() => abortRef.current?.abort()}
+          <form
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              void sendQuestion(input);
+            }}
+            className="copilot-pill-composer"
           >
-            <Square size={14} /> Stop
-          </button>
-        ) : (
-          <button type="submit" className="btn btn-primary" disabled={!input.trim()}>
-            <Send size={15} /> Send
-          </button>
-        )}
-        </form>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => void handleFilesUpload(e.target.files)}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ borderRadius: "50%", width: 34, height: 34, padding: 0, justifyContent: "center" }}
+              disabled={uploadingFile || busy}
+              onClick={() => setPlusOpen((v) => !v)}
+              title="Add files, MCP tools, or commands"
+              aria-label="Add files or tools"
+            >
+              {uploadingFile ? <Sparkles size={15} /> : <Plus size={16} />}
+            </button>
+            <input
+              style={{
+                flex: 1,
+                minWidth: 0,
+                background: "transparent",
+                border: "none",
+                outline: "none",
+                padding: "0.42rem 0.25rem",
+                fontSize: "0.94rem",
+              }}
+              placeholder="Ask KEYRA in EN, BM, or Manglish — drop any file or type /..."
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={busy}
+            />
+            <select
+              aria-label="Copilot persona"
+              value={persona}
+              onChange={(e) => setPersona(e.target.value as CopilotPersona)}
+              style={{
+                width: "auto",
+                fontSize: "0.76rem",
+                padding: "0.24rem 0.48rem",
+                borderRadius: "999px",
+                background: "rgba(255,255,255,0.06)",
+                border: "1px solid var(--border)",
+              }}
+            >
+              <option value="executive">Executive</option>
+              <option value="jarvis">J.A.R.V.I.S.</option>
+              <option value="friendly_my">Friendly MY</option>
+            </select>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ borderRadius: "999px", borderColor: "var(--border-brass)", padding: "0.3rem 0.6rem" }}
+              onClick={() => setSiriOpen(true)}
+              aria-label="Open J.A.R.V.I.S. voice popup"
+              title="Open Siri-style J.A.R.V.I.S. Voice (Alt+V)"
+            >
+              <Mic size={14} style={{ color: "var(--primary)" }} />
+            </button>
+            {busy ? (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                style={{ borderRadius: "999px" }}
+                onClick={() => abortRef.current?.abort()}
+              >
+                <Square size={13} /> Stop
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                style={{ borderRadius: "999px", padding: "0.38rem 0.85rem" }}
+                disabled={!input.trim()}
+              >
+                <Send size={14} /> Send
+              </button>
+            )}
+          </form>
+        </div>
       </div>
+
+      <JarvisSiriPopup
+        open={siriOpen}
+        onClose={() => setSiriOpen(false)}
+        voiceLang={voiceLang}
+        onVoiceLangChange={setVoiceLang}
+        busy={busy}
+        activeStep={activeStepDetail}
+        lastReply={
+          lastAssistant
+            ? {
+                content: lastAssistant.content,
+                speech_text: lastAssistant.speech_text,
+                normalization: lastAssistant.normalization,
+                lang: lastAssistant.persona === "friendly_my" && voiceLang === "ms-MY" ? "ms" : "en",
+              }
+            : null
+        }
+        onSubmitTranscript={async (text) => {
+          setPersona("jarvis");
+          await sendQuestion(text, { speakAfter: true, overridePersona: "jarvis" });
+        }}
+        onSpeakText={async (text, lang) => speakReply(text, lang, Math.max(0, turns.length - 1))}
+        isSpeaking={speakingIdx !== null}
+        onStopSpeaking={stopSpeaking}
+      />
     </div>
   );
 }

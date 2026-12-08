@@ -157,10 +157,11 @@ async def triage_photo(
 @router.post("/api/copilot/voice-transcribe")
 async def voice_transcribe(
     file: UploadFile = File(...),
+    lang: str = Form(default="auto"),
     _: dict = Depends(require_user),
 ) -> dict:
     content = await file.read()
-    return voice_service.transcribe_audio_bytes(file.filename or "voice.webm", content)
+    return voice_service.transcribe_audio_bytes(file.filename or "voice.webm", content, lang=lang)
 
 
 @router.get("/api/copilot/runs")

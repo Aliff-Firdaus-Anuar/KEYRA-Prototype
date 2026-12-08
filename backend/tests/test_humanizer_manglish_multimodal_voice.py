@@ -152,3 +152,13 @@ def test_sse_streaming_and_offline_voice_tts(client, monkeypatch):
     assert tb["engine"] in ("browser_web_speech", "windows_sapi5", "piper_onnx")
     assert "38,350 ringgit per month" in tb["speech_text"]
     assert tb["voice_hint"]["lang"] == "en-GB"
+
+    monkeypatch.setenv("KEYRA_DISABLE_WHISPER", "1")
+    vt = client.post(
+        "/api/copilot/voice-transcribe",
+        files={"file": ("voice.webm", b"RIFF-fake-audio", "audio/webm")},
+        data={"lang": "ms"},
+    )
+    assert vt.status_code == 200, vt.text
+    vb = vt.json()
+    assert "transcript" in vb and "normalized" in vb and vb["engine"] == "disabled"

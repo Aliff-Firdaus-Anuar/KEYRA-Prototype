@@ -1,8 +1,13 @@
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, FileSearch, Plus, Trash2, Upload } from "lucide-react";
+import {
+  Activity, Camera, CheckSquare, FileSearch, FolderOpen, GraduationCap,
+  MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search,
+  Settings, Shield, Sun, Trash2, Upload, User as UserIcon,
+} from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
-import type { AiCard, ConversationSummary, KnowledgeDoc } from "../../types";
+import type { AiCard, ConversationSummary, CopilotPersona, KnowledgeDoc } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
 import { InteractiveAiCards } from "../../components/InteractiveAiCards";
@@ -10,13 +15,24 @@ import { CopilotPanel, type ChatTurn } from "./CopilotPanel";
 
 export function CopilotPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const isDocManager = ["super_admin", "pmo_manager"].includes(user?.role ?? "");
 
   const [tab, setTab] = useState<"chat" | "tools" | "kb">("chat");
+  const [railOpen, setRailOpen] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [threadSearch, setThreadSearch] = useState("");
   const [selectedConvId, setSelectedConvId] = useState<number | null>(null);
   const [panelKey, setPanelKey] = useState(0);
   const [error, setError] = useState("");
+
+  const [persona, setPersona] = useState<CopilotPersona>("executive");
+  const [agentMode, setAgentMode] = useState<"auto" | "sop_only" | "data_tools">("auto");
+  const [voiceLang, setVoiceLang] = useState<"en-MY" | "ms-MY">("en-MY");
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  });
 
   // Lease extractor & photo triage
   const [leaseDraft, setLeaseDraft] = useState<Record<string, unknown> | null>(null);
@@ -41,6 +57,22 @@ export function CopilotPage() {
     queryKey: ["kb-docs"],
     queryFn: () => apiFetch<{ documents: KnowledgeDoc[] }>("/api/documents"),
   });
+
+  function toggleTheme(next: "dark" | "light") {
+    setTheme(next);
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      localStorage.setItem("keyra_theme", next);
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
+  function startNewChat() {
+    setTab("chat");
+    setSelectedConvId(null);
+    setPanelKey((k) => k + 1);
+  }
 
   async function deleteThread(cid: number) {
     setError("");
@@ -106,199 +138,383 @@ export function CopilotPage() {
     }
   }
 
+  const filteredConvs = (convQ.data?.conversations ?? []).filter((c) =>
+    !threadSearch.trim() ? true : c.title.toLowerCase().includes(threadSearch.trim().toLowerCase()),
+  );
+
   return (
-    <div>
-      <div className="page-header">
-        <div>
-          <div className="page-kicker">Agentic Workbench · Hybrid RAG v3</div>
-          <h1 className="page-title">KEYRA Agentic Copilot</h1>
-          <p className="page-subtitle">Bilingual EN/BM live property queries, metadata-scoped SOP RAG, and Level 2 draft tools</p>
-        </div>
-        {tab === "chat" && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setSelectedConvId(null);
-              setPanelKey((k) => k + 1);
-            }}
-          >
-            <Plus size={15} /> New Chat
+    <div className={`copilot-studio ${railOpen ? "" : "rail-collapsed"}`}>
+      {railOpen && (
+        <aside className="copilot-rail" aria-label="Copilot Workspace Rail">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.45rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+              <img src="/brand/logo-mark.png" alt="KEYRA" style={{ width: 22, height: 22, objectFit: "contain" }} />
+              <strong style={{ fontSize: "0.92rem", color: "var(--text-strong)", letterSpacing: "0.02em" }}>KEYRA AI</strong>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-label="Collapse Copilot sidebar"
+              onClick={() => setRailOpen(false)}
+            >
+              <PanelLeftClose size={15} />
+            </button>
+          </div>
+
+          <button type="button" className="btn btn-primary btn-sm" style={{ justifyContent: "center" }} onClick={startNewChat}>
+            <Plus size={14} /> New Chat
           </button>
-        )}
-      </div>
 
-      {error && <div className="alert-banner" style={{ marginBottom: 16 }}>{error}</div>}
+          <div style={{ position: "relative" }}>
+            <Search size={13} style={{ position: "absolute", left: 10, top: 10, color: "var(--muted)" }} />
+            <input
+              className="input"
+              aria-label="Search conversations"
+              placeholder="Search threads..."
+              value={threadSearch}
+              onChange={(e) => setThreadSearch(e.target.value)}
+              style={{ paddingLeft: 30, minHeight: 33, fontSize: "0.82rem" }}
+            />
+          </div>
 
-      <div className="tabs" role="tablist">
-        <button type="button" className="tab-btn" role="tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>
-          Copilot Chat
-        </button>
-        <button type="button" className="tab-btn" role="tab" aria-selected={tab === "tools"} onClick={() => setTab("tools")}>
-          PDF Lease Extractor & Defect Photo Triage
-        </button>
-        <button type="button" className="tab-btn" role="tab" aria-selected={tab === "kb"} onClick={() => setTab("kb")}>
-          Knowledge Base ({docsQ.data?.documents.length ?? 0})
-        </button>
-      </div>
+          <nav style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }} aria-label="Copilot Studio Views">
+            <button
+              type="button"
+              className={`btn btn-sm ${tab === "chat" ? "btn-secondary" : "btn-ghost"}`}
+              style={{ justifyContent: "flex-start" }}
+              onClick={() => setTab("chat")}
+            >
+              <MessageSquare size={13} /> Copilot Chat
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${tab === "kb" ? "btn-secondary" : "btn-ghost"}`}
+              style={{ justifyContent: "space-between" }}
+              onClick={() => setTab("kb")}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                <FolderOpen size={13} /> Knowledge Vault
+              </span>
+              <span className="badge badge-info tabular">{docsQ.data?.documents.length ?? 0}</span>
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${tab === "tools" ? "btn-secondary" : "btn-ghost"}`}
+              style={{ justifyContent: "flex-start" }}
+              onClick={() => setTab("tools")}
+            >
+              <FileSearch size={13} /> Lease &amp; Photo Lab
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/training")}>
+              <GraduationCap size={13} /> AI Training Studio
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/tasks")}>
+              <CheckSquare size={13} /> Task Hub
+            </button>
+          </nav>
 
-      {tab === "chat" && (
-        <div style={{ display: "grid", gridTemplateColumns: "240px minmax(0, 1fr)", gap: 16, minHeight: 520 }}>
-          <aside className="panel" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 6 }}>
-            <div className="kv-label" style={{ marginBottom: 4 }}>Recent Threads</div>
-            {convQ.data?.conversations.map((c) => (
-              <div key={c.id} className="row-actions" style={{ gap: "0.25rem", alignItems: "center" }}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    justifyContent: "flex-start",
-                    textAlign: "left",
-                    background: selectedConvId === c.id ? "var(--surface-2)" : undefined,
-                    color: selectedConvId === c.id ? "var(--primary)" : undefined,
-                  }}
-                  onClick={() => {
-                    setSelectedConvId(c.id);
-                    setPanelKey((k) => k + 1);
-                  }}
-                >
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.title}</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  aria-label={`Delete thread ${c.title}`}
-                  onClick={() => void deleteThread(c.id)}
-                  style={{ flexShrink: 0 }}
-                >
-                  <Trash2 size={12} />
-                </button>
+          <div className="kv-label" style={{ marginTop: "0.2rem" }}>Recent Threads</div>
+          <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.2rem", minHeight: 0 }}>
+            {filteredConvs.length ? (
+              filteredConvs.map((c) => (
+                <div key={c.id} className="row-actions" style={{ gap: "0.2rem", alignItems: "center" }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      justifyContent: "flex-start",
+                      textAlign: "left",
+                      background: selectedConvId === c.id && tab === "chat" ? "var(--surface-2)" : undefined,
+                      color: selectedConvId === c.id && tab === "chat" ? "var(--primary)" : undefined,
+                    }}
+                    onClick={() => {
+                      setTab("chat");
+                      setSelectedConvId(c.id);
+                      setPanelKey((k) => k + 1);
+                    }}
+                  >
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.title}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label={`Delete thread ${c.title}`}
+                    onClick={() => void deleteThread(c.id)}
+                    style={{ flexShrink: 0 }}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))
+            ) : (
+              <div style={{ fontSize: "0.78rem", color: "var(--muted)", padding: "0.25rem 0.35rem" }}>
+                No matching conversations.
               </div>
-            ))}
-          </aside>
-          <section className="panel" style={{ display: "flex", flexDirection: "column" }}>
+            )}
+          </div>
+
+          {/* Account & Settings Footer */}
+          <div style={{ position: "relative", borderTop: "1px solid var(--border)", paddingTop: "0.5rem" }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ width: "100%", justifyContent: "space-between", padding: "0.35rem 0.45rem", height: "auto" }}
+              onClick={() => setSettingsOpen((v) => !v)}
+              aria-expanded={settingsOpen}
+              aria-label="Open Copilot account and settings"
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", minWidth: 0 }}>
+                <span
+                  style={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: "50%",
+                    background: "var(--primary-soft)",
+                    border: "1px solid var(--border-brass)",
+                    color: "var(--primary)",
+                    display: "grid",
+                    placeItems: "center",
+                    fontSize: "0.76rem",
+                    fontWeight: 700,
+                    flexShrink: 0,
+                  }}
+                >
+                  {(user?.name || "A").slice(0, 1).toUpperCase()}
+                </span>
+                <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0 }}>
+                  <strong style={{ fontSize: "0.78rem", color: "var(--text-strong)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 145 }}>
+                    {user?.name || "Staff"}
+                  </strong>
+                  <span className="mono" style={{ fontSize: "0.68rem", color: "var(--muted)" }}>
+                    {user?.role?.replace("_", " ") || "staff"}
+                  </span>
+                </span>
+              </span>
+              <Settings size={14} style={{ color: "var(--muted)" }} />
+            </button>
+
+            {settingsOpen && (
+              <div
+                className="copilot-popover"
+                role="dialog"
+                aria-label="Copilot Preferences"
+                style={{
+                  position: "absolute",
+                  bottom: "calc(100% + 8px)",
+                  left: 0,
+                  right: 0,
+                  zIndex: 40,
+                  padding: "0.75rem",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.55rem",
+                }}
+              >
+                <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--primary)", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                  Intelligence &amp; Voice Settings
+                </div>
+                <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem", color: "var(--muted)" }}>
+                  Persona
+                  <select className="select" value={persona} onChange={(e) => setPersona(e.target.value as CopilotPersona)}>
+                    <option value="executive">Executive Advisor</option>
+                    <option value="jarvis">J.A.R.V.I.S. Voice</option>
+                    <option value="friendly_my">Friendly MY (EN/BM)</option>
+                  </select>
+                </label>
+                <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem", color: "var(--muted)" }}>
+                  Agent Mode
+                  <select className="select" value={agentMode} onChange={(e) => setAgentMode(e.target.value as "auto" | "sop_only" | "data_tools")}>
+                    <option value="auto">Auto Agent (RAG + MCP)</option>
+                    <option value="sop_only">SOP RAG Only</option>
+                    <option value="data_tools">Live SQL Tools Only</option>
+                  </select>
+                </label>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setVoiceLang((v) => (v === "en-MY" ? "ms-MY" : "en-MY"))}
+                  >
+                    Voice: {voiceLang}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => toggleTheme(theme === "dark" ? "light" : "dark")}
+                  >
+                    {theme === "dark" ? <Sun size={13} /> : <Moon size={13} />} {theme === "dark" ? "Light" : "Dark"}
+                  </button>
+                </div>
+                <div style={{ borderTop: "1px solid var(--border)", paddingTop: "0.45rem", display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/profile")}>
+                    <UserIcon size={13} /> My Staff Profile
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/system-ops")}>
+                    <Activity size={13} /> Security &amp; AI Ops (24h)
+                  </button>
+                  {user?.role === "super_admin" && (
+                    <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/admin")}>
+                      <Shield size={13} /> Admin &amp; Appoint Admin
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </aside>
+      )}
+
+      <main className="copilot-main-glass">
+        {!railOpen && (
+          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", marginBottom: "0.55rem" }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-label="Expand Copilot sidebar"
+              onClick={() => setRailOpen(true)}
+            >
+              <PanelLeftOpen size={15} /> Sidebar
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={startNewChat}>
+              <Plus size={14} /> New Chat
+            </button>
+          </div>
+        )}
+
+        {error && <div className="alert-banner" style={{ marginBottom: 12 }}>{error}</div>}
+
+        {tab === "chat" && (
+          <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
             <CopilotPanel
               key={panelKey}
               conversationId={selectedConvId}
               initialTurns={selectedConvId !== null ? convDetailQ.data?.messages : undefined}
+              persona={persona}
+              onPersonaChange={setPersona}
+              agentMode={agentMode}
+              onAgentModeChange={setAgentMode}
+              voiceLang={voiceLang}
+              onVoiceLangChange={setVoiceLang}
+              onOpenToolsTab={() => setTab("tools")}
+              onOpenKbTab={() => setTab("kb")}
               onConversationCreated={(cid) => {
                 setSelectedConvId(cid);
                 void qc.invalidateQueries({ queryKey: ["copilot-convs"] });
               }}
             />
-          </section>
-        </div>
-      )}
+          </div>
+        )}
 
-      {tab === "tools" && (
-        <div className="form-grid">
-          <section className="panel">
-            <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>
-              <FileSearch size={16} style={{ marginRight: 6, verticalAlign: "middle" }} />
-              PDF / Text Lease Extractor (Level 2)
-            </h2>
-            <p className="page-subtitle" style={{ marginBottom: 12 }}>
-              Upload a tenancy agreement (.pdf / .txt / .docx) to extract structured lease terms for review.
-            </p>
-            <input
-              type="file"
-              accept=".pdf,.txt,.docx"
-              className="input"
-              onChange={(e) => void runLeaseExtract(e.target.files?.[0])}
-            />
-            {leaseDraft && (
-              <pre style={{ marginTop: 12, padding: 12, background: "var(--bg)", borderRadius: "var(--radius-sm)", overflowX: "auto", fontSize: 12 }}>
-                {JSON.stringify(leaseDraft, null, 2)}
-              </pre>
-            )}
-          </section>
-
-          <section className="panel">
-            <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>
-              <Camera size={16} style={{ marginRight: 6, verticalAlign: "middle" }} />
-              Defect Photo Triage (VLM)
-            </h2>
-            <p className="page-subtitle" style={{ marginBottom: 12 }}>
-              Upload a JPEG/PNG/WebP defect photo to classify SLA severity and draft a work order.
-            </p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <input
-                className="input"
-                placeholder="Optional inspection note (e.g. water leak ceiling A-12-03)"
-                value={photoNote}
-                onChange={(e) => setPhotoNote(e.target.value)}
-              />
+        {tab === "tools" && (
+          <div className="form-grid" style={{ overflowY: "auto", paddingRight: "0.2rem" }}>
+            <section className="panel">
+              <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>
+                <FileSearch size={16} style={{ marginRight: 6, verticalAlign: "middle" }} />
+                PDF / Text Lease Extractor (Level 2)
+              </h2>
+              <p className="page-subtitle" style={{ marginBottom: 12 }}>
+                Upload a tenancy agreement (.pdf / .txt / .docx) to extract structured lease terms for review.
+              </p>
               <input
                 type="file"
-                accept=".jpg,.jpeg,.png,.webp"
+                accept=".pdf,.txt,.docx"
                 className="input"
-                onChange={(e) => void runPhotoTriage(e.target.files?.[0])}
+                onChange={(e) => void runLeaseExtract(e.target.files?.[0])}
               />
-            </div>
-            {triageCard && <InteractiveAiCards cards={[triageCard]} />}
-          </section>
-        </div>
-      )}
+              {leaseDraft && (
+                <pre style={{ marginTop: 12, padding: 12, background: "var(--bg)", borderRadius: "var(--radius-sm)", overflowX: "auto", fontSize: 12 }}>
+                  {JSON.stringify(leaseDraft, null, 2)}
+                </pre>
+              )}
+            </section>
 
-      {tab === "kb" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {isDocManager && (
             <section className="panel">
-              <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>Upload & Index SOP Document</h2>
-              <form onSubmit={uploadDoc} className="row-actions">
+              <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>
+                <Camera size={16} style={{ marginRight: 6, verticalAlign: "middle" }} />
+                Defect Photo Triage (VLM)
+              </h2>
+              <p className="page-subtitle" style={{ marginBottom: 12 }}>
+                Upload a JPEG/PNG/WebP defect photo to classify SLA severity and draft a work order.
+              </p>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <input
+                  className="input"
+                  placeholder="Optional inspection note (e.g. water leak ceiling A-12-03)"
+                  value={photoNote}
+                  onChange={(e) => setPhotoNote(e.target.value)}
+                />
                 <input
                   type="file"
-                  accept=".txt,.md,.pdf,.docx,.pptx,.xlsx,.csv"
+                  accept=".jpg,.jpeg,.png,.webp"
                   className="input"
-                  style={{ maxWidth: 280 }}
-                  onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
-                  required
+                  onChange={(e) => void runPhotoTriage(e.target.files?.[0])}
                 />
-                <select className="select" style={{ maxWidth: 190 }} value={docTier} onChange={(e) => setDocTier(e.target.value)}>
-                  <option value="general">General (All Staff)</option>
-                  <option value="department">Department Scoped</option>
-                  {user?.role === "super_admin" && <option value="admin_confidential">Admin Confidential</option>}
-                </select>
-                <select className="select" style={{ maxWidth: 160 }} value={docDept} onChange={(e) => setDocDept(e.target.value)}>
-                  <option value="general">General</option>
-                  <option value="leasing">Leasing</option>
-                  <option value="maintenance">Maintenance</option>
-                  <option value="pmo">PMO</option>
-                  <option value="finance">Finance</option>
-                  <option value="front_desk">Front Desk</option>
-                  <option value="management">Management</option>
-                </select>
-                <button type="submit" className="btn btn-primary" disabled={!docFile}>
-                  <Upload size={15} /> Upload & Index
-                </button>
-              </form>
+              </div>
+              {triageCard && <InteractiveAiCards cards={[triageCard]} />}
             </section>
-          )}
+          </div>
+        )}
 
-          <section className="panel">
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr><th>Filename</th><th>Access Tier</th><th>Department</th><th>Chunks</th><th>Indexed</th></tr>
-                </thead>
-                <tbody>
-                  {docsQ.data?.documents.map((d) => (
-                    <tr key={d.id}>
-                      <td className="mono">{d.filename}</td>
-                      <td><StatusBadge status={d.access_tier === "admin_confidential" ? "maintenance" : "active"} /></td>
-                      <td>{d.department}</td>
-                      <td className="tabular">{d.chunk_count ?? 0}</td>
-                      <td className="tabular">{new Date(d.indexed_at * 1000).toLocaleDateString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      )}
+        {tab === "kb" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 16, overflowY: "auto", paddingRight: "0.2rem" }}>
+            {isDocManager && (
+              <section className="panel">
+                <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>Upload &amp; Index SOP Document</h2>
+                <form onSubmit={uploadDoc} className="row-actions">
+                  <input
+                    type="file"
+                    accept=".txt,.md,.pdf,.docx,.pptx,.xlsx,.csv"
+                    className="input"
+                    style={{ maxWidth: 280 }}
+                    onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
+                    required
+                  />
+                  <select className="select" style={{ maxWidth: 190 }} value={docTier} onChange={(e) => setDocTier(e.target.value)}>
+                    <option value="general">General (All Staff)</option>
+                    <option value="department">Department Scoped</option>
+                    {user?.role === "super_admin" && <option value="admin_confidential">Admin Confidential</option>}
+                  </select>
+                  <select className="select" style={{ maxWidth: 160 }} value={docDept} onChange={(e) => setDocDept(e.target.value)}>
+                    <option value="general">General</option>
+                    <option value="leasing">Leasing</option>
+                    <option value="maintenance">Maintenance</option>
+                    <option value="pmo">PMO</option>
+                    <option value="finance">Finance</option>
+                    <option value="front_desk">Front Desk</option>
+                    <option value="management">Management</option>
+                  </select>
+                  <button type="submit" className="btn btn-primary" disabled={!docFile}>
+                    <Upload size={15} /> Upload &amp; Index
+                  </button>
+                </form>
+              </section>
+            )}
+
+            <section className="panel">
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr><th>Filename</th><th>Access Tier</th><th>Department</th><th>Chunks</th><th>Indexed</th></tr>
+                  </thead>
+                  <tbody>
+                    {docsQ.data?.documents.map((d) => (
+                      <tr key={d.id}>
+                        <td className="mono">{d.filename}</td>
+                        <td><StatusBadge status={d.access_tier === "admin_confidential" ? "maintenance" : "active"} /></td>
+                        <td>{d.department}</td>
+                        <td className="tabular">{d.chunk_count ?? 0}</td>
+                        <td className="tabular">{new Date(d.indexed_at * 1000).toLocaleDateString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        )}
+      </main>
     </div>
   );
 }

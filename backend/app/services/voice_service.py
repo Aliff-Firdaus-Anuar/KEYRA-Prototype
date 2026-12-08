@@ -80,7 +80,9 @@ def synthesize_speech_wav(text: str, *, persona: str = "jarvis", lang: str = "en
     return {"engine": "browser_web_speech", "audio_b64": None, "mime": None, "speech_text": speech_text, "voice_hint": voice_hint}
 
 
-def transcribe_audio_bytes(filename: str, content: bytes) -> dict:
+def transcribe_audio_bytes(filename: str, content: bytes, *, lang: str = "auto") -> dict:
+    from services.rag import query_normalizer
+
     if not content:
         raise AppError(422, "Audio file is empty.", "EMPTY_AUDIO")
     if len(content) > _MAX_AUDIO_BYTES:
@@ -93,6 +95,9 @@ def transcribe_audio_bytes(filename: str, content: bytes) -> dict:
     if os.environ.get("KEYRA_DISABLE_WHISPER", "0") == "1":
         return {
             "transcript": "",
+            "normalized": "",
+            "changed": False,
+            "notes": [],
             "engine": "disabled",
             "message": "Offline Whisper disabled in test mode.",
         }
@@ -105,19 +110,27 @@ def transcribe_audio_bytes(filename: str, content: bytes) -> dict:
             from faster_whisper import WhisperModel
 
             model = WhisperModel("tiny", device="cpu", compute_type="int8", local_files_only=True)
-            segments, info = model.transcribe(tmp_path, beam_size=1)
+            hint_lang = "ms" if (lang or "").lower().startswith("ms") else ("en" if (lang or "").lower().startswith("en") else None)
+            segments, info = model.transcribe(tmp_path, beam_size=2, language=hint_lang)
             text = " ".join(seg.text.strip() for seg in segments).strip()
+            norm = query_normalizer.normalize_query(text) if text else {"normalized": "", "changed": False, "notes": []}
             return {
                 "transcript": text,
-                "language": getattr(info, "language", "en"),
+                "normalized": norm["normalized"],
+                "changed": bool(norm["changed"]),
+                "notes": norm["notes"],
+                "language": getattr(info, "language", hint_lang or "en"),
                 "engine": "faster_whisper_tiny",
                 "message": "ok",
             }
         except Exception:
             return {
                 "transcript": "",
+                "normalized": "",
+                "changed": False,
+                "notes": [],
                 "engine": "whisper_model_missing",
-                "message": "Local Whisper tiny model weights are not cached yet; use Chrome/Edge built-in Speech Recognition.",
+                "message": "Local Whisper tiny model weights are not cached yet; Chrome/Edge Web Speech pickup is active.",
             }
     finally:
         Path(tmp_path).unlink(missing_ok=True)

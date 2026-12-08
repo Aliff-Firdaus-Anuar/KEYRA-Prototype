@@ -1362,3 +1362,234 @@ html[data-motion="off"] *::after {
   border-color: var(--primary);
   background: var(--primary-soft);
 }
+
+/* ---------- Gemini-Inspired Apple Liquid Glass Copilot Studio ---------- */
+.copilot-studio {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  gap: 0.9rem;
+  height: calc(100vh - 106px);
+  min-height: 600px;
+}
+
+.copilot-studio.rail-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 960px) {
+  .copilot-studio {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: 580px;
+  }
+}
+
+.copilot-rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem;
+  border-radius: var(--radius-lg);
+  background: rgba(10, 15, 25, 0.72);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm), var(--glass-highlight);
+  min-height: 0;
+}
+
+html[data-theme="light"] .copilot-rail {
+  background: rgba(250, 247, 240, 0.82);
+}
+
+.copilot-main-glass {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--radius-lg);
+  background: rgba(12, 17, 28, 0.56);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm), var(--glass-highlight);
+  padding: 0.9rem 1.15rem;
+  overflow: hidden;
+}
+
+html[data-theme="light"] .copilot-main-glass {
+  background: rgba(252, 249, 243, 0.78);
+}
+
+.copilot-popover {
+  background: rgba(10, 15, 25, 0.94);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--border-brass);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg), var(--glass-highlight);
+}
+
+html[data-theme="light"] .copilot-popover {
+  background: rgba(252, 250, 245, 0.96);
+}
+
+.copilot-pill-composer {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.5rem 0.42rem 0.65rem;
+  border-radius: 26px;
+  background: rgba(12, 18, 30, 0.82);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg), var(--glass-highlight);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.copilot-pill-composer:focus-within {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-lg), 0 0 0 3px rgba(212, 162, 76, 0.24);
+}
+
+html[data-theme="light"] .copilot-pill-composer {
+  background: rgba(255, 253, 248, 0.92);
+}
+
+/* ---------- KEYRA Robot Running Loader ---------- */
+@keyframes keyraFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes keyraStreak {
+  0% { transform: translateX(-18px); opacity: 0.18; }
+  50% { transform: translateX(0px); opacity: 0.95; }
+  100% { transform: translateX(18px); opacity: 0.18; }
+}
+
+.keyra-run-loader {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 999px;
+  background: rgba(10, 16, 28, 0.82);
+  border: 1px solid var(--border-brass);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html[data-theme="light"] .keyra-run-loader {
+  background: rgba(252, 249, 242, 0.94);
+}
+
+.keyra-run-avatar {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1.5px solid var(--primary);
+  background: rgba(8, 12, 22, 0.9);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  animation: keyraFloat 1.6s ease-in-out infinite;
+}
+
+.keyra-run-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.keyra-run-track {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.keyra-run-streak {
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  animation: keyraStreak 1.15s ease-in-out infinite;
+}
+
+/* ---------- Siri-Style Floating J.A.R.V.I.S. Voice Pop-Up ---------- */
+@keyframes siriSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes siriBreathe {
+  0%, 100% { transform: scale(0.95); opacity: 0.85; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
+.jarvis-siri-overlay {
+  position: fixed;
+  bottom: 1.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 2rem));
+  z-index: 120;
+  pointer-events: auto;
+}
+
+.jarvis-siri-card {
+  border-radius: 26px;
+  padding: 1.05rem 1.2rem;
+  background: rgba(9, 14, 24, 0.92);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid var(--border-brass);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.56), 0 0 36px rgba(212, 162, 76, 0.16), var(--glass-highlight);
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+html[data-theme="light"] .jarvis-siri-card {
+  background: rgba(252, 250, 244, 0.95);
+}
+
+.jarvis-siri-orb {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  animation: siriBreathe 2.2s ease-in-out infinite;
+}
+
+.jarvis-siri-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 2.5px;
+  background: conic-gradient(from 0deg, #d4a24c, #63aee8, #34d399, #d4a24c);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: siriSpin 3.2s linear infinite;
+}
+
+.jarvis-siri-bars {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+}
+
+html[data-motion="off"] .keyra-run-avatar,
+html[data-motion="off"] .keyra-run-streak,
+html[data-motion="off"] .jarvis-siri-orb,
+html[data-motion="off"] .jarvis-siri-ring {
+  animation: none;
+}
