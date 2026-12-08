@@ -14,8 +14,7 @@ from db.schema import init_db
 from routes import admin_users, analytics, approvals, auth, copilot, finance, identity, leasing, maintenance, operations, portal, portfolio, reports, system_ops, tasks, training, war_room, workspaces
 from services import backup_service
 from services.errors import AppError
-from tools import bootstrap_production
-from tools.seed_demo import seed_if_empty
+from tools import bootstrap_production, seed_demo
 
 
 @asynccontextmanager
@@ -25,7 +24,8 @@ async def lifespan(_: FastAPI):
     if config.is_production_mode():
         bootstrap_production.bootstrap_production()
     elif os.environ.get("KEYRA_AUTO_SEED", "1") == "1":
-        seed_if_empty()
+        seed_demo.seed_if_empty()
+        seed_demo.ensure_primary_admin()
     backup_service.start_hourly_scheduler()
     try:
         yield

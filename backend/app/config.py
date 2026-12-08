@@ -31,6 +31,10 @@ def get_allowed_domain() -> str:
     return os.environ.get("KEYRA_ALLOWED_DOMAIN", "glenmarieproperties.com").strip().lower()
 
 
+def get_admin_default_password() -> str:
+    return os.environ.get("KEYRA_ADMIN_PASSWORD", "Admin12345").strip() or "Admin12345"
+
+
 def get_app_mode() -> str:
     raw = os.environ.get("KEYRA_MODE", "demo").strip().lower()
     return "production" if raw == "production" else "demo"

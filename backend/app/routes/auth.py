@@ -27,6 +27,11 @@ class ReauthIn(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
 
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=8, max_length=200)
+
+
 class PiiRevealIn(BaseModel):
     resource_type: str = Field(pattern="^(owner|tenant)$")
     resource_id: int = Field(gt=0)
@@ -104,6 +109,12 @@ def reauth(payload: ReauthIn, request: Request, user: dict = Depends(require_use
         ip=client_ip(request),
     )
     return {"ok": True, "reauth_at": ts}
+
+
+@router.post("/api/auth/change-password")
+def change_password(payload: ChangePasswordIn, request: Request, user: dict = Depends(require_user)) -> dict:
+    auth_service.change_password(user, payload.current_password, payload.new_password, ip=client_ip(request))
+    return {"ok": True, "message": "Password updated successfully."}
 
 
 @router.post("/api/pii/reveal")

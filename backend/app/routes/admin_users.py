@@ -24,6 +24,14 @@ class StatusUpdateIn(BaseModel):
     status: str = Field(pattern="^(active|disabled)$")
 
 
+class AppointAdminIn(BaseModel):
+    email: str = Field(min_length=2, max_length=254)
+    name: str = Field(default="", max_length=100)
+    job_title: str = Field(default="System Administrator", max_length=80)
+    password: str = Field(default="", max_length=200)
+    reset_password_if_exists: bool = True
+
+
 @router.get("/users")
 def list_users(_: dict = Depends(require_roles("super_admin", "pmo_manager"))) -> dict:
     return {"users": auth_service.list_users()}
@@ -60,6 +68,23 @@ def update_status(
 ) -> dict:
     user = auth_service.set_user_status(admin, user_id, payload.status, ip=client_ip(request))
     return {"user": user}
+
+
+@router.post("/appoint-admin", status_code=201, dependencies=[Depends(require_stepup)])
+def appoint_admin(
+    payload: AppointAdminIn,
+    request: Request,
+    admin: dict = Depends(require_roles("super_admin")),
+) -> dict:
+    return auth_service.appoint_admin(
+        admin,
+        email=payload.email,
+        name=payload.name,
+        job_title=payload.job_title,
+        password=payload.password,
+        reset_password_if_exists=payload.reset_password_if_exists,
+        ip=client_ip(request),
+    )
 
 
 @router.get("/audit")

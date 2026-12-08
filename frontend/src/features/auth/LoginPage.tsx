@@ -7,7 +7,8 @@ import { useAuth } from "./AuthContext";
 const COMPANY_DOMAIN = "@glenmarieproperties.com";
 
 const DEMO_ACCOUNTS = [
-  { role: "Super Admin", username: "admin" },
+  { role: "Super Admin (Aliff)", username: "aliff.firdaus" },
+  { role: "Super Admin (Demo)", username: "admin" },
   { role: "PMO Manager", username: "pmo" },
   { role: "Leasing Officer", username: "leasing" },
   { role: "Maintenance Tech", username: "maint" },

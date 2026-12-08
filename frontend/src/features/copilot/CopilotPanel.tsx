@@ -862,55 +862,6 @@ export function CopilotPanel({
         )}
       </div>
 
-      {showSlashMenu && slashMatches.length > 0 && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", padding: "0.35rem 0" }}>
-          {slashMatches.map((sc) => (
-            <button
-              key={sc.cmd}
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setInput(sc.example)}
-            >
-              <Terminal size={12} /> <strong className="mono">{sc.cmd}</strong> {sc.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {suggest && (suggest.changed || suggest.suggestions.length > 0) && (
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "0.4rem",
-            alignItems: "center",
-            padding: "0.35rem 0 0.15rem",
-          }}
-        >
-          {suggest.changed && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{ borderColor: "var(--border-brass)", color: "var(--primary)" }}
-              onClick={() => setInput(suggest.corrected)}
-            >
-              <Sparkles size={12} /> Did you mean: &ldquo;{suggest.corrected}&rdquo;?
-            </button>
-          )}
-          {suggest.suggestions.slice(0, 3).map((s) => (
-            <button
-              key={s}
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ fontSize: "0.76rem", border: "1px solid var(--border)" }}
-              onClick={() => setInput(s)}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      )}
-
       {attachments.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
           {attachments.map((att, aIdx) => (
@@ -934,14 +885,70 @@ export function CopilotPanel({
         </div>
       )}
 
-      <form
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault();
-          void sendQuestion(input);
-        }}
-        className="row-actions"
-        style={{ borderTop: "1px solid var(--border)", paddingTop: "0.75rem" }}
-      >
+      <div style={{ position: "relative" }}>
+        {(showSlashMenu && slashMatches.length > 0) || (suggest && (suggest.changed || suggest.suggestions.length > 0)) ? (
+          <div
+            style={{
+              position: "absolute",
+              bottom: "calc(100% + 6px)",
+              left: 0,
+              right: 0,
+              zIndex: 20,
+              background: "var(--surface-solid)",
+              backdropFilter: "var(--glass-blur)",
+              WebkitBackdropFilter: "var(--glass-blur)",
+              border: "1px solid var(--border-brass)",
+              borderRadius: "var(--radius-sm)",
+              padding: "0.45rem 0.6rem",
+              boxShadow: "var(--shadow-lg)",
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "0.35rem",
+              alignItems: "center",
+            }}
+          >
+            {showSlashMenu && slashMatches.map((sc) => (
+              <button
+                key={sc.cmd}
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setInput(sc.example)}
+              >
+                <Terminal size={12} /> <strong className="mono">{sc.cmd}</strong> {sc.label}
+              </button>
+            ))}
+            {!showSlashMenu && suggest?.changed && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ borderColor: "var(--border-brass)", color: "var(--primary)" }}
+                onClick={() => setInput(suggest.corrected)}
+              >
+                <Sparkles size={12} /> Did you mean: &ldquo;{suggest.corrected}&rdquo;?
+              </button>
+            )}
+            {!showSlashMenu && suggest?.suggestions.slice(0, 3).map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ fontSize: "0.76rem", border: "1px solid var(--border)" }}
+                onClick={() => setInput(s)}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <form
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            void sendQuestion(input);
+          }}
+          className="row-actions"
+          style={{ borderTop: "1px solid var(--border)", paddingTop: "0.75rem" }}
+        >
         <input
           ref={fileInputRef}
           type="file"
@@ -998,7 +1005,8 @@ export function CopilotPanel({
             <Send size={15} /> Send
           </button>
         )}
-      </form>
+        </form>
+      </div>
     </div>
   );
 }

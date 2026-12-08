@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ShieldCheck, UserPlus } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import type { AuditEvent, BackupEntry, Role, User } from "../../types";
 import { useAuth } from "../auth/AuthContext";
@@ -22,8 +23,15 @@ export function AdminPage() {
 
   const [roleSelections, setRoleSelections] = useState<Record<number, Role>>({});
   const [error, setError] = useState("");
+  const [adminMsg, setAdminMsg] = useState("");
   const [backupMsg, setBackupMsg] = useState("");
   const [pendingAction, setPendingAction] = useState<{ label: string; run: () => Promise<void> } | null>(null);
+
+  const [appointEmail, setAppointEmail] = useState("");
+  const [appointName, setAppointName] = useState("");
+  const [appointTitle, setAppointTitle] = useState("System Administrator");
+  const [appointPassword, setAppointPassword] = useState("");
+  const [resetPwOnPromote, setResetPwOnPromote] = useState(true);
 
   const usersQ = useQuery({
     queryKey: ["admin-users"],
@@ -116,6 +124,48 @@ export function AdminPage() {
     );
   }
 
+  async function submitAppointAdmin(e: FormEvent) {
+    e.preventDefault();
+    const emailInput = appointEmail.trim();
+    if (!emailInput) return;
+    setAdminMsg("");
+    await runWithStepUp(`Appoint Super Admin (${emailInput})`, async () => {
+      const res = await apiFetch<{ user: User; created: boolean }>("/api/admin/appoint-admin", {
+        method: "POST",
+        body: JSON.stringify({
+          email: emailInput,
+          name: appointName.trim(),
+          job_title: appointTitle.trim() || "System Administrator",
+          password: appointPassword.trim(),
+          reset_password_if_exists: resetPwOnPromote,
+        }),
+      });
+      setAdminMsg(
+        `${res.created ? "Created" : "Promoted"} ${res.user.email} as Super Admin` +
+          (appointPassword.trim() ? " with custom password." : " (default password: Admin12345)."),
+      );
+      setAppointEmail("");
+      setAppointName("");
+      setAppointPassword("");
+    });
+  }
+
+  async function promoteRowToAdmin(target: User) {
+    setAdminMsg("");
+    await runWithStepUp(`Appoint ${target.email} as Super Admin`, async () => {
+      const res = await apiFetch<{ user: User }>("/api/admin/appoint-admin", {
+        method: "POST",
+        body: JSON.stringify({
+          email: target.email,
+          name: target.name,
+          job_title: target.job_title || "System Administrator",
+          reset_password_if_exists: true,
+        }),
+      });
+      setAdminMsg(`Promoted ${res.user.email} to Super Admin (password: Admin12345).`);
+    });
+  }
+
   return (
     <div>
       <div className="page-header">
@@ -127,6 +177,67 @@ export function AdminPage() {
       </div>
 
       {error && <div className="alert-banner" style={{ marginBottom: 16 }}>{error}</div>}
+      {adminMsg && <div className="alert-banner alert-ok" style={{ marginBottom: 16 }}>{adminMsg}</div>}
+
+      {isSuper && (
+        <section className="panel" style={{ marginBottom: 20 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+            <UserPlus size={17} style={{ color: "var(--primary)" }} />
+            <h2 style={{ margin: 0, fontSize: 16 }}>Appoint Another Admin</h2>
+            <span className="badge badge-info" style={{ marginLeft: "auto" }}>
+              <ShieldCheck size={12} /> Step-Up Protected
+            </span>
+          </div>
+          <p className="page-subtitle" style={{ marginBottom: 12 }}>
+            Enter a <code className="mono">@glenmarieproperties.com</code> username or email to create or promote a Super Admin. Leave password blank to assign the standard Admin password (<code className="mono">Admin12345</code>).
+          </p>
+          <form onSubmit={submitAppointAdmin} className="form-grid" style={{ gap: 10 }}>
+            <input
+              className="input"
+              aria-label="Admin email or username"
+              placeholder="Username or email (e.g. farah.admin)"
+              value={appointEmail}
+              onChange={(e) => setAppointEmail(e.target.value)}
+              required
+            />
+            <input
+              className="input"
+              aria-label="Admin full name"
+              placeholder="Full name (optional if existing user)"
+              value={appointName}
+              onChange={(e) => setAppointName(e.target.value)}
+            />
+            <input
+              className="input"
+              aria-label="Admin job title"
+              placeholder="Job title"
+              value={appointTitle}
+              onChange={(e) => setAppointTitle(e.target.value)}
+            />
+            <input
+              type="password"
+              className="input"
+              aria-label="Appointed admin password"
+              placeholder="Leave blank for standard Admin12345"
+              value={appointPassword}
+              onChange={(e) => setAppointPassword(e.target.value)}
+            />
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--muted)" }}>
+              <input
+                type="checkbox"
+                checked={resetPwOnPromote}
+                onChange={(e) => setResetPwOnPromote(e.target.checked)}
+              />
+              Reset existing user password to <code className="mono">Admin12345</code> on promotion
+            </label>
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button type="submit" className="btn btn-primary btn-sm">
+                <UserPlus size={14} /> Appoint Super Admin
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
 
       <section className="panel" style={{ marginBottom: 20 }}>
         <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>Staff Directory & Access Control</h2>
@@ -177,6 +288,15 @@ export function AdminPage() {
                           {u.status === "pending" && (
                             <button type="button" className="btn btn-primary btn-sm" onClick={() => void approveUser(u)}>
                               Approve
+                            </button>
+                          )}
+                          {u.role !== "super_admin" && u.id !== user?.id && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => void promoteRowToAdmin(u)}
+                            >
+                              Appoint Admin
                             </button>
                           )}
                           {u.status !== "pending" && u.id !== user?.id && (

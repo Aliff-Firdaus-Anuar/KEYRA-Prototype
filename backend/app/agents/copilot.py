@@ -589,12 +589,19 @@ def _synthesize_answer(
             lines.append(f"Attached File **{att.get('filename', 'file')}**: {att['summary']}")
 
     if sources:
+        has_action_card = any(c.get("type") != "AttachmentCard" for c in cards)
         top = sources[0]
-        snippet = advanced_rag.extract_focused_passage(top["text"], q_tokens, max_lines=10)
-        lines.append(f"SOP Reference [{top['citation']}] ({top['filename']}): {snippet}")
-        for extra in sources[1:3]:
-            if extra["score"] >= top["score"] * 0.48:
-                snip_x = advanced_rag.extract_focused_passage(extra["text"], q_tokens, max_lines=8)
-                lines.append(f"Additional Reference [{extra['citation']}] ({extra['filename']}): {snip_x}")
+        if has_action_card:
+            snippet = advanced_rag.extract_focused_passage(top["text"], q_tokens, max_lines=4)
+            if len(snippet) > 420:
+                snippet = snippet[:417].rsplit(" ", 1)[0] + "..."
+            lines.append(f"SOP Reference [{top['citation']}] ({top['filename']}): {snippet}")
+        else:
+            snippet = advanced_rag.extract_focused_passage(top["text"], q_tokens, max_lines=10)
+            lines.append(f"SOP Reference [{top['citation']}] ({top['filename']}): {snippet}")
+            for extra in sources[1:3]:
+                if extra["score"] >= top["score"] * 0.48:
+                    snip_x = advanced_rag.extract_focused_passage(extra["text"], q_tokens, max_lines=8)
+                    lines.append(f"Additional Reference [{extra['citation']}] ({extra['filename']}): {snip_x}")
 
     return "\n\n".join(lines) if lines else "Done."

@@ -300,6 +300,90 @@ def set_user_status(admin: dict, target_id: int, status: str, ip: str = "") -> d
         return users_repo.get_by_id(con, target_id)
 
 
+def appoint_admin(
+    admin: dict,
+    *,
+    email: str,
+    name: str = "",
+    job_title: str = "System Administrator",
+    password: str = "",
+    reset_password_if_exists: bool = True,
+    ip: str = "",
+) -> dict:
+    """Create or promote a @glenmarieproperties.com Super Admin (default password Admin12345)."""
+    clean_email = _clean_email(email)
+    raw_pw = (password or "").strip() or config.get_admin_default_password()
+    if len(raw_pw) < 8:
+        raise AppError(422, "Admin password must be at least 8 characters.", "WEAK_PASSWORD")
+    pw_hash = security.hash_password(raw_pw)
+    clean_title = security.sanitize_cell(job_title or "System Administrator").strip()[:80] or "System Administrator"
+
+    with session(write=True) as con:
+        existing = users_repo.get_by_email_with_hash(con, clean_email)
+        created = existing is None
+        if existing is None:
+            fallback_name = clean_email.split("@", 1)[0].replace(".", " ").replace("_", " ").title()
+            clean_name = " ".join((name or fallback_name).split())[:100]
+            if len(clean_name) < 2:
+                raise AppError(422, "Name must be at least 2 characters.", "INVALID_NAME")
+            target_id = users_repo.create_user(
+                con,
+                email=clean_email,
+                name=clean_name,
+                password_hash=pw_hash,
+                role="super_admin",
+                department="management",
+                status="active",
+                job_title=clean_title,
+                approved_by=admin["id"],
+            )
+        else:
+            target_id = int(existing["id"])
+            users_repo.update_user_role_dept(con, user_id=target_id, role="super_admin", department="management")
+            if existing["status"] != "active":
+                users_repo.update_user_status(con, user_id=target_id, status="active")
+            if reset_password_if_exists:
+                users_repo.update_user_password(con, user_id=target_id, password_hash=pw_hash)
+            users_repo.clear_failed_attempts(con, target_id)
+
+        audit_repo.record_audit(
+            con,
+            actor_id=admin["id"],
+            actor_email=admin["email"],
+            action="admin_appointed",
+            resource_type="user",
+            resource_id=target_id,
+            detail_redacted=f"target={clean_email} created={created} role=super_admin",
+            ip=ip,
+        )
+        fresh = users_repo.get_by_id(con, target_id)
+
+    event_bus.publish("security_event", {"kind": "admin_appointed", "target": clean_email})
+    return {"user": fresh, "created": created}
+
+
+def change_password(actor: dict, current_password: str, new_password: str, ip: str = "") -> None:
+    """Allow authenticated user to rotate their own password safely."""
+    if len(new_password or "") < 8:
+        raise AppError(422, "New password must be at least 8 characters.", "WEAK_PASSWORD")
+    pw_hash = security.hash_password(new_password)
+    with session(write=True) as con:
+        row = users_repo.get_by_email_with_hash(con, actor["email"])
+        if not row or not security.verify_password(current_password or "", row["password_hash"]):
+            raise AppError(401, "Current password is incorrect.", "INVALID_PASSWORD")
+        users_repo.update_user_password(con, user_id=actor["id"], password_hash=pw_hash)
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="password_changed",
+            resource_type="user",
+            resource_id=actor["id"],
+            detail_redacted="self_service=1",
+            ip=ip,
+        )
+
+
 def reveal_pii(actor: dict, resource_type: str, resource_id: int, field: str, reason: str, ip: str = "") -> dict:
     if actor["role"] not in PII_REVEAL_ROLES:
         raise AppError(403, "Your role is not permitted to reveal protected PII.", "FORBIDDEN")

@@ -128,6 +128,10 @@ def update_user_status(con: sqlite3.Connection, *, user_id: int, status: str) ->
     con.execute("UPDATE users SET status = ? WHERE id = ?", (status, user_id))
 
 
+def update_user_password(con: sqlite3.Connection, *, user_id: int, password_hash: str) -> None:
+    con.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
+
+
 def touch_last_login(con: sqlite3.Connection, user_id: int) -> None:
     con.execute("UPDATE users SET last_login = ? WHERE id = ?", (time.time(), user_id))
 
