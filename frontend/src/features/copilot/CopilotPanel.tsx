@@ -51,10 +51,72 @@ interface CapabilitiesResponse {
   slash_commands: Array<{ cmd: string; label: string; example: string }>;
 }
 
-const QUIET_STARTERS = [
-  { label: "Portfolio KPIs (/kpi)", prompt: "/kpi" },
-  { label: "Unit A-08-02 Deposit", prompt: "Unit A-08-02 deposit refund & arrears" },
-  { label: "Renovation Hacking SOP", prompt: "What are the renovation deposit and hacking hours?" },
+type AgentModeKey = "auto" | "data_tools" | "sop_only";
+
+const MODE_META: Record<AgentModeKey, { label: string; short: string }> = {
+  auto: {
+    label: "Chat",
+    short: "All-in-one — blends live Glenmarie property records with verified SOPs.",
+  },
+  data_tools: {
+    label: "Task",
+    short: "Live actions & tools — runs KPIs, deposit calcs, lease radar & /task drafts.",
+  },
+  sop_only: {
+    label: "SOP",
+    short: "Policy only — searches approved Glenmarie SOP manuals via offline RAG.",
+  },
+};
+
+const STARTER_CARDS: Array<{
+  mode: AgentModeKey;
+  badge: string;
+  title: string;
+  hint: string;
+  prompt: string;
+}> = [
+  {
+    mode: "auto",
+    badge: "CHAT",
+    title: "Unit A-08-02 Deposit & Arrears",
+    hint: "Check held deposits & arrears",
+    prompt: "Unit A-08-02 deposit refund & arrears",
+  },
+  {
+    mode: "auto",
+    badge: "CHAT",
+    title: "90-Day Expiring Leases",
+    hint: "Upcoming renewals & refund radar",
+    prompt: "/expiring",
+  },
+  {
+    mode: "data_tools",
+    badge: "TASK",
+    title: "Live Portfolio KPI Snapshot",
+    hint: "Occupancy, rent roll & SLA pulse",
+    prompt: "/kpi",
+  },
+  {
+    mode: "data_tools",
+    badge: "TASK",
+    title: "Draft Maintenance Task",
+    hint: "Create a Task Hub card via /task",
+    prompt: "/task Inspect Tower A chiller SLA #maintenance !high @tomorrow",
+  },
+  {
+    mode: "sop_only",
+    badge: "SOP",
+    title: "Renovation & Hacking Hours",
+    hint: "Deposits, fees & permitted hours",
+    prompt: "What are the renovation deposit and hacking hours?",
+  },
+  {
+    mode: "sop_only",
+    badge: "SOP",
+    title: "Termination & Refund Timeline",
+    hint: "60-day notice & 30-day refund rules",
+    prompt: "What is the termination notice period and deposit refund timeline?",
+  },
 ];
 
 export function CopilotPanel({
@@ -315,7 +377,10 @@ export function CopilotPanel({
     return null;
   }
 
-  async function sendQuestion(qText: string, options?: { speakAfter?: boolean; overridePersona?: CopilotPersona }) {
+  async function sendQuestion(
+    qText: string,
+    options?: { speakAfter?: boolean; overridePersona?: CopilotPersona; overrideMode?: AgentModeKey },
+  ) {
     const q = qText.trim();
     if (!q || busy) return;
     stopSpeaking();
@@ -326,6 +391,7 @@ export function CopilotPanel({
     setBusy(true);
 
     const activePersona = options?.overridePersona ?? persona;
+    const activeMode = options?.overrideMode ?? agentMode;
     const activeAttachments = [...attachments];
     setAttachments([]);
     const userIdx = turns.length;
@@ -353,7 +419,7 @@ export function CopilotPanel({
         body: JSON.stringify({
           question: q,
           conversation_id: activeConvId,
-          mode: agentMode,
+          mode: activeMode,
           persona: activePersona,
           model: activeModel || undefined,
           attachments: activeAttachments,
@@ -896,6 +962,7 @@ export function CopilotPanel({
           <button
             type="button"
             className="copilot-mode-pill"
+            title={MODE_META.auto.short}
             aria-pressed={agentMode === "auto"}
             onClick={() => setAgentMode("auto")}
           >
@@ -904,6 +971,7 @@ export function CopilotPanel({
           <button
             type="button"
             className="copilot-mode-pill"
+            title={MODE_META.data_tools.short}
             aria-pressed={agentMode === "data_tools"}
             onClick={() => setAgentMode("data_tools")}
           >
@@ -912,11 +980,16 @@ export function CopilotPanel({
           <button
             type="button"
             className="copilot-mode-pill"
+            title={MODE_META.sop_only.short}
             aria-pressed={agentMode === "sop_only"}
             onClick={() => setAgentMode("sop_only")}
           >
             SOP
           </button>
+        </div>
+        <div className="copilot-mode-caption" role="status" aria-live="polite">
+          <span className="copilot-mode-dot" aria-hidden="true" />
+          <span>{MODE_META[agentMode].short}</span>
         </div>
       </div>
     );
@@ -1017,8 +1090,8 @@ export function CopilotPanel({
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            gap: "1rem",
-            padding: "1rem 0.5rem 2rem",
+            gap: "0.78rem",
+            padding: "0.5rem 0.5rem 1.15rem",
           }}
         >
           <div className="copilot-hero-robot">
@@ -1029,7 +1102,7 @@ export function CopilotPanel({
             <h1
               style={{
                 margin: 0,
-                fontSize: "2.2rem",
+                fontSize: "2.05rem",
                 fontWeight: 400,
                 letterSpacing: "-0.02em",
                 color: "var(--text-strong)",
@@ -1037,25 +1110,39 @@ export function CopilotPanel({
             >
               How can KEYRA help today?
             </h1>
-            <p style={{ margin: "0.35rem auto 0", color: "var(--muted)", fontSize: "0.88rem", maxWidth: "50ch" }}>
+            <p style={{ margin: "0.28rem auto 0", color: "var(--muted)", fontSize: "0.86rem", maxWidth: "50ch" }}>
               Offline SOPs, live Glenmarie unit ledgers, and voice commands — RM 0 cloud.
             </p>
           </div>
 
           {renderComposerBlock(680)}
 
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0.45rem", marginTop: "0.15rem" }}>
-            {QUIET_STARTERS.map((s) => (
-              <button
-                key={s.prompt}
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ borderRadius: "999px", border: "1px solid var(--border)", fontSize: "0.76rem", color: "var(--muted)" }}
-                onClick={() => void sendQuestion(s.prompt)}
-              >
-                {s.label}
-              </button>
-            ))}
+          <div className="copilot-starter-grid" aria-label="Suggested Prompts">
+            {STARTER_CARDS.map((card) => {
+              const isModeActive = card.mode === agentMode;
+              return (
+                <button
+                  key={card.title}
+                  type="button"
+                  className={`copilot-starter-card${isModeActive ? " copilot-starter-card--active" : ""}`}
+                  onClick={() => {
+                    setAgentMode(card.mode);
+                    void sendQuestion(card.prompt, { overrideMode: card.mode });
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.45rem", width: "100%" }}>
+                    <span className="copilot-starter-tag mono">{card.badge}</span>
+                    <Sparkles size={12} style={{ color: "var(--primary)", opacity: isModeActive ? 1 : 0.72 }} />
+                  </div>
+                  <strong style={{ fontSize: "0.82rem", color: "var(--text-strong)", lineHeight: 1.28 }}>
+                    {card.title}
+                  </strong>
+                  <span style={{ fontSize: "0.73rem", color: "var(--muted)", lineHeight: 1.3 }}>
+                    {card.hint}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       ) : (
