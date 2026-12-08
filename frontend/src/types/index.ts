@@ -455,6 +455,7 @@ export interface CopilotModelOption {
   id: string;
   label: string;
   tier: string;
+  description?: string;
   available: boolean;
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Check, Copy, Cpu, FileSearch, FolderOpen, GraduationCap, Mic, Paperclip, Plus,
+  Check, ChevronDown, Copy, Cpu, FileSearch, FolderOpen, GraduationCap, Mic, Paperclip, Plus,
   RotateCcw, Send, ShieldCheck, Sparkles, Square, Terminal, ThumbsDown, ThumbsUp, Upload,
   Volume2, Wrench, X,
 } from "lucide-react";
@@ -109,6 +109,7 @@ export function CopilotPanel({
 
   const [siriOpen, setSiriOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
   const [showToolsTray, setShowToolsTray] = useState(false);
   const [input, setInput] = useState("");
@@ -141,15 +142,16 @@ export function CopilotPanel({
 
   const caps = capQ.data;
   const modelOptions: CopilotModelOption[] = caps?.available_models ?? [
-    { id: "gemma4:e2b", label: "Gemma 4 E2B", tier: "Fast · Vision", available: Boolean(caps?.ollama_online) },
-    { id: "qwen3:8b", label: "Qwen 3 8B", tier: "EN / BM Reasoning", available: Boolean(caps?.ollama_online) },
-    { id: "gpt-oss:20b", label: "GPT-OSS 20B", tier: "Deep Executive", available: Boolean(caps?.ollama_online) },
-    { id: "offline_rag", label: "Offline RAG v4", tier: "Instant · No LLM", available: true },
+    { id: "gemma4:e2b", label: "Gemma 4 E2B", tier: "Fast", description: "Quick answers & vision — fastest response", available: Boolean(caps?.ollama_online) },
+    { id: "qwen3:8b", label: "Qwen 3 8B", tier: "Everyday", description: "Balanced EN / BM reasoning for everyday tasks", available: Boolean(caps?.ollama_online) },
+    { id: "gpt-oss:20b", label: "GPT-OSS 20B", tier: "Detailed · Slower", description: "Thorough, detailed analysis — takes longer", available: Boolean(caps?.ollama_online) },
+    { id: "offline_rag", label: "Offline RAG v4", tier: "Instant", description: "Direct SOP & live ledger lookup — no LLM wait", available: true },
   ];
   const resolvedDefaultModel = caps?.ollama_online
     ? (modelOptions.find((m) => m.id === caps.chat_model && m.available)?.id ?? modelOptions.find((m) => m.available)?.id ?? "offline_rag")
     : "offline_rag";
   const activeModel = selectedModel || resolvedDefaultModel;
+  const activeModelOption = modelOptions.find((m) => m.id === activeModel) ?? modelOptions[0];
 
   useEffect(() => {
     setActiveConvId(conversationId);
@@ -172,6 +174,7 @@ export function CopilotPanel({
         setSiriOpen((v) => !v);
       } else if (e.key === "Escape") {
         setPlusOpen(false);
+        setModelMenuOpen(false);
         setShowToolsTray(false);
       }
     }
@@ -317,6 +320,7 @@ export function CopilotPanel({
     if (!q || busy) return;
     stopSpeaking();
     setPlusOpen(false);
+    setModelMenuOpen(false);
     setSuggest(null);
     setError("");
     setBusy(true);
@@ -696,7 +700,10 @@ export function CopilotPanel({
               className="btn btn-ghost btn-sm"
               style={{ borderRadius: "50%", width: 34, height: 34, padding: 0, justifyContent: "center" }}
               disabled={uploadingFile || busy}
-              onClick={() => setPlusOpen((v) => !v)}
+              onClick={() => {
+                setModelMenuOpen(false);
+                setPlusOpen((v) => !v);
+              }}
               title="Add files, MCP tools, or commands"
               aria-label="Add files or tools"
             >
@@ -717,27 +724,143 @@ export function CopilotPanel({
               onChange={(e) => setInput(e.target.value)}
               disabled={busy}
             />
-            <select
-              aria-label="AI Model"
-              value={activeModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-              title="Choose local offline AI model"
-              style={{
-                width: "auto",
-                maxWidth: "11.5rem",
-                fontSize: "0.76rem",
-                padding: "0.26rem 0.55rem",
-                borderRadius: "999px",
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid var(--border)",
-              }}
-            >
-              {modelOptions.map((m) => (
-                <option key={m.id} value={m.id} disabled={!m.available}>
-                  {m.label}{m.available ? "" : " (Offline)"}
-                </option>
-              ))}
-            </select>
+            <div style={{ position: "relative" }}>
+              <button
+                type="button"
+                aria-label="AI Model"
+                aria-expanded={modelMenuOpen}
+                className="btn btn-ghost btn-sm"
+                title={activeModelOption?.description || "Choose local offline AI model"}
+                onClick={() => {
+                  setPlusOpen(false);
+                  setModelMenuOpen((v) => !v);
+                }}
+                style={{
+                  borderRadius: "999px",
+                  background: "rgba(255,255,255,0.06)",
+                  border: "1px solid var(--border)",
+                  padding: "0.28rem 0.62rem",
+                  fontSize: "0.76rem",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.38rem",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                <span style={{ fontWeight: 600, color: "var(--text-strong)" }}>
+                  {activeModelOption?.label ?? activeModel}
+                </span>
+                {activeModelOption?.tier && (
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: "0.66rem",
+                      color: "var(--primary)",
+                      padding: "0.06rem 0.36rem",
+                      borderRadius: "999px",
+                      background: "rgba(212, 162, 76, 0.14)",
+                      border: "1px solid var(--border-brass)",
+                    }}
+                  >
+                    {activeModelOption.tier}
+                  </span>
+                )}
+                <ChevronDown size={13} style={{ color: "var(--muted)" }} />
+              </button>
+
+              {modelMenuOpen && (
+                <div
+                  className="copilot-popover"
+                  role="listbox"
+                  aria-label="Select AI Model"
+                  style={{
+                    position: "absolute",
+                    bottom: "calc(100% + 10px)",
+                    right: 0,
+                    width: "min(330px, 88vw)",
+                    zIndex: 35,
+                    padding: "0.5rem",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.25rem",
+                  }}
+                >
+                  <div
+                    className="mono"
+                    style={{
+                      fontSize: "0.68rem",
+                      color: "var(--muted)",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.05em",
+                      padding: "0.2rem 0.45rem",
+                    }}
+                  >
+                    Choose Offline AI Model
+                  </div>
+                  {modelOptions.map((m) => {
+                    const selected = m.id === activeModel;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        disabled={!m.available}
+                        onClick={() => {
+                          setSelectedModel(m.id);
+                          setModelMenuOpen(false);
+                        }}
+                        className="btn btn-ghost btn-sm"
+                        style={{
+                          width: "100%",
+                          height: "auto",
+                          padding: "0.48rem 0.58rem",
+                          borderRadius: "12px",
+                          display: "flex",
+                          alignItems: "flex-start",
+                          justifyContent: "space-between",
+                          gap: "0.5rem",
+                          textAlign: "left",
+                          background: selected ? "rgba(212, 162, 76, 0.12)" : "transparent",
+                          border: selected ? "1px solid var(--border-brass)" : "1px solid transparent",
+                          opacity: m.available ? 1 : 0.48,
+                        }}
+                      >
+                        <span style={{ display: "flex", flexDirection: "column", gap: "0.14rem", minWidth: 0 }}>
+                          <span style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                            <strong style={{ fontSize: "0.8rem", color: "var(--text-strong)" }}>
+                              {m.label}
+                            </strong>
+                            <span
+                              className="mono"
+                              style={{
+                                fontSize: "0.66rem",
+                                color: m.tier.includes("Detailed") ? "var(--warn)" : "var(--primary)",
+                                padding: "0.05rem 0.38rem",
+                                borderRadius: "999px",
+                                background: "rgba(255,255,255,0.06)",
+                                border: "1px solid var(--border)",
+                              }}
+                            >
+                              {m.tier}
+                            </span>
+                            {!m.available && (
+                              <span style={{ fontSize: "0.68rem", color: "var(--muted)" }}>(Offline)</span>
+                            )}
+                          </span>
+                          {m.description && (
+                            <span style={{ fontSize: "0.73rem", color: "var(--muted)", whiteSpace: "normal", lineHeight: 1.32 }}>
+                              {m.description}
+                            </span>
+                          )}
+                        </span>
+                        {selected && <Check size={14} style={{ color: "var(--primary)", flexShrink: 0, marginTop: "0.15rem" }} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
             <button
               type="button"
               className="btn btn-sm"

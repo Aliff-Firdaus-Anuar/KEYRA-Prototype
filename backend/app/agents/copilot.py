@@ -29,10 +29,10 @@ _SLASH_COMMANDS = [
 ]
 
 
-_MODEL_LABELS: dict[str, tuple[str, str]] = {
-    "gemma4:e2b": ("Gemma 4 E2B", "Fast · Vision"),
-    "qwen3:8b": ("Qwen 3 8B", "EN / BM Reasoning"),
-    "gpt-oss:20b": ("GPT-OSS 20B", "Deep Executive"),
+_MODEL_LABELS: dict[str, tuple[str, str, str]] = {
+    "gemma4:e2b": ("Gemma 4 E2B", "Fast", "Quick answers & vision — fastest response"),
+    "qwen3:8b": ("Qwen 3 8B", "Everyday", "Balanced EN / BM reasoning for everyday tasks"),
+    "gpt-oss:20b": ("GPT-OSS 20B", "Detailed · Slower", "Thorough, detailed analysis — takes longer"),
 }
 _PRESET_MODEL_ORDER = ("gemma4:e2b", "qwen3:8b", "gpt-oss:20b")
 
@@ -43,13 +43,19 @@ def _build_available_models(online: bool) -> list[dict]:
         installed = ollama_client.list_chat_models(timeout=0.6)
         ordered = [m for m in _PRESET_MODEL_ORDER if m in installed] + [m for m in installed if m not in _PRESET_MODEL_ORDER]
         for tag in ordered:
-            label, tier = _MODEL_LABELS.get(tag, (tag, "Local Ollama"))
-            models.append({"id": tag, "label": label, "tier": tier, "available": True})
+            label, tier, desc = _MODEL_LABELS.get(tag, (tag, "Local Ollama", "Installed local Ollama model"))
+            models.append({"id": tag, "label": label, "tier": tier, "description": desc, "available": True})
     else:
         for tag in _PRESET_MODEL_ORDER:
-            label, tier = _MODEL_LABELS[tag]
-            models.append({"id": tag, "label": label, "tier": tier, "available": False})
-    models.append({"id": "offline_rag", "label": "Offline RAG v4", "tier": "Instant · No LLM", "available": True})
+            label, tier, desc = _MODEL_LABELS[tag]
+            models.append({"id": tag, "label": label, "tier": tier, "description": desc, "available": False})
+    models.append({
+        "id": "offline_rag",
+        "label": "Offline RAG v4",
+        "tier": "Instant",
+        "description": "Direct SOP & live ledger lookup — no LLM wait",
+        "available": True,
+    })
     return models
 
 
