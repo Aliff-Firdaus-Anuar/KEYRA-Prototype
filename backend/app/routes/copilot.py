@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from agents import copilot, tools
 from routes.deps import client_ip, require_roles, require_stepup, require_user
-from services import voice_service
+from services import chat_file_service, voice_service
 from services.rag import rag_service, suggest_service
 
 router = APIRouter(tags=["copilot"])
@@ -15,11 +16,26 @@ _LEASE_EXTRACTORS = ("super_admin", "pmo_manager", "leasing_officer")
 _DEFECT_TRIAGERS = ("super_admin", "pmo_manager", "maintenance_tech", "front_desk")
 
 
+class ChatAttachmentIn(BaseModel):
+    filename: str = Field(min_length=1, max_length=160)
+    category: str = Field(default="document", max_length=32)
+    summary: str = Field(default="", max_length=400)
+    extracted_text: str = Field(default="", max_length=6500)
+
+
 class ChatIn(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: int | None = Field(default=None, gt=0)
     context_unit_id: int | None = Field(default=None, gt=0)
     mode: str = Field(default="auto", pattern="^(auto|sop_only|data_tools)$")
+    persona: str = Field(default="executive", pattern="^(executive|jarvis|friendly_my)$")
+    attachments: list[ChatAttachmentIn] = Field(default_factory=list, max_length=5)
+
+
+class VoiceSpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1200)
+    persona: str = Field(default="jarvis", pattern="^(executive|jarvis|friendly_my)$")
+    lang: str = Field(default="en", pattern="^(en|ms)$")
 
 
 class FeedbackIn(BaseModel):
@@ -70,8 +86,46 @@ def chat(payload: ChatIn, request: Request, actor: dict = Depends(require_user))
         conversation_id=payload.conversation_id,
         context_unit_id=payload.context_unit_id,
         mode=payload.mode,
+        persona=payload.persona,
+        attachments=[a.model_dump() for a in payload.attachments],
         ip=client_ip(request),
     )
+
+
+@router.post("/api/copilot/chat/stream")
+def chat_stream(payload: ChatIn, request: Request, actor: dict = Depends(require_user)) -> StreamingResponse:
+    gen = copilot.stream_chat(
+        question=payload.question,
+        actor=actor,
+        conversation_id=payload.conversation_id,
+        context_unit_id=payload.context_unit_id,
+        mode=payload.mode,
+        persona=payload.persona,
+        attachments=[a.model_dump() for a in payload.attachments],
+        ip=client_ip(request),
+    )
+    return StreamingResponse(
+        gen,
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/api/copilot/chat-upload")
+async def chat_upload(
+    file: UploadFile = File(...),
+    _: dict = Depends(require_user),
+) -> dict:
+    content = await file.read()
+    return {"attachment": chat_file_service.parse_chat_attachment(file.filename or "upload.txt", content)}
+
+
+@router.post("/api/copilot/voice-speak")
+def voice_speak(
+    payload: VoiceSpeakIn,
+    _: dict = Depends(require_user),
+) -> dict:
+    return voice_service.synthesize_speech_wav(payload.text, persona=payload.persona, lang=payload.lang)
 
 
 @router.post("/api/copilot/feedback", status_code=201)

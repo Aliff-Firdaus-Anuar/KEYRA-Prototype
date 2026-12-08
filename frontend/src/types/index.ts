@@ -449,6 +449,27 @@ export interface BackupEntry {
   created_at: number;
 }
 
+export type CopilotPersona = "executive" | "jarvis" | "friendly_my";
+
+export interface QueryNormalization {
+  original: string;
+  normalized: string;
+  changed: boolean;
+  detected_style: string;
+  notes: string[];
+  unit_code?: string | null;
+}
+
+export interface ChatAttachment {
+  filename: string;
+  file_ext?: string;
+  category: string;
+  size_bytes?: number;
+  sha256_short?: string;
+  summary: string;
+  extracted_text: string;
+}
+
 export interface AiCard {
   type:
     | "Unit360Card"
@@ -459,7 +480,8 @@ export interface AiCard {
     | "PortfolioKpiCard"
     | "LeaseRadarCard"
     | "SecurityPulseCard"
-    | "TaskDraftCard";
+    | "TaskDraftCard"
+    | "AttachmentCard";
   [key: string]: unknown;
 }
 
@@ -492,6 +514,9 @@ export interface CopilotChatResponse {
   contextualized?: boolean;
   agent_steps?: AgentStep[];
   follow_ups?: string[];
+  normalization?: QueryNormalization;
+  persona?: CopilotPersona;
+  speech_text?: string;
   lang: "en" | "ms";
   tools_called: string[];
   latency_ms: number;

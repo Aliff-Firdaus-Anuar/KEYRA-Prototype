@@ -1,10 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy, Cpu, GraduationCap, Mic, MicOff, RotateCcw, Send, Sparkles, Terminal, ThumbsDown, ThumbsUp, Wrench } from "lucide-react";
-import { apiFetch, ApiError } from "../../api/client";
-import type { AgentStep, AiCard, CopilotChatResponse, RagSource } from "../../types";
+import {
+  Check, Copy, Cpu, GraduationCap, Mic, MicOff, Paperclip, RotateCcw,
+  Send, Sparkles, Square, Terminal, ThumbsDown, ThumbsUp, Volume2, VolumeX, Wrench, X,
+} from "lucide-react";
+import { apiFetch, ApiError, getCsrfToken } from "../../api/client";
+import type {
+  AgentStep, AiCard, ChatAttachment, CopilotChatResponse, CopilotPersona, QueryNormalization, RagSource,
+} from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { InteractiveAiCards } from "../../components/InteractiveAiCards";
+import { JarvisVoiceOrb, type JarvisOrbState } from "../../components/JarvisVoiceOrb";
 import { RichMarkdown } from "../../components/RichMarkdown";
 
 export interface ChatTurn {
@@ -19,6 +25,10 @@ export interface ChatTurn {
   contextualized?: boolean;
   agent_steps?: AgentStep[];
   follow_ups?: string[];
+  normalization?: QueryNormalization;
+  persona?: CopilotPersona;
+  speech_text?: string;
+  streaming?: boolean;
 }
 
 interface CapabilitiesResponse {
@@ -28,13 +38,15 @@ interface CapabilitiesResponse {
   documents_total: number;
   chunks_total: number;
   approved_training_pairs: number;
+  voice_tts_engine?: string;
+  personas?: CopilotPersona[];
   mcp_tools: Array<{ name: string; scope: string; description: string; sample_prompt: string }>;
   slash_commands: Array<{ cmd: string; label: string; example: string }>;
 }
 
 const STARTER_PROMPTS = [
   { title: "Portfolio KPIs", prompt: "/kpi" },
-  { title: "Escrow & Arrears", prompt: "Unit A-08-02 deposit refund & arrears" },
+  { title: "Manglish Check", prompt: "eh bro unit a0802 punye depo bape lg? tgkkan jap" },
   { title: "BM Emergency Triage", prompt: "Paip bocor Unit A-12-03" },
   { title: "Fire & Lift SOP", prompt: "Where are the fire assembly points and lift entrapment procedure?" },
 ];
@@ -54,11 +66,17 @@ export function CopilotPanel({
   const [turns, setTurns] = useState<ChatTurn[]>(initialTurns ?? []);
   const [activeConvId, setActiveConvId] = useState<number | null>(conversationId);
   const [agentMode, setAgentMode] = useState<"auto" | "sop_only" | "data_tools">("auto");
+  const [persona, setPersona] = useState<CopilotPersona>("executive");
+  const [jarvisAutoSpeak, setJarvisAutoSpeak] = useState(false);
+  const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
   const [showToolsTray, setShowToolsTray] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceLang, setVoiceLang] = useState<"en-MY" | "ms-MY">("en-MY");
+  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState("");
   const [rated, setRated] = useState<Record<number, number>>({});
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
@@ -72,6 +90,10 @@ export function CopilotPanel({
   const [trainedIndices, setTrainedIndices] = useState<Record<number, string>>({});
 
   const recRef = useRef<{ stop: () => void } | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const capQ = useQuery({
     queryKey: ["copilot-capabilities"],
@@ -88,6 +110,10 @@ export function CopilotPanel({
       setTurns(initialTurns);
     }
   }, [initialTurns]);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+  }, [turns.length, busy]);
 
   useEffect(() => {
     const trimmed = input.trim();
@@ -112,6 +138,68 @@ export function CopilotPanel({
     };
   }, [input, busy]);
 
+  function stopSpeaking() {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingIdx(null);
+  }
+
+  async function speakReply(rawText: string, lang: "en" | "ms", idx: number) {
+    if (speakingIdx === idx) {
+      stopSpeaking();
+      return;
+    }
+    stopSpeaking();
+    setSpeakingIdx(idx);
+    try {
+      const res = await apiFetch<{
+        engine: string;
+        audio_b64: string | null;
+        mime: string | null;
+        speech_text: string;
+        voice_hint: { lang: string; rate: number; pitch: number };
+      }>("/api/copilot/voice-speak", {
+        method: "POST",
+        body: JSON.stringify({ text: rawText.slice(0, 1150), persona, lang }),
+      });
+
+      if (res.audio_b64 && res.mime) {
+        const audio = new Audio(`data:${res.mime};base64,${res.audio_b64}`);
+        audioRef.current = audio;
+        audio.onended = () => setSpeakingIdx(null);
+        audio.onerror = () => setSpeakingIdx(null);
+        await audio.play();
+        return;
+      }
+
+      if ("speechSynthesis" in window) {
+        const utter = new SpeechSynthesisUtterance(res.speech_text);
+        const voices = window.speechSynthesis.getVoices();
+        const preferred = voices.find((v) =>
+          persona === "jarvis"
+            ? /en[-_]gb/i.test(v.lang) && /(george|daniel|ryan|arthur|libby|male)/i.test(v.name)
+            : v.lang.toLowerCase().startsWith(res.voice_hint.lang.slice(0, 2).toLowerCase()),
+        ) || voices.find((v) => v.lang.toLowerCase().startsWith(res.voice_hint.lang.slice(0, 2).toLowerCase()));
+        if (preferred) utter.voice = preferred;
+        utter.lang = res.voice_hint.lang;
+        utter.rate = res.voice_hint.rate;
+        utter.pitch = res.voice_hint.pitch;
+        utter.onend = () => setSpeakingIdx(null);
+        utter.onerror = () => setSpeakingIdx(null);
+        window.speechSynthesis.speak(utter);
+        return;
+      }
+      setSpeakingIdx(null);
+    } catch {
+      setSpeakingIdx(null);
+    }
+  }
+
   function toggleVoice() {
     if (listening) {
       recRef.current?.stop();
@@ -120,36 +208,35 @@ export function CopilotPanel({
     }
     const w = window as unknown as {
       SpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
+        lang: string; interimResults: boolean;
         onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onerror: () => void;
-        onend: () => void;
-        start: () => void;
-        stop: () => void;
+        onerror: () => void; onend: () => void; start: () => void; stop: () => void;
       };
       webkitSpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
+        lang: string; interimResults: boolean;
         onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onerror: () => void;
-        onend: () => void;
-        start: () => void;
-        stop: () => void;
+        onerror: () => void; onend: () => void; start: () => void; stop: () => void;
       };
     };
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRec) {
-      setError("Live voice dictation requires Chrome or Edge Web Speech support; please type your question below.");
+      setError("Live microphone dictation requires Chrome or Edge Web Speech support; you can also upload audio clips directly.");
       return;
     }
+    stopSpeaking();
     setError("");
     const rec = new SpeechRec();
     rec.lang = voiceLang;
     rec.interimResults = false;
     rec.onresult = (ev) => {
       const text = ev.results?.[0]?.[0]?.transcript || "";
-      if (text) setInput((prev) => (prev ? `${prev} ${text}` : text));
+      if (text) {
+        if (jarvisAutoSpeak) {
+          void sendQuestion(text);
+        } else {
+          setInput((prev) => (prev ? `${prev} ${text}` : text));
+        }
+      }
     };
     rec.onerror = () => setListening(false);
     rec.onend = () => setListening(false);
@@ -158,45 +245,174 @@ export function CopilotPanel({
     rec.start();
   }
 
+  async function handleFilesUpload(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    setError("");
+    setUploadingFile(true);
+    try {
+      const uploaded: ChatAttachment[] = [];
+      for (const f of Array.from(fileList).slice(0, 5)) {
+        const fd = new FormData();
+        fd.append("file", f);
+        const res = await apiFetch<{ attachment: ChatAttachment }>("/api/copilot/chat-upload", {
+          method: "POST",
+          body: fd,
+        });
+        uploaded.push(res.attachment);
+      }
+      setAttachments((prev) => [...prev, ...uploaded].slice(0, 5));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not process attached file.");
+    } finally {
+      setUploadingFile(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  function applySseEvent(eventType: string, payloadStr: string, assistantIndex: number): CopilotChatResponse | null {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(payloadStr) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+    if (eventType === "step") {
+      const step = parsed as unknown as AgentStep;
+      setTurns((prev) => prev.map((t, i) => (i === assistantIndex ? { ...t, agent_steps: [...(t.agent_steps ?? []), step] } : t)));
+      return null;
+    }
+    if (eventType === "delta") {
+      const tok = String(parsed.token ?? "");
+      setTurns((prev) => prev.map((t, i) => (i === assistantIndex ? { ...t, content: `${t.content}${tok}` } : t)));
+      return null;
+    }
+    if (eventType === "done") {
+      return parsed as unknown as CopilotChatResponse;
+    }
+    return null;
+  }
+
   async function sendQuestion(qText: string) {
     const q = qText.trim();
     if (!q || busy) return;
+    stopSpeaking();
     setError("");
     setBusy(true);
-    setTurns((prev) => [...prev, { role: "user", content: q }]);
+
+    const activeAttachments = [...attachments];
+    setAttachments([]);
+    const userIdx = turns.length;
+    const assistantIdx = userIdx + 1;
+    setTurns((prev) => [
+      ...prev,
+      { role: "user", content: q },
+      { role: "assistant", content: "", agent_steps: [], persona, streaming: true },
+    ]);
     setInput("");
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
-      const res = await apiFetch<CopilotChatResponse>("/api/copilot/chat", {
+      const csrf = getCsrfToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (csrf) headers["X-CSRF-Token"] = csrf;
+
+      const res = await fetch("/api/copilot/chat/stream", {
         method: "POST",
+        credentials: "same-origin",
+        headers,
+        signal: controller.signal,
         body: JSON.stringify({
           question: q,
           conversation_id: activeConvId,
           mode: agentMode,
+          persona,
+          attachments: activeAttachments,
         }),
       });
-      if (!activeConvId) {
-        setActiveConvId(res.conversation_id);
-        onConversationCreated?.(res.conversation_id);
+
+      if (!res.ok || !res.body) {
+        const errTxt = await res.text();
+        let msg = "Copilot streaming failed.";
+        try {
+          const parsedErr = JSON.parse(errTxt) as { detail?: string };
+          if (parsedErr.detail) msg = String(parsedErr.detail);
+        } catch {
+          if (errTxt) msg = errTxt;
+        }
+        throw new ApiError(res.status, msg);
       }
-      setTurns((prev) => [
-        ...prev,
-        {
-          id: res.message_id,
-          role: "assistant",
-          content: res.content,
-          cards: res.cards,
-          sources: res.sources,
-          abstained: res.abstained,
-          cache_hit: res.cache_hit,
-          rag_engine: res.rag_engine,
-          contextualized: res.contextualized,
-          agent_steps: res.agent_steps,
-          follow_ups: res.follow_ups,
-        },
-      ]);
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let finalPayload: CopilotChatResponse | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+        let sepIdx = buffer.indexOf("\n\n");
+        while (sepIdx !== -1) {
+          const rawBlock = buffer.slice(0, sepIdx);
+          buffer = buffer.slice(sepIdx + 2);
+          let evType = "message";
+          const dataLines: string[] = [];
+          for (const line of rawBlock.split("\n")) {
+            if (line.startsWith("event:")) evType = line.slice(6).trim();
+            else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+          }
+          if (dataLines.length > 0) {
+            const doneRes = applySseEvent(evType, dataLines.join("\n"), assistantIdx);
+            if (doneRes) finalPayload = doneRes;
+          }
+          sepIdx = buffer.indexOf("\n\n");
+        }
+      }
+
+      if (finalPayload) {
+        if (!activeConvId) {
+          setActiveConvId(finalPayload.conversation_id);
+          onConversationCreated?.(finalPayload.conversation_id);
+        }
+        const doneRes = finalPayload;
+        setTurns((prev) =>
+          prev.map((t, i) =>
+            i === assistantIdx
+              ? {
+                  id: doneRes.message_id,
+                  role: "assistant",
+                  content: doneRes.content,
+                  cards: doneRes.cards,
+                  sources: doneRes.sources,
+                  abstained: doneRes.abstained,
+                  cache_hit: doneRes.cache_hit,
+                  rag_engine: doneRes.rag_engine,
+                  contextualized: doneRes.contextualized,
+                  agent_steps: doneRes.agent_steps,
+                  follow_ups: doneRes.follow_ups,
+                  normalization: doneRes.normalization,
+                  persona: doneRes.persona,
+                  speech_text: doneRes.speech_text,
+                  streaming: false,
+                }
+              : t,
+          ),
+        );
+        if (jarvisAutoSpeak && doneRes.speech_text) {
+          void speakReply(doneRes.speech_text, doneRes.lang, assistantIdx);
+        }
+      }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Copilot request failed.");
+      if ((err as { name?: string })?.name === "AbortError") {
+        setTurns((prev) => prev.map((t, i) => (i === assistantIdx ? { ...t, streaming: false, content: t.content || "Generation stopped." } : t)));
+      } else {
+        setTurns((prev) => prev.filter((_, i) => i !== assistantIdx));
+        setError(err instanceof ApiError ? err.message : "Copilot request failed.");
+      }
     } finally {
+      abortRef.current = null;
       setBusy(false);
     }
   }
@@ -272,9 +488,29 @@ export function CopilotPanel({
   const caps = capQ.data;
   const showSlashMenu = input.trim().startsWith("/") && !busy;
   const slashMatches = (caps?.slash_commands ?? []).filter((c) => c.cmd.startsWith(input.trim().toLowerCase().split(" ")[0]));
+  const orbState: JarvisOrbState = listening ? "listening" : busy ? "thinking" : speakingIdx !== null ? "speaking" : "idle";
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: "0.75rem" }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        gap: "0.75rem",
+        outline: dragOver ? "2px dashed var(--primary)" : "none",
+        borderRadius: "var(--radius-sm)",
+      }}
+      onDragOver={(e: DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e: DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        setDragOver(false);
+        void handleFilesUpload(e.dataTransfer.files);
+      }}
+    >
       <div
         style={{
           display: "flex",
@@ -293,20 +529,48 @@ export function CopilotPanel({
           <span className="badge badge-ok tabular">MCP: {caps?.mcp_tools.length ?? 6} Tools</span>
           <span className="badge badge-info tabular">Trained: {caps?.approved_training_pairs ?? 0}</span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowToolsTray((v) => !v)}>
-            <Wrench size={12} /> {showToolsTray ? "Hide MCP Tools" : "MCP Tools"}
+            <Wrench size={12} /> {showToolsTray ? "Hide MCP" : "MCP Tools"}
           </button>
         </div>
 
-        <div className="segmented" role="group" aria-label="Agent Mode" style={{ maxWidth: "18.5rem" }}>
-          <button type="button" aria-pressed={agentMode === "auto"} onClick={() => setAgentMode("auto")}>
-            Auto Agent
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+          <JarvisVoiceOrb
+            state={orbState}
+            onClick={() => {
+              if (speakingIdx !== null) stopSpeaking();
+              else toggleVoice();
+            }}
+          />
+          <button
+            type="button"
+            className={`btn btn-sm ${jarvisAutoSpeak ? "btn-primary" : "btn-ghost"}`}
+            onClick={() => {
+              const next = !jarvisAutoSpeak;
+              setJarvisAutoSpeak(next);
+              if (next) setPersona("jarvis");
+              else stopSpeaking();
+            }}
+            title="Toggle J.A.R.V.I.S. Hands-Free Voice Loop"
+            aria-label="Toggle J.A.R.V.I.S. Auto-Speak"
+          >
+            {jarvisAutoSpeak ? <Volume2 size={13} /> : <VolumeX size={13} />}
+            {jarvisAutoSpeak ? "Voice Loop ON" : "Auto-Speak"}
           </button>
-          <button type="button" aria-pressed={agentMode === "sop_only"} onClick={() => setAgentMode("sop_only")}>
-            SOP RAG
-          </button>
-          <button type="button" aria-pressed={agentMode === "data_tools"} onClick={() => setAgentMode("data_tools")}>
-            Live Tools
-          </button>
+          <select
+            aria-label="Copilot persona"
+            value={persona}
+            onChange={(e) => setPersona(e.target.value as CopilotPersona)}
+            style={{ width: "auto", fontSize: "0.78rem", padding: "0.26rem 0.5rem" }}
+          >
+            <option value="executive">Persona: Executive</option>
+            <option value="jarvis">Persona: J.A.R.V.I.S.</option>
+            <option value="friendly_my">Persona: Friendly MY</option>
+          </select>
+          <div className="segmented" role="group" aria-label="Agent Mode" style={{ maxWidth: "17.5rem" }}>
+            <button type="button" aria-pressed={agentMode === "auto"} onClick={() => setAgentMode("auto")}>Auto Agent</button>
+            <button type="button" aria-pressed={agentMode === "sop_only"} onClick={() => setAgentMode("sop_only")}>SOP RAG</button>
+            <button type="button" aria-pressed={agentMode === "data_tools"} onClick={() => setAgentMode("data_tools")}>Live Tools</button>
+          </div>
         </div>
       </div>
 
@@ -342,17 +606,17 @@ export function CopilotPanel({
 
       {error && <div className="alert-banner">{error}</div>}
 
-      <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.95rem", minHeight: 260, paddingRight: "0.2rem" }}>
+      <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.95rem", minHeight: 260, paddingRight: "0.2rem" }}>
         {turns.length === 0 ? (
           <div style={{ margin: "auto 0", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: "1.1rem", padding: "1.2rem 0.5rem" }}>
             <img src="/brand/logo-mark.png" alt="KEYRA Mark" style={{ width: "2.8rem", height: "2.8rem", objectFit: "contain" }} />
             <div>
-              <div className="page-kicker">Agentic Offline PropOS · RAG v4 + MCP Tools + Live Training</div>
+              <div className="page-kicker">100% Offline PropOS · Humanized · Manglish + Voice + Universal Files</div>
               <h3 className="serif" style={{ margin: 0, fontSize: "1.75rem", fontWeight: 400, color: "var(--text-strong)" }}>
                 How can KEYRA assist your portfolio today?
               </h3>
-              <p style={{ margin: "0.35rem auto 0", color: "var(--muted)", fontSize: "0.88rem", maxWidth: "54ch" }}>
-                Type <code className="mono">/</code> for instant MCP commands (<code className="mono">/kpi</code>, <code className="mono">/expiring</code>, <code className="mono">/task</code>), query Unit 360° ledgers, inspect execution traces, or teach KEYRA verified answers inline.
+              <p style={{ margin: "0.35rem auto 0", color: "var(--muted)", fontSize: "0.88rem", maxWidth: "58ch" }}>
+                Ask in natural English, Bahasa Melayu, or casual Manglish — attach PDFs, spreadsheets, ZIPs, images, or voice clips, run <code className="mono">/kpi</code> commands, or switch to J.A.R.V.I.S. voice mode.
               </p>
             </div>
             <div className="form-grid" style={{ width: "100%", maxWidth: "42rem", gap: "0.6rem" }}>
@@ -383,6 +647,32 @@ export function CopilotPanel({
                 border: `1px solid ${t.role === "user" ? "var(--border-brass)" : "var(--border)"}`,
               }}
             >
+              {t.role === "assistant" && t.normalization?.changed && (
+                <div
+                  style={{
+                    marginBottom: "0.5rem",
+                    padding: "0.35rem 0.55rem",
+                    borderRadius: "var(--radius-xs)",
+                    background: "var(--surface-solid)",
+                    border: "1px solid var(--border-brass)",
+                    fontSize: "0.75rem",
+                    color: "var(--muted)",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "0.35rem",
+                    alignItems: "center",
+                  }}
+                >
+                  <Sparkles size={11} style={{ color: "var(--primary)" }} />
+                  <span>
+                    Understood as: <strong style={{ color: "var(--text-strong)" }}>&ldquo;{t.normalization.normalized}&rdquo;</strong>
+                  </span>
+                  {t.normalization.notes.slice(0, 3).map((n) => (
+                    <span key={n} className="badge badge-info mono">{n}</span>
+                  ))}
+                </div>
+              )}
+
               {t.role === "assistant" && t.agent_steps && t.agent_steps.length > 0 && (
                 <details style={{ marginBottom: "0.55rem", fontSize: "0.76rem", color: "var(--muted)" }}>
                   <summary style={{ cursor: "pointer", fontWeight: 600, color: "var(--primary)" }}>
@@ -399,11 +689,15 @@ export function CopilotPanel({
                 </details>
               )}
 
-              {t.role === "assistant" ? <RichMarkdown text={t.content} /> : <div style={{ lineHeight: 1.55 }}>{t.content}</div>}
+              {t.role === "assistant" ? (
+                <RichMarkdown text={t.content || (t.streaming ? "Analyzing offline sources..." : "")} />
+              ) : (
+                <div style={{ lineHeight: 1.55 }}>{t.content}</div>
+              )}
 
               {t.cards && t.cards.length > 0 && <InteractiveAiCards cards={t.cards} />}
 
-              {t.role === "assistant" && (t.rag_engine || t.contextualized) && (
+              {t.role === "assistant" && !t.streaming && (t.rag_engine || t.contextualized) && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.55rem" }}>
                   {t.rag_engine && (
                     <span className="badge badge-info mono">
@@ -436,7 +730,7 @@ export function CopilotPanel({
                 </details>
               )}
 
-              {t.role === "assistant" && (
+              {t.role === "assistant" && !t.streaming && (
                 <div className="row-actions" style={{ marginTop: "0.55rem", gap: "0.35rem", flexWrap: "wrap" }}>
                   {t.id && (
                     <>
@@ -458,6 +752,13 @@ export function CopilotPanel({
                       </button>
                     </>
                   )}
+                  <button
+                    type="button"
+                    className={`btn btn-ghost btn-sm ${speakingIdx === i ? "btn-primary" : ""}`}
+                    onClick={() => void speakReply(t.speech_text || t.content, t.persona === "friendly_my" && voiceLang === "ms-MY" ? "ms" : "en", i)}
+                  >
+                    {speakingIdx === i ? <Square size={12} /> : <Volume2 size={13} />} {speakingIdx === i ? "Stop Voice" : "Speak"}
+                  </button>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => copyReply(i, t.content)}>
                     {copiedIdx === i ? <Check size={13} /> : <Copy size={13} />} {copiedIdx === i ? "Copied" : "Copy"}
                   </button>
@@ -477,7 +778,7 @@ export function CopilotPanel({
                 </div>
               )}
 
-              {t.role === "assistant" && i === turns.length - 1 && t.follow_ups && t.follow_ups.length > 0 && (
+              {t.role === "assistant" && !t.streaming && i === turns.length - 1 && t.follow_ups && t.follow_ups.length > 0 && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", marginTop: "0.6rem" }}>
                   {t.follow_ups.map((fq) => (
                     <button
@@ -610,6 +911,29 @@ export function CopilotPanel({
         </div>
       )}
 
+      {attachments.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+          {attachments.map((att, aIdx) => (
+            <span
+              key={`${att.filename}-${aIdx}`}
+              className="badge badge-info"
+              style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", padding: "0.28rem 0.5rem" }}
+            >
+              <Paperclip size={11} />
+              <strong className="mono">{att.filename}</strong> ({att.category})
+              <button
+                type="button"
+                aria-label={`Remove ${att.filename}`}
+                onClick={() => setAttachments((prev) => prev.filter((_, idx) => idx !== aIdx))}
+                style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0, display: "inline-flex" }}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
       <form
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
@@ -618,6 +942,23 @@ export function CopilotPanel({
         className="row-actions"
         style={{ borderTop: "1px solid var(--border)", paddingTop: "0.75rem" }}
       >
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => void handleFilesUpload(e.target.files)}
+        />
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={uploadingFile || busy}
+          onClick={() => fileInputRef.current?.click()}
+          title="Attach any file (PDF, Word, Excel, CSV, ZIP, Image, Audio, Code)"
+          aria-label="Attach file"
+        >
+          <Paperclip size={15} /> {uploadingFile ? "..." : ""}
+        </button>
         <button
           type="button"
           className="btn btn-sm"
@@ -639,14 +980,24 @@ export function CopilotPanel({
         <input
           className="input"
           style={{ flex: 1 }}
-          placeholder="Ask EN/BM or type /kpi, /expiring, /task, /unit A-08-02..."
+          placeholder="Ask EN/BM/Manglish, drop any file, or type /kpi, /expiring, /task..."
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={busy}
         />
-        <button type="submit" className="btn btn-primary" disabled={busy || !input.trim()}>
-          <Send size={15} /> {busy ? "Thinking..." : "Send"}
-        </button>
+        {busy ? (
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => abortRef.current?.abort()}
+          >
+            <Square size={14} /> Stop
+          </button>
+        ) : (
+          <button type="submit" className="btn btn-primary" disabled={!input.trim()}>
+            <Send size={15} /> Send
+          </button>
+        )}
       </form>
     </div>
   );

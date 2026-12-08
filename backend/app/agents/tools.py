@@ -20,11 +20,22 @@ from services.errors import AppError
 from services.rag import ollama_client, readers
 
 _UNIT_CODE_RE = re.compile(r"\b([A-Z]\d?-\d{2}-\d{2}|[A-Z]\d?-\d{2})\b", re.I)
+_COMPACT_UNIT_RE = re.compile(r"\b([A-Za-z])(\d{2})(\d{2})\b")
+_SPACED_UNIT_RE = re.compile(r"\b([A-Za-z])[-\s](\d{1,2})[-\s](\d{2})\b")
 
 
 def extract_unit_code(text: str) -> str | None:
-    m = _UNIT_CODE_RE.search(text or "")
-    return m.group(1).upper() if m else None
+    raw = text or ""
+    m = _UNIT_CODE_RE.search(raw)
+    if m:
+        return m.group(1).upper()
+    cm = _COMPACT_UNIT_RE.search(raw)
+    if cm:
+        return f"{cm.group(1).upper()}-{cm.group(2)}-{cm.group(3)}"
+    sm = _SPACED_UNIT_RE.search(raw)
+    if sm and sm.group(1).upper() not in ("R", "M"):
+        return f"{sm.group(1).upper()}-{int(sm.group(2)):02d}-{sm.group(3)}"
+    return None
 
 
 def resolve_unit(unit_code: str | None = None, unit_id: int | None = None) -> dict | None:

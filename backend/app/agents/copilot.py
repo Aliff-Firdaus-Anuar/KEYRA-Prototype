@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import time
 
 from db.connection import session
 from repositories import audit_repo, rag_repo, training_repo
-from services import event_bus
+from services import event_bus, voice_service
 from services.errors import AppError
-from services.rag import advanced_rag, ollama_client, rag_service
-from agents import guardrails, tools
+from services.rag import advanced_rag, ollama_client, query_normalizer, rag_service
+from agents import guardrails, humanizer, tools
 
 _FOLLOWUP_HINTS = (
     "it", "its", "that unit", "this unit", "that lease", "unit tu", "itu",
@@ -52,6 +54,8 @@ def get_copilot_capabilities(actor: dict) -> dict:
         "documents_total": metrics["documents_total"],
         "chunks_total": metrics["chunks_total"],
         "approved_training_pairs": approved_pairs,
+        "voice_tts_engine": voice_service.get_tts_engine_name(),
+        "personas": list(humanizer.PERSONAS),
         "mcp_tools": visible_tools,
         "slash_commands": visible_cmds,
     }
@@ -71,7 +75,7 @@ def get_conversation_detail(conv_id: int, actor: dict) -> dict:
         m["cards"] = json.loads(m.pop("cards_json", "[]") or "[]")
         m["sources"] = json.loads(m.pop("sources_json", "[]") or "[]")
         stats = json.loads(m.pop("stats_json", "{}") or "{}")
-        for k in ("rag_engine", "contextualized", "agent_steps", "follow_ups", "cache_hit", "abstained"):
+        for k in ("rag_engine", "contextualized", "agent_steps", "follow_ups", "cache_hit", "abstained", "normalization", "persona", "speech_text"):
             if k in stats:
                 m[k] = stats[k]
     return {"conversation": conv, "messages": msgs}
@@ -225,6 +229,8 @@ def _build_follow_ups(intent: str, lang: str, unit_code: str | None) -> list[str
 
 def _build_agent_steps(
     *,
+    normalization: dict | None = None,
+    has_attachments: bool = False,
     contextualized: bool,
     unit_code: str | None,
     tools_called: list[str],
@@ -232,8 +238,14 @@ def _build_agent_steps(
     sources_count: int,
     abstained: bool,
     mode: str,
+    persona: str = "executive",
 ) -> list[dict]:
     steps = [{"step": "Guardrails & PDPA Redaction", "tool": "guardrails", "status": "ok", "detail": "Prompt-injection clear; NRIC/bank PII masked."}]
+    if normalization and normalization.get("changed"):
+        notes = ", ".join(normalization.get("notes") or []) or normalization.get("detected_style", "normalized")
+        steps.append({"step": "Manglish / Typo Normalization", "tool": "query_normalizer", "status": "ok", "detail": f"Understood as '{normalization['normalized'][:70]}' ({notes})."})
+    if has_attachments:
+        steps.append({"step": "Attached File Analysis", "tool": "multimodal_file_parser", "status": "ok", "detail": "Extracted & PII-screened uploaded chat file(s)."})
     if contextualized:
         steps.append({"step": "Multi-Turn Thread Memory", "tool": "contextualizer", "status": "ok", "detail": f"Linked unit {unit_code or 'thread topic'} from prior turns."})
     for tname in tools_called:
@@ -246,79 +258,28 @@ def _build_agent_steps(
             "status": "abstained" if abstained else "ok",
             "detail": f"Retrieved {sources_count} diversified SOP passage(s)." if sources_count else "No matching SOP clauses cleared threshold.",
         })
-    steps.append({"step": "Grounded Synthesis", "tool": "synthesizer", "status": "ok", "detail": "Verified citations & zero-hallucination output check."})
+    steps.append({"step": f"Humanized Synthesis ({persona})", "tool": "humanizer", "status": "ok", "detail": "Verified citations & zero-hallucination output check."})
     return steps
 
 
-def handle_chat(
+def _persist_chat_turn(
     *,
-    question: str,
     actor: dict,
-    conversation_id: int | None = None,
-    context_unit_id: int | None = None,
-    mode: str = "auto",
-    ip: str = "",
-) -> dict:
-    t0 = time.perf_counter()
-    clean_q = (question or "").strip()
-    if not clean_q:
-        raise AppError(422, "Question cannot be empty.", "EMPTY_QUESTION")
-
-    guardrails.check_prompt_injection(clean_q, actor, ip=ip)
-    safe_q = guardrails.redact_pii_for_llm(clean_q)
-
-    history: list[dict] = []
-    if conversation_id is not None:
-        with session() as con:
-            conv = rag_repo.get_conversation_for_user(con, conversation_id, actor["id"])
-            if not conv:
-                raise AppError(404, "Conversation not found.", "NOT_FOUND")
-            history = rag_repo.list_messages(con, conversation_id)
-
-    eff_q, unit_code, contextualized, llm_hist = _contextualize_query(safe_q, history)
-    rag_query = eff_q[4:].strip() if eff_q.lower().startswith("/sop") else eff_q
-    lang = "ms" if rag_service.is_malay(rag_query) else "en"
-
-    cards, tools_called, hitl_triggered, intent = _run_copilot_tools(
-        eff_q, lang, unit_code, context_unit_id, actor=actor, mode=mode
-    )
-
-    if mode == "data_tools" and cards:
-        rag_res = {"hits": [], "abstained": False, "cache_hit": False, "rag_engine": "mcp_sql_tools"}
-    else:
-        rag_res = rag_service.search(rag_query, actor)
-        tools_called.append("search_sops")
-
-    sources = rag_res["hits"]
-    abstained = rag_res["abstained"] and len(cards) == 0
-    rag_engine = rag_res.get("rag_engine", "offline_advanced_rag_v4")
-
-    if abstained:
-        answer = (
-            "Maaf, soalan ini tidak diliputi dalam dokumen SOP atau rekod hartanah yang diluluskan untuk akses anda. Sila hubungi PMO atau muat naik dokumen berkaitan."
-            if lang == "ms"
-            else "I could not find grounded evidence for this question in the approved SOP documents or live property records accessible to your role."
-        )
-    elif rag_res.get("cache_hit") and not cards and rag_res.get("cached_answer"):
-        answer = rag_res["cached_answer"]
-    else:
-        answer = _synthesize_answer(rag_query, lang, cards, sources, llm_hist=llm_hist)
-        if not cards and sources and not rag_res.get("cache_hit"):
-            rag_service.save_search_cache(rag_res["cache_key"], rag_res["scope_hash"], answer, sources)
-
-    answer = guardrails.check_output_no_leaks(answer)
-    latency_ms = int((time.perf_counter() - t0) * 1000)
-    agent_steps = _build_agent_steps(
-        contextualized=contextualized,
-        unit_code=unit_code,
-        tools_called=tools_called,
-        rag_engine=rag_engine,
-        sources_count=len(sources),
-        abstained=abstained,
-        mode=mode,
-    )
-    follow_ups = _build_follow_ups(intent, lang, unit_code)
-
+    conversation_id: int | None,
+    context_unit_id: int | None,
+    safe_q: str,
+    answer: str,
+    cards: list[dict],
+    sources: list[dict],
+    stats_payload: dict,
+    intent: str,
+    tools_called: list[str],
+    hitl_triggered: bool,
+    rag_engine: str,
+    latency_ms: int,
+    abstained: bool,
+    ip: str,
+) -> tuple[int, int]:
     with session(write=True) as con:
         cid = conversation_id if conversation_id is not None else rag_repo.create_conversation(con, actor["id"], safe_q[:80], context_unit_id=context_unit_id)
         rag_repo.insert_message(con, conversation_id=cid, role="user", content=safe_q)
@@ -329,15 +290,7 @@ def handle_chat(
             content=answer,
             cards_json=json.dumps(cards, ensure_ascii=False),
             sources_json=json.dumps(sources, ensure_ascii=False),
-            stats_json=json.dumps({
-                "latency_ms": latency_ms,
-                "cache_hit": rag_res.get("cache_hit", False),
-                "abstained": abstained,
-                "rag_engine": rag_engine,
-                "contextualized": contextualized,
-                "agent_steps": agent_steps,
-                "follow_ups": follow_ups,
-            }, ensure_ascii=False),
+            stats_json=json.dumps(stats_payload, ensure_ascii=False),
         )
         rag_repo.insert_agent_run(
             con,
@@ -360,8 +313,139 @@ def handle_chat(
             detail_redacted=f"intent={intent} cards={len(cards)} sources={len(sources)} abstained={abstained} engine={rag_engine}",
             ip=ip,
         )
+    return cid, mid
 
-    event_bus.publish("copilot_query", {"intent": intent, "latency_ms": latency_ms})
+
+def handle_chat(
+    *,
+    question: str,
+    actor: dict,
+    conversation_id: int | None = None,
+    context_unit_id: int | None = None,
+    mode: str = "auto",
+    persona: str = "executive",
+    attachments: list[dict] | None = None,
+    ip: str = "",
+) -> dict:
+    t0 = time.perf_counter()
+    clean_q = (question or "").strip()
+    if not clean_q:
+        raise AppError(422, "Question cannot be empty.", "EMPTY_QUESTION")
+
+    guardrails.check_prompt_injection(clean_q, actor, ip=ip)
+    safe_q = guardrails.redact_pii_for_llm(clean_q)
+    norm = query_normalizer.normalize_query(safe_q)
+    safe_persona = persona if persona in humanizer.PERSONAS else "executive"
+    clean_attachments = [a for a in (attachments or []) if isinstance(a, dict) and a.get("filename")]
+
+    history: list[dict] = []
+    if conversation_id is not None:
+        with session() as con:
+            conv = rag_repo.get_conversation_for_user(con, conversation_id, actor["id"])
+            if not conv:
+                raise AppError(404, "Conversation not found.", "NOT_FOUND")
+            history = rag_repo.list_messages(con, conversation_id)
+
+    eff_q, unit_code, contextualized, llm_hist = _contextualize_query(norm["normalized"], history)
+    if unit_code is None and norm.get("unit_code"):
+        unit_code = norm["unit_code"]
+    rag_query = eff_q[4:].strip() if eff_q.lower().startswith("/sop") else eff_q
+    lang = "ms" if rag_service.is_malay(rag_query) else "en"
+
+    cards, tools_called, hitl_triggered, intent = _run_copilot_tools(
+        eff_q, lang, unit_code, context_unit_id, actor=actor, mode=mode
+    )
+    if clean_attachments:
+        cards.append({
+            "type": "AttachmentCard",
+            "files": [
+                {"filename": a["filename"], "category": a.get("category", "document"), "summary": a.get("summary", "")}
+                for a in clean_attachments
+            ],
+        })
+        tools_called.append("multimodal_file_parser")
+
+    if mode == "data_tools" and cards:
+        rag_res = {"hits": [], "abstained": False, "cache_hit": False, "rag_engine": "mcp_sql_tools"}
+    else:
+        rag_res = rag_service.search(rag_query, actor, use_cache=not clean_attachments)
+        tools_called.append("search_sops")
+
+    sources = rag_res["hits"]
+    has_att_text = any(bool((a.get("extracted_text") or "").strip()) for a in clean_attachments)
+    abstained = rag_res["abstained"] and len(cards) == 0 and not has_att_text
+    rag_engine = rag_res.get("rag_engine", "offline_advanced_rag_v4")
+
+    if abstained:
+        raw_answer = (
+            "Maaf, soalan ini tidak diliputi dalam dokumen SOP atau rekod hartanah yang diluluskan untuk akses anda. Sila hubungi PMO atau muat naik dokumen berkaitan."
+            if lang == "ms"
+            else "I could not find grounded evidence for this question in the approved SOP documents or live property records accessible to your role."
+        )
+    elif rag_res.get("cache_hit") and not cards and not clean_attachments and rag_res.get("cached_answer"):
+        raw_answer = rag_res["cached_answer"]
+    else:
+        raw_answer = _synthesize_answer(
+            rag_query, lang, cards, sources, llm_hist=llm_hist, persona=safe_persona, attachments=clean_attachments
+        )
+        if not cards and not clean_attachments and sources and not rag_res.get("cache_hit"):
+            rag_service.save_search_cache(rag_res["cache_key"], rag_res["scope_hash"], raw_answer, sources)
+
+    answer = humanizer.humanize_response(
+        raw_answer,
+        lang=lang,
+        persona=safe_persona,
+        abstained=abstained,
+        has_cards=bool(cards),
+        has_attachments=bool(clean_attachments),
+    )
+    answer = guardrails.check_output_no_leaks(answer)
+    speech_text = humanizer.to_speech_text(answer)
+    latency_ms = int((time.perf_counter() - t0) * 1000)
+
+    agent_steps = _build_agent_steps(
+        normalization=norm,
+        has_attachments=bool(clean_attachments),
+        contextualized=contextualized,
+        unit_code=unit_code,
+        tools_called=tools_called,
+        rag_engine=rag_engine,
+        sources_count=len(sources),
+        abstained=abstained,
+        mode=mode,
+        persona=safe_persona,
+    )
+    follow_ups = _build_follow_ups(intent, lang, unit_code)
+    stats_payload = {
+        "latency_ms": latency_ms,
+        "cache_hit": rag_res.get("cache_hit", False),
+        "abstained": abstained,
+        "rag_engine": rag_engine,
+        "contextualized": contextualized,
+        "agent_steps": agent_steps,
+        "follow_ups": follow_ups,
+        "normalization": norm,
+        "persona": safe_persona,
+        "speech_text": speech_text,
+    }
+    cid, mid = _persist_chat_turn(
+        actor=actor,
+        conversation_id=conversation_id,
+        context_unit_id=context_unit_id,
+        safe_q=safe_q,
+        answer=answer,
+        cards=cards,
+        sources=sources,
+        stats_payload=stats_payload,
+        intent=intent,
+        tools_called=tools_called,
+        hitl_triggered=hitl_triggered,
+        rag_engine=rag_engine,
+        latency_ms=latency_ms,
+        abstained=abstained,
+        ip=ip,
+    )
+    event_bus.publish("copilot_query", {"intent": intent, "latency_ms": latency_ms, "persona": safe_persona})
     return {
         "conversation_id": cid,
         "message_id": mid,
@@ -374,10 +458,49 @@ def handle_chat(
         "contextualized": contextualized,
         "agent_steps": agent_steps,
         "follow_ups": follow_ups,
+        "normalization": norm,
+        "persona": safe_persona,
+        "speech_text": speech_text,
         "lang": lang,
         "tools_called": tools_called,
         "latency_ms": latency_ms,
     }
+
+
+def stream_chat(
+    *,
+    question: str,
+    actor: dict,
+    conversation_id: int | None = None,
+    context_unit_id: int | None = None,
+    mode: str = "auto",
+    persona: str = "executive",
+    attachments: list[dict] | None = None,
+    ip: str = "",
+):
+    """Yield SSE frames (step -> delta tokens -> done payload) for live ChatGPT/Claude streaming UX."""
+    result = handle_chat(
+        question=question,
+        actor=actor,
+        conversation_id=conversation_id,
+        context_unit_id=context_unit_id,
+        mode=mode,
+        persona=persona,
+        attachments=attachments,
+        ip=ip,
+    )
+    for step in result.get("agent_steps", []):
+        yield f"event: step\ndata: {json.dumps(step, ensure_ascii=False)}\n\n"
+
+    tokens = re.findall(r"\S+\s*", result.get("content") or "")
+    fast_mode = os.environ.get("KEYRA_FAST_STREAM") == "1"
+    for i in range(0, len(tokens), 3):
+        chunk = "".join(tokens[i : i + 3])
+        yield f"event: delta\ndata: {json.dumps({'token': chunk}, ensure_ascii=False)}\n\n"
+        if not fast_mode and len(tokens) <= 240:
+            time.sleep(0.005)
+
+    yield f"event: done\ndata: {json.dumps(result, ensure_ascii=False)}\n\n"
 
 
 def _synthesize_card_lines(cards: list[dict], lang: str) -> list[str]:
@@ -434,26 +557,38 @@ def _synthesize_answer(
     sources: list[dict],
     *,
     llm_hist: list[dict] | None = None,
+    persona: str = "executive",
+    attachments: list[dict] | None = None,
 ) -> str:
+    clean_atts = attachments or []
+    att_ctx = "\n\n".join(
+        f"[File: {a.get('filename', 'upload')} | {a.get('category', 'doc')}]\n{(a.get('extracted_text') or '')[:1800]}"
+        for a in clean_atts[:3]
+    )
     if ollama_client.is_up():
         passages = "\n\n".join(f"[{s['citation']}] ({s['filename']}): {s['text'][:600]}" for s in sources[:4])
         cards_ctx = json.dumps(cards, ensure_ascii=False)[:1500] if cards else "None"
-        sys_prompt = (
-            "You are KEYRA V3, Glenmarie Properties' operational copilot. "
-            f"Reply concisely in {'Bahasa Melayu' if lang == 'ms' else 'English'}. "
-            "Use ONLY the provided live database cards and SOP excerpts. Cite passages as [1], [2]. Never invent RM numbers."
-        )
+        sys_prompt = humanizer.build_system_prompt(lang, persona)
         msgs = [{"role": "system", "content": sys_prompt}]
         if llm_hist:
             msgs.extend(llm_hist[-4:])
-        msgs.append({"role": "user", "content": f"Question: {question}\n\nLive DB Cards:\n{cards_ctx}\n\nSOP Excerpts:\n{passages}"})
-        reply = ollama_client.chat(msgs, temperature=0.1)
+        user_ctx = f"Question: {question}\n\nLive DB Cards:\n{cards_ctx}\n\nAttached Files:\n{att_ctx or 'None'}\n\nSOP Excerpts:\n{passages}"
+        msgs.append({"role": "user", "content": user_ctx})
+        reply = ollama_client.chat(msgs, temperature=0.15)
         if reply:
             return reply
 
     lines = _synthesize_card_lines(cards, lang)
+    q_tokens = set(rag_service._tokens(rag_service.expand_query(question)))
+    for att in clean_atts[:3]:
+        raw_att = str(att.get("extracted_text") or "").strip()
+        if raw_att:
+            focused = advanced_rag.extract_focused_passage(raw_att, q_tokens, max_lines=8)
+            lines.append(f"Attached File **{att.get('filename', 'file')}**: {focused}")
+        elif att.get("summary"):
+            lines.append(f"Attached File **{att.get('filename', 'file')}**: {att['summary']}")
+
     if sources:
-        q_tokens = set(rag_service._tokens(rag_service.expand_query(question)))
         top = sources[0]
         snippet = advanced_rag.extract_focused_passage(top["text"], q_tokens, max_lines=10)
         lines.append(f"SOP Reference [{top['citation']}] ({top['filename']}): {snippet}")

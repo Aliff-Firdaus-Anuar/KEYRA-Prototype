@@ -1,14 +1,83 @@
-"""Local offline voice transcription backed by faster-whisper (with graceful fallback when model isn't cached)."""
+"""Local offline voice transcription (faster-whisper) & J.A.R.V.I.S. speech synthesis helpers."""
 from __future__ import annotations
 
+import base64
+import importlib.util
 import os
+import re
 import tempfile
 from pathlib import Path
 
+import config
 from services.errors import AppError
 
 _ALLOWED_AUDIO_EXT = frozenset({".webm", ".wav", ".ogg", ".mp3", ".m4a", ".mp4"})
 _MAX_AUDIO_BYTES = 10 * 1024 * 1024
+
+
+def _clean_for_speech(text: str) -> str:
+    txt = re.sub(r"https?://\S+", "", text or "")
+    txt = re.sub(r"\[\d+\]", "", txt)
+    txt = re.sub(r"[*_`#>|]", " ", txt)
+    txt = re.sub(r"RM\s*([\d,]+)(?:\.(\d{2}))?", lambda m: f"{m.group(1)} ringgit" + (f" {int(m.group(2))} sen" if m.group(2) and m.group(2) != "00" else ""), txt, flags=re.I)
+    txt = txt.replace("/mo", " per month").replace("h SLA", " hour S L A")
+    return re.sub(r"\s+", " ", txt).strip()[:900]
+
+
+def get_tts_engine_name() -> str:
+    voices_dir = config.get_data_root() / "voices"
+    if importlib.util.find_spec("piper") and voices_dir.is_dir() and any(voices_dir.glob("*.onnx")):
+        return "piper_onnx"
+    if importlib.util.find_spec("pyttsx3"):
+        return "windows_sapi5"
+    return "browser_web_speech"
+
+
+def synthesize_speech_wav(text: str, *, persona: str = "jarvis", lang: str = "en") -> dict:
+    """Synthesize offline speech WAV (SAPI5/Piper when available) or return tuned browser Web Speech hints."""
+    speech_text = _clean_for_speech(text)
+    if not speech_text:
+        raise AppError(422, "Text for speech synthesis cannot be empty.", "EMPTY_SPEECH_TEXT")
+
+    voice_hint = {
+        "lang": "ms-MY" if lang == "ms" else "en-GB",
+        "rate": 1.02 if persona == "jarvis" else 1.0,
+        "pitch": 0.90 if persona == "jarvis" else 1.0,
+    }
+    if os.environ.get("KEYRA_DISABLE_TTS", "0") == "1":
+        return {"engine": "browser_web_speech", "audio_b64": None, "mime": None, "speech_text": speech_text, "voice_hint": voice_hint}
+
+    engine_name = get_tts_engine_name()
+    if engine_name == "windows_sapi5":
+        fd, wav_path = tempfile.mkstemp(prefix="keyra_jarvis_", suffix=".wav")
+        os.close(fd)
+        try:
+            import pyttsx3  # type: ignore
+
+            eng = pyttsx3.init()
+            eng.setProperty("rate", 178 if persona == "jarvis" else 170)
+            for v in eng.getProperty("voices") or []:
+                vname = f"{getattr(v, 'name', '')} {getattr(v, 'id', '')}".lower()
+                if persona == "jarvis" and any(k in vname for k in ("george", "daniel", "ryan", "david", "en-gb")):
+                    eng.setProperty("voice", v.id)
+                    break
+            eng.save_to_file(speech_text, wav_path)
+            eng.runAndWait()
+            raw = Path(wav_path).read_bytes()
+            if raw:
+                return {
+                    "engine": "windows_sapi5",
+                    "audio_b64": base64.b64encode(raw).decode("ascii"),
+                    "mime": "audio/wav",
+                    "speech_text": speech_text,
+                    "voice_hint": voice_hint,
+                }
+        except Exception:
+            pass
+        finally:
+            Path(wav_path).unlink(missing_ok=True)
+
+    return {"engine": "browser_web_speech", "audio_b64": None, "mime": None, "speech_text": speech_text, "voice_hint": voice_hint}
 
 
 def transcribe_audio_bytes(filename: str, content: bytes) -> dict:

@@ -9,7 +9,7 @@ export class ApiError extends Error {
   }
 }
 
-function getCookie(name: string): string {
+export function getCookie(name: string): string {
   const prefix = name + "=";
   for (const raw of document.cookie.split(";")) {
     const part = raw.trim();
@@ -18,6 +18,10 @@ function getCookie(name: string): string {
     }
   }
   return "";
+}
+
+export function getCsrfToken(): string {
+  return getCookie("keyra_v3_csrf");
 }
 
 export function formatRM(value: number | null | undefined): string {

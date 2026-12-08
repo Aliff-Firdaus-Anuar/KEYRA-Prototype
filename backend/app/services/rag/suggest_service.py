@@ -1,11 +1,11 @@
-"""Lightweight Glenmarie EN/BM Auto-Correct & RBAC-safe query autocompletion."""
+"""Lightweight Glenmarie EN/BM Auto-Correct, Manglish normalization & RBAC-safe query autocompletion."""
 from __future__ import annotations
 
 import difflib
 import re
 
 from services import portfolio_service
-from services.rag import rag_service
+from services.rag import query_normalizer, rag_service
 
 _DOMAIN_WORDS = (
     # English Property & Ops
@@ -37,9 +37,10 @@ def suggest_query(raw_query: str, actor: dict) -> dict:
     if not raw:
         return {"original": "", "corrected": "", "changed": False, "suggestions": _CANONICAL_PROMPTS[:4]}
 
-    words = raw.split(" ")
+    norm = query_normalizer.normalize_query(raw)
+    words = norm["normalized"].split(" ")
     corrected_words: list[str] = []
-    changed = False
+    changed = bool(norm["changed"])
     for token in words:
         m = re.match(r"^([^A-Za-z]*)([A-Za-z]{4,})([^A-Za-z]*)$", token)
         if not m:

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { BarChart3, CalendarClock, CheckCircle2, Copy, PlusCircle, Send, ShieldCheck, Wrench } from "lucide-react";
+import { BarChart3, CalendarClock, CheckCircle2, Copy, Paperclip, PlusCircle, Send, ShieldCheck, Wrench } from "lucide-react";
 import { apiFetch, ApiError, formatRM } from "../api/client";
 import type { AiCard } from "../types";
 import { StatusBadge } from "./StatusBadge";
@@ -343,6 +343,32 @@ export function InteractiveAiCards({ cards }: { cards: AiCard[] }) {
                   <div className="kv-label">Skills / Sessions</div>
                   <div className="kv-val tabular">{String(c.skills_count)} skills · {String(c.active_sessions_count)} active</div>
                 </div>
+              </div>
+            </div>
+          );
+        }
+
+        if (c.type === "AttachmentCard") {
+          const files = (c.files as Array<{ filename: string; category: string; summary: string }>) ?? [];
+          return (
+            <div key={idx} className="ai-card" data-tone="sky">
+              <div className="row-actions" style={{ justifyContent: "space-between" }}>
+                <strong style={{ fontSize: "0.86rem", color: "var(--text-strong)" }}>
+                  <Paperclip size={13} style={{ marginRight: "0.35rem", verticalAlign: "middle" }} />
+                  Attached Context ({files.length} file{files.length === 1 ? "" : "s"})
+                </strong>
+                <span className="badge badge-info">Offline Screened</span>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}>
+                {files.map((f, fIdx) => (
+                  <div key={`${f.filename}-${fIdx}`} style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem", fontSize: "0.8rem" }}>
+                    <span>
+                      <strong className="mono">{f.filename}</strong>{" "}
+                      <span className="badge badge-info" style={{ marginLeft: "0.25rem" }}>{f.category}</span>
+                    </span>
+                    <span style={{ color: "var(--muted)" }}>{f.summary}</span>
+                  </div>
+                ))}
               </div>
             </div>
           );
