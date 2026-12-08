@@ -941,7 +941,17 @@ export function CopilotPanel({
             <div style={{ maxWidth: 780, margin: "0 auto", width: "100%", display: "flex", flexDirection: "column", gap: "1rem", minHeight: "100%" }}>
               {turns.length === 0 ? (
                 <div style={{ margin: "auto 0", textAlign: "center", padding: "1.5rem 0.5rem", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.6rem" }}>
-                  <img src="/brand/keyra-small.webp" alt="KEYRA" style={{ width: 42, height: 42, borderRadius: "50%", border: "1px solid var(--border-brass)" }} />
+                  <img
+                    src="/brand/keyra.webp"
+                    alt="KEYRA"
+                    style={{
+                      height: 64,
+                      width: "auto",
+                      objectFit: "contain",
+                      background: "transparent",
+                      filter: "drop-shadow(0 6px 14px rgba(0, 0, 0, 0.32))",
+                    }}
+                  />
                   <h3 className="serif" style={{ margin: 0, fontSize: "1.55rem", fontWeight: 400, color: "var(--text-strong)" }}>
                     Ask KEYRA anything
                   </h3>
@@ -961,16 +971,16 @@ export function CopilotPanel({
                   >
                     {t.role === "assistant" && (
                       <img
-                        src="/brand/keyra-small.webp"
+                        src="/brand/keyra.webp"
                         alt="KEYRA"
                         style={{
-                          width: 30,
-                          height: 30,
-                          borderRadius: "50%",
-                          objectFit: "cover",
-                          border: "1px solid var(--border-brass)",
+                          width: 34,
+                          height: "auto",
+                          objectFit: "contain",
+                          background: "transparent",
                           flexShrink: 0,
-                          marginTop: "0.2rem",
+                          marginTop: "0.1rem",
+                          filter: "drop-shadow(0 4px 10px rgba(0, 0, 0, 0.3))",
                         }}
                       />
                     )}
