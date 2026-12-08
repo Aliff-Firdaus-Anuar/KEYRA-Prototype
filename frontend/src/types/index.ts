@@ -451,6 +451,13 @@ export interface BackupEntry {
 
 export type CopilotPersona = "executive" | "jarvis" | "friendly_my";
 
+export interface CopilotModelOption {
+  id: string;
+  label: string;
+  tier: string;
+  available: boolean;
+}
+
 export interface QueryNormalization {
   original: string;
   normalized: string;
@@ -516,6 +523,7 @@ export interface CopilotChatResponse {
   follow_ups?: string[];
   normalization?: QueryNormalization;
   persona?: CopilotPersona;
+  model_used?: string;
   speech_text?: string;
   lang: "en" | "ms";
   tools_called: string[];

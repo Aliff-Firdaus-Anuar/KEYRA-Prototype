@@ -51,6 +51,11 @@ def list_models(timeout: float = 0.6) -> list[str]:
         return []
 
 
+def list_chat_models(timeout: float = 0.8) -> list[str]:
+    """Return locally installed chat/reasoning Ollama model tags (excluding embedding-only models)."""
+    return [m for m in list_models(timeout=timeout) if "embed" not in m.lower() and "bge-m3" not in m.lower()]
+
+
 def embed(texts: list[str], model: str | None = None) -> list[list[float]]:
     if not texts or os.environ.get("KEYRA_DISABLE_OLLAMA") == "1":
         return []
@@ -79,7 +84,7 @@ def chat(messages: list[dict], model: str | None = None, temperature: float = 0.
                 "stream": False,
                 "options": {"temperature": temperature, "num_predict": 700},
             },
-            timeout=25.0,
+            timeout=45.0,
         )
         r.raise_for_status()
         return str((r.json().get("message") or {}).get("content") or "").strip() or None

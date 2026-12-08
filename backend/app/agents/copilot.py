@@ -29,6 +29,43 @@ _SLASH_COMMANDS = [
 ]
 
 
+_MODEL_LABELS: dict[str, tuple[str, str]] = {
+    "gemma4:e2b": ("Gemma 4 E2B", "Fast · Vision"),
+    "qwen3:8b": ("Qwen 3 8B", "EN / BM Reasoning"),
+    "gpt-oss:20b": ("GPT-OSS 20B", "Deep Executive"),
+}
+_PRESET_MODEL_ORDER = ("gemma4:e2b", "qwen3:8b", "gpt-oss:20b")
+
+
+def _build_available_models(online: bool) -> list[dict]:
+    models: list[dict] = []
+    if online:
+        installed = ollama_client.list_chat_models(timeout=0.6)
+        ordered = [m for m in _PRESET_MODEL_ORDER if m in installed] + [m for m in installed if m not in _PRESET_MODEL_ORDER]
+        for tag in ordered:
+            label, tier = _MODEL_LABELS.get(tag, (tag, "Local Ollama"))
+            models.append({"id": tag, "label": label, "tier": tier, "available": True})
+    else:
+        for tag in _PRESET_MODEL_ORDER:
+            label, tier = _MODEL_LABELS[tag]
+            models.append({"id": tag, "label": label, "tier": tier, "available": False})
+    models.append({"id": "offline_rag", "label": "Offline RAG v4", "tier": "Instant · No LLM", "available": True})
+    return models
+
+
+def _resolve_selected_model(requested_model: str | None, rag_engine: str) -> tuple[str | None, str]:
+    req = (requested_model or "").strip()
+    if req == "offline_rag":
+        return None, "offline_rag_v4"
+    if ollama_client.is_up(timeout=0.35):
+        installed = ollama_client.list_chat_models(timeout=0.5)
+        if req and req in installed:
+            return req, req
+        default_m = ollama_client.chat_model()
+        return default_m, default_m
+    return None, rag_engine
+
+
 def get_copilot_capabilities(actor: dict) -> dict:
     """Return active Offline RAG v4 capabilities, registered MCP/Agent tools, and role-safe slash commands."""
     metrics = rag_repo.get_rag_engine_metrics()
@@ -51,6 +88,7 @@ def get_copilot_capabilities(actor: dict) -> dict:
         "rag_engine": "hybrid_rrf_ollama" if (online and metrics["embedded_chunks"] > 0) else "offline_advanced_rag_v4",
         "ollama_online": online,
         "chat_model": ollama_client.chat_model(),
+        "available_models": _build_available_models(online),
         "documents_total": metrics["documents_total"],
         "chunks_total": metrics["chunks_total"],
         "approved_training_pairs": approved_pairs,
@@ -75,7 +113,7 @@ def get_conversation_detail(conv_id: int, actor: dict) -> dict:
         m["cards"] = json.loads(m.pop("cards_json", "[]") or "[]")
         m["sources"] = json.loads(m.pop("sources_json", "[]") or "[]")
         stats = json.loads(m.pop("stats_json", "{}") or "{}")
-        for k in ("rag_engine", "contextualized", "agent_steps", "follow_ups", "cache_hit", "abstained", "normalization", "persona", "speech_text"):
+        for k in ("rag_engine", "contextualized", "agent_steps", "follow_ups", "cache_hit", "abstained", "normalization", "persona", "speech_text", "model_used"):
             if k in stats:
                 m[k] = stats[k]
     return {"conversation": conv, "messages": msgs}
@@ -276,6 +314,7 @@ def _persist_chat_turn(
     tools_called: list[str],
     hitl_triggered: bool,
     rag_engine: str,
+    model_used: str,
     latency_ms: int,
     abstained: bool,
     ip: str,
@@ -299,7 +338,7 @@ def _persist_chat_turn(
             intent=intent,
             tools_called=tools_called,
             hitl_triggered=hitl_triggered,
-            model=ollama_client.chat_model() if ollama_client.is_up() else rag_engine,
+            model=model_used,
             latency_ms=latency_ms,
             status="abstained" if abstained else "ok",
         )
@@ -324,6 +363,7 @@ def handle_chat(
     context_unit_id: int | None = None,
     mode: str = "auto",
     persona: str = "executive",
+    model: str | None = None,
     attachments: list[dict] | None = None,
     ip: str = "",
 ) -> dict:
@@ -375,6 +415,7 @@ def handle_chat(
     has_att_text = any(bool((a.get("extracted_text") or "").strip()) for a in clean_attachments)
     abstained = rag_res["abstained"] and len(cards) == 0 and not has_att_text
     rag_engine = rag_res.get("rag_engine", "offline_advanced_rag_v4")
+    llm_model, model_used = _resolve_selected_model(model, rag_engine)
 
     if abstained:
         raw_answer = (
@@ -382,11 +423,18 @@ def handle_chat(
             if lang == "ms"
             else "I could not find grounded evidence for this question in the approved SOP documents or live property records accessible to your role."
         )
-    elif rag_res.get("cache_hit") and not cards and not clean_attachments and rag_res.get("cached_answer"):
+    elif rag_res.get("cache_hit") and not cards and not clean_attachments and llm_model is None and rag_res.get("cached_answer"):
         raw_answer = rag_res["cached_answer"]
     else:
         raw_answer = _synthesize_answer(
-            rag_query, lang, cards, sources, llm_hist=llm_hist, persona=safe_persona, attachments=clean_attachments
+            rag_query,
+            lang,
+            cards,
+            sources,
+            llm_hist=llm_hist,
+            persona=safe_persona,
+            llm_model=llm_model,
+            attachments=clean_attachments,
         )
         if not cards and not clean_attachments and sources and not rag_res.get("cache_hit"):
             rag_service.save_search_cache(rag_res["cache_key"], rag_res["scope_hash"], raw_answer, sources)
@@ -426,6 +474,7 @@ def handle_chat(
         "follow_ups": follow_ups,
         "normalization": norm,
         "persona": safe_persona,
+        "model_used": model_used,
         "speech_text": speech_text,
     }
     cid, mid = _persist_chat_turn(
@@ -441,11 +490,12 @@ def handle_chat(
         tools_called=tools_called,
         hitl_triggered=hitl_triggered,
         rag_engine=rag_engine,
+        model_used=model_used,
         latency_ms=latency_ms,
         abstained=abstained,
         ip=ip,
     )
-    event_bus.publish("copilot_query", {"intent": intent, "latency_ms": latency_ms, "persona": safe_persona})
+    event_bus.publish("copilot_query", {"intent": intent, "latency_ms": latency_ms, "persona": safe_persona, "model": model_used})
     return {
         "conversation_id": cid,
         "message_id": mid,
@@ -460,6 +510,7 @@ def handle_chat(
         "follow_ups": follow_ups,
         "normalization": norm,
         "persona": safe_persona,
+        "model_used": model_used,
         "speech_text": speech_text,
         "lang": lang,
         "tools_called": tools_called,
@@ -475,6 +526,7 @@ def stream_chat(
     context_unit_id: int | None = None,
     mode: str = "auto",
     persona: str = "executive",
+    model: str | None = None,
     attachments: list[dict] | None = None,
     ip: str = "",
 ):
@@ -486,6 +538,7 @@ def stream_chat(
         context_unit_id=context_unit_id,
         mode=mode,
         persona=persona,
+        model=model,
         attachments=attachments,
         ip=ip,
     )
@@ -558,6 +611,7 @@ def _synthesize_answer(
     *,
     llm_hist: list[dict] | None = None,
     persona: str = "executive",
+    llm_model: str | None = None,
     attachments: list[dict] | None = None,
 ) -> str:
     clean_atts = attachments or []
@@ -565,7 +619,7 @@ def _synthesize_answer(
         f"[File: {a.get('filename', 'upload')} | {a.get('category', 'doc')}]\n{(a.get('extracted_text') or '')[:1800]}"
         for a in clean_atts[:3]
     )
-    if ollama_client.is_up():
+    if llm_model:
         passages = "\n\n".join(f"[{s['citation']}] ({s['filename']}): {s['text'][:600]}" for s in sources[:4])
         cards_ctx = json.dumps(cards, ensure_ascii=False)[:1500] if cards else "None"
         sys_prompt = humanizer.build_system_prompt(lang, persona)
@@ -574,7 +628,7 @@ def _synthesize_answer(
             msgs.extend(llm_hist[-4:])
         user_ctx = f"Question: {question}\n\nLive DB Cards:\n{cards_ctx}\n\nAttached Files:\n{att_ctx or 'None'}\n\nSOP Excerpts:\n{passages}"
         msgs.append({"role": "user", "content": user_ctx})
-        reply = ollama_client.chat(msgs, temperature=0.15)
+        reply = ollama_client.chat(msgs, model=llm_model, temperature=0.15)
         if reply:
             return reply
 

@@ -3,8 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity, BarChart3, Bot, Building2, Camera, CheckSquare, ClipboardCheck,
-  FileSearch, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Moon,
-  MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Receipt, Search,
+  FileSearch, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Moon,
+  MoreHorizontal, PanelLeftClose, PanelLeftOpen, PlayCircle, Plus, Receipt, Search,
   Settings, Shield, SquarePen, Sun, Trash2, Upload, User as UserIcon, Users, Wrench,
 } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
@@ -20,9 +20,10 @@ export function CopilotPage() {
   const qc = useQueryClient();
   const isDocManager = ["super_admin", "pmo_manager"].includes(user?.role ?? "");
   const canSeeAdminOps = user?.role === "super_admin" || user?.role === "pmo_manager";
+  const canSeeFinance = user?.role !== "maintenance_tech";
 
   const [tab, setTab] = useState<"chat" | "tools" | "kb">("chat");
-  const [railOpen, setRailOpen] = useState(true);
+  const [railOpen, setRailOpen] = useState<boolean>(() => (typeof window !== "undefined" ? window.innerWidth >= 900 : true));
   const [searchOpen, setSearchOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -33,6 +34,7 @@ export function CopilotPage() {
 
   const [persona, setPersona] = useState<CopilotPersona>("executive");
   const [agentMode, setAgentMode] = useState<"auto" | "sop_only" | "data_tools">("auto");
+  const [selectedModel, setSelectedModel] = useState<string>("");
   const [voiceLang, setVoiceLang] = useState<"en-MY" | "ms-MY">("en-MY");
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
@@ -227,9 +229,11 @@ export function CopilotPage() {
             <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/tasks")}>
               <CheckSquare size={14} /> Tasks
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/analytics")}>
-              <BarChart3 size={14} /> BI Studio
-            </button>
+            {canSeeFinance && (
+              <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/analytics")}>
+                <BarChart3 size={14} /> BI Studio
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -241,24 +245,38 @@ export function CopilotPage() {
             </button>
 
             {moreOpen && (
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.12rem", paddingLeft: "0.65rem", borderLeft: "1px solid var(--border)", marginLeft: "0.55rem" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.12rem", paddingLeft: "0.65rem", borderLeft: "1px solid var(--border)", marginLeft: "0.55rem", maxHeight: 220, overflowY: "auto" }}>
                 <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/dashboard")}>
                   <LayoutDashboard size={13} /> Dashboard
                 </button>
                 <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/properties")}>
                   <Building2 size={13} /> Properties &amp; Units
                 </button>
-                <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/finance")}>
-                  <Receipt size={13} /> Finance &amp; Arrears
+                <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/tenancies")}>
+                  <FileText size={13} /> Tenancies &amp; Leases
                 </button>
+                {canSeeFinance && (
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/finance")}>
+                    <Receipt size={13} /> Finance &amp; Arrears
+                  </button>
+                )}
                 <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/maintenance")}>
                   <Wrench size={13} /> Maintenance &amp; SLAs
                 </button>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/operations")}>
+                  <ClipboardCheck size={13} /> Operations Desk
+                </button>
                 <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/approvals")}>
-                  <ClipboardCheck size={13} /> Approval Inbox
+                  <CheckSquare size={13} /> Approval Inbox
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/vault")}>
+                  <FolderOpen size={13} /> Document Vault
                 </button>
                 <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/training")}>
                   <GraduationCap size={13} /> AI Training Studio
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/intro")}>
+                  <PlayCircle size={13} /> KEYRA Showcase
                 </button>
                 {canSeeAdminOps && (
                   <>
@@ -267,6 +285,9 @@ export function CopilotPage() {
                     </button>
                     <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/system-ops")}>
                       <Activity size={13} /> Security &amp; AI Ops
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/admin")}>
+                      <Shield size={13} /> Admin Console
                     </button>
                   </>
                 )}
@@ -391,7 +412,7 @@ export function CopilotPage() {
                   Persona
                   <select className="select" value={persona} onChange={(e) => setPersona(e.target.value as CopilotPersona)}>
                     <option value="executive">Executive Advisor</option>
-                    <option value="jarvis">J.A.R.V.I.S. Voice</option>
+                    <option value="jarvis">J.A.R.V.I.S. Tone</option>
                     <option value="friendly_my">Friendly MY (EN/BM)</option>
                   </select>
                 </label>
@@ -424,14 +445,14 @@ export function CopilotPage() {
                     <UserIcon size={13} /> My Staff Profile
                   </button>
                   {canSeeAdminOps && (
-                    <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/system-ops")}>
-                      <Activity size={13} /> Security &amp; AI Ops (24h)
-                    </button>
-                  )}
-                  {user?.role === "super_admin" && (
-                    <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/admin")}>
-                      <Shield size={13} /> Admin &amp; Appoint Admin
-                    </button>
+                    <>
+                      <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/system-ops")}>
+                        <Activity size={13} /> Security &amp; AI Ops (24h)
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/admin")}>
+                        <Shield size={13} /> Admin &amp; Appoint Admin
+                      </button>
+                    </>
                   )}
                   <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start", color: "var(--danger)" }} onClick={() => void logout()}>
                     <LogOut size={13} /> Sign out
@@ -493,6 +514,8 @@ export function CopilotPage() {
               onPersonaChange={setPersona}
               agentMode={agentMode}
               onAgentModeChange={setAgentMode}
+              selectedModel={selectedModel}
+              onModelChange={setSelectedModel}
               voiceLang={voiceLang}
               onVoiceLangChange={setVoiceLang}
               onOpenToolsTab={() => setTab("tools")}

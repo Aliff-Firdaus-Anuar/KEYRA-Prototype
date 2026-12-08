@@ -10,28 +10,34 @@ export function KeyraRunningLoader({
   const [fallbackImg, setFallbackImg] = useState(false);
 
   return (
-    <div className="keyra-run-loader" role="status" aria-live="polite" style={compact ? { padding: "0.35rem 0.65rem" } : undefined}>
-      <div className="keyra-run-avatar" style={compact ? { width: 32, height: 32 } : undefined}>
+    <div
+      className="keyra-run-loader"
+      role="status"
+      aria-live="polite"
+      style={compact ? { padding: "0.4rem 0.78rem 0.4rem 0.48rem" } : undefined}
+    >
+      <div
+        className="keyra-run-avatar"
+        style={compact ? { width: 38, height: 38, borderRadius: 10 } : undefined}
+      >
         <img
           src={fallbackImg ? "/brand/keyra-small.webp" : "/brand/KEYRA_loading_animation.gif"}
-          alt="KEYRA robot running"
+          alt="KEYRA running"
           onError={() => setFallbackImg(true)}
         />
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.24rem", minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <strong className="mono" style={{ fontSize: compact ? "0.72rem" : "0.76rem", color: "var(--primary)", letterSpacing: "0.04em" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem", minWidth: 160 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+          <strong className="mono" style={{ fontSize: compact ? "0.7rem" : "0.74rem", color: "var(--primary)", letterSpacing: "0.05em" }}>
             KEYRA RUNNING
           </strong>
-          <div className="keyra-run-track" aria-hidden="true">
-            <span className="keyra-run-streak" style={{ width: 14, animationDelay: "0ms" }} />
-            <span className="keyra-run-streak" style={{ width: 22, animationDelay: "180ms" }} />
-            <span className="keyra-run-streak" style={{ width: 10, animationDelay: "340ms" }} />
-          </div>
         </div>
         <span style={{ fontSize: compact ? "0.74rem" : "0.8rem", color: "var(--text)", whiteSpace: "normal", lineHeight: 1.3 }}>
           {stageText}
         </span>
+        <div className="keyra-run-progress" aria-hidden="true">
+          <span className="keyra-run-progress-bar" />
+        </div>
       </div>
     </div>
   );

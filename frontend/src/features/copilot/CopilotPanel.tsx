@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  AudioWaveform, BarChart3, Building2, CalendarClock, Check, CheckSquare, Copy, Cpu,
-  FileSearch, FileText, FolderOpen, GraduationCap, Mic, Paperclip, Plus, RotateCcw,
-  Send, Sparkles, Square, Terminal, ThumbsDown, ThumbsUp, Upload, Volume2, Wrench, X,
+  Check, Copy, Cpu, FileSearch, FolderOpen, GraduationCap, Mic, Paperclip, Plus,
+  RotateCcw, Send, Sparkles, Square, Terminal, ThumbsDown, ThumbsUp, Upload,
+  Volume2, Wrench, X,
 } from "lucide-react";
 import { apiFetch, ApiError, getCsrfToken } from "../../api/client";
 import type {
-  AgentStep, AiCard, ChatAttachment, CopilotChatResponse, CopilotPersona, QueryNormalization, RagSource,
+  AgentStep, AiCard, ChatAttachment, CopilotChatResponse, CopilotModelOption,
+  CopilotPersona, QueryNormalization, RagSource,
 } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { InteractiveAiCards } from "../../components/InteractiveAiCards";
@@ -24,6 +25,7 @@ export interface ChatTurn {
   abstained?: boolean;
   cache_hit?: boolean;
   rag_engine?: string;
+  model_used?: string;
   contextualized?: boolean;
   agent_steps?: AgentStep[];
   follow_ups?: string[];
@@ -37,6 +39,7 @@ interface CapabilitiesResponse {
   rag_engine: string;
   ollama_online: boolean;
   chat_model: string;
+  available_models?: CopilotModelOption[];
   documents_total: number;
   chunks_total: number;
   approved_training_pairs: number;
@@ -46,12 +49,10 @@ interface CapabilitiesResponse {
   slash_commands: Array<{ cmd: string; label: string; example: string }>;
 }
 
-const APP_DOCK_ITEMS = [
-  { label: "Unit 360 Lookup", prompt: "/unit A-08-02", color: "#d4a24c", icon: Building2 },
-  { label: "Portfolio KPIs", prompt: "/kpi", color: "#63aee8", icon: BarChart3 },
-  { label: "SOP Vault", prompt: "/sop What are the renovation hacking hours?", color: "#34d399", icon: FileText },
-  { label: "90-Day Lease Radar", prompt: "/expiring", color: "#eab308", icon: CalendarClock },
-  { label: "Draft Task Hub Action", prompt: "/task Follow up renewal #leasing !high", color: "#fb923c", icon: CheckSquare },
+const QUIET_STARTERS = [
+  { label: "Portfolio KPIs (/kpi)", prompt: "/kpi" },
+  { label: "Unit A-08-02 Deposit", prompt: "Unit A-08-02 deposit refund & arrears" },
+  { label: "Renovation Hacking SOP", prompt: "What are the renovation deposit and hacking hours?" },
 ];
 
 export function CopilotPanel({
@@ -63,6 +64,8 @@ export function CopilotPanel({
   onPersonaChange,
   agentMode: controlledAgentMode,
   onAgentModeChange,
+  selectedModel: controlledModel,
+  onModelChange,
   voiceLang: controlledVoiceLang,
   onVoiceLangChange,
   onOpenToolsTab,
@@ -76,6 +79,8 @@ export function CopilotPanel({
   onPersonaChange?: (next: CopilotPersona) => void;
   agentMode?: "auto" | "sop_only" | "data_tools";
   onAgentModeChange?: (next: "auto" | "sop_only" | "data_tools") => void;
+  selectedModel?: string;
+  onModelChange?: (next: string) => void;
   voiceLang?: "en-MY" | "ms-MY";
   onVoiceLangChange?: (next: "en-MY" | "ms-MY") => void;
   onOpenToolsTab?: () => void;
@@ -88,12 +93,15 @@ export function CopilotPanel({
   const [activeConvId, setActiveConvId] = useState<number | null>(conversationId);
   const [localAgentMode, setLocalAgentMode] = useState<"auto" | "sop_only" | "data_tools">("auto");
   const [localPersona, setLocalPersona] = useState<CopilotPersona>("executive");
+  const [localModel, setLocalModel] = useState<string>("");
   const [localVoiceLang, setLocalVoiceLang] = useState<"en-MY" | "ms-MY">("en-MY");
 
   const agentMode = controlledAgentMode ?? localAgentMode;
   const setAgentMode = onAgentModeChange ?? setLocalAgentMode;
   const persona = controlledPersona ?? localPersona;
   const setPersona = onPersonaChange ?? setLocalPersona;
+  const selectedModel = controlledModel ?? localModel;
+  const setSelectedModel = onModelChange ?? setLocalModel;
   const voiceLang = controlledVoiceLang ?? localVoiceLang;
   const setVoiceLang = onVoiceLangChange ?? setLocalVoiceLang;
 
@@ -129,6 +137,18 @@ export function CopilotPanel({
     staleTime: 30_000,
   });
 
+  const caps = capQ.data;
+  const modelOptions: CopilotModelOption[] = caps?.available_models ?? [
+    { id: "gemma4:e2b", label: "Gemma 4 E2B", tier: "Fast · Vision", available: Boolean(caps?.ollama_online) },
+    { id: "qwen3:8b", label: "Qwen 3 8B", tier: "EN / BM Reasoning", available: Boolean(caps?.ollama_online) },
+    { id: "gpt-oss:20b", label: "GPT-OSS 20B", tier: "Deep Executive", available: Boolean(caps?.ollama_online) },
+    { id: "offline_rag", label: "Offline RAG v4", tier: "Instant · No LLM", available: true },
+  ];
+  const resolvedDefaultModel = caps?.ollama_online
+    ? (modelOptions.find((m) => m.id === caps.chat_model && m.available)?.id ?? modelOptions.find((m) => m.available)?.id ?? "offline_rag")
+    : "offline_rag";
+  const activeModel = selectedModel || resolvedDefaultModel;
+
   useEffect(() => {
     setActiveConvId(conversationId);
   }, [conversationId]);
@@ -148,6 +168,9 @@ export function CopilotPanel({
       if (e.altKey && e.key.toLowerCase() === "v") {
         e.preventDefault();
         setSiriOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setPlusOpen(false);
+        setShowToolsTray(false);
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -304,7 +327,7 @@ export function CopilotPanel({
     setTurns((prev) => [
       ...prev,
       { role: "user", content: q },
-      { role: "assistant", content: "", agent_steps: [], persona: activePersona, streaming: true },
+      { role: "assistant", content: "", agent_steps: [], persona: activePersona, model_used: activeModel, streaming: true },
     ]);
     setInput("");
 
@@ -326,6 +349,7 @@ export function CopilotPanel({
           conversation_id: activeConvId,
           mode: agentMode,
           persona: activePersona,
+          model: activeModel || undefined,
           attachments: activeAttachments,
         }),
       });
@@ -387,6 +411,7 @@ export function CopilotPanel({
                   abstained: doneRes.abstained,
                   cache_hit: doneRes.cache_hit,
                   rag_engine: doneRes.rag_engine,
+                  model_used: doneRes.model_used,
                   contextualized: doneRes.contextualized,
                   agent_steps: doneRes.agent_steps,
                   follow_ups: doneRes.follow_ups,
@@ -483,7 +508,6 @@ export function CopilotPanel({
     window.setTimeout(() => setCopiedIdx(null), 1500);
   }
 
-  const caps = capQ.data;
   const showSlashMenu = input.trim().startsWith("/") && !busy;
   const slashMatches = (caps?.slash_commands ?? []).filter((c) => c.cmd.startsWith(input.trim().toLowerCase().split(" ")[0]));
   const lastAssistant = [...turns].reverse().find((t) => t.role === "assistant" && !t.streaming);
@@ -630,7 +654,7 @@ export function CopilotPanel({
                     onOpenToolsTab();
                   }}
                 >
-                  <FileSearch size={14} /> Open Lease PDF & Defect Photo Lab
+                  <FileSearch size={14} /> Open Lease PDF &amp; Defect Photo Lab
                 </button>
               )}
               {onOpenKbTab && (
@@ -690,21 +714,25 @@ export function CopilotPanel({
               disabled={busy}
             />
             <select
-              aria-label="Copilot persona"
-              value={persona}
-              onChange={(e) => setPersona(e.target.value as CopilotPersona)}
+              aria-label="AI Model"
+              value={activeModel}
+              onChange={(e) => setSelectedModel(e.target.value)}
+              title="Choose local offline AI model"
               style={{
                 width: "auto",
+                maxWidth: "11.5rem",
                 fontSize: "0.76rem",
-                padding: "0.24rem 0.5rem",
+                padding: "0.26rem 0.55rem",
                 borderRadius: "999px",
                 background: "rgba(255,255,255,0.06)",
                 border: "1px solid var(--border)",
               }}
             >
-              <option value="executive">Executive</option>
-              <option value="jarvis">J.A.R.V.I.S.</option>
-              <option value="friendly_my">Friendly MY</option>
+              {modelOptions.map((m) => (
+                <option key={m.id} value={m.id} disabled={!m.available}>
+                  {m.label}{m.available ? "" : " (Offline)"}
+                </option>
+              ))}
             </select>
             <button
               type="button"
@@ -712,7 +740,7 @@ export function CopilotPanel({
               style={{ borderRadius: "999px", borderColor: "var(--border-brass)", padding: "0.3rem 0.6rem" }}
               onClick={() => setSiriOpen(true)}
               aria-label="Open J.A.R.V.I.S. voice popup"
-              title="Open Siri-style J.A.R.V.I.S. Voice (Alt+V)"
+              title="Open Siri-style Voice (Alt+V)"
             >
               <Mic size={14} style={{ color: "var(--primary)" }} />
             </button>
@@ -802,7 +830,7 @@ export function CopilotPanel({
         >
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", alignItems: "center" }}>
             <span className="badge badge-info mono">
-              <Cpu size={11} /> {caps?.rag_engine === "hybrid_rrf_ollama" ? `Ollama (${caps.chat_model})` : "Offline RAG v4"}
+              <Cpu size={11} /> {activeModel === "offline_rag" ? "Offline RAG v4" : activeModel}
             </span>
             <span className="badge badge-ok tabular">MCP: {caps?.mcp_tools.length ?? 6} Tools</span>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowToolsTray((v) => !v)}>
@@ -814,8 +842,9 @@ export function CopilotPanel({
             className="btn btn-secondary btn-sm"
             style={{ borderRadius: "999px", borderColor: "var(--border-brass)" }}
             onClick={() => setSiriOpen(true)}
+            aria-label="Open voice assistant"
           >
-            <AudioWaveform size={13} style={{ color: "var(--primary)" }} /> J.A.R.V.I.S. Voice
+            <Mic size={13} style={{ color: "var(--primary)" }} /> Voice (Alt+V)
           </button>
         </div>
       )}
@@ -861,75 +890,55 @@ export function CopilotPanel({
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            gap: "1.1rem",
-            padding: "1rem 0.5rem 2.5rem",
+            gap: "1rem",
+            padding: "1rem 0.5rem 2rem",
           }}
         >
-          <div className="copilot-app-dock" aria-label="Connected KEYRA Tools">
-            {APP_DOCK_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  className="copilot-app-tile"
-                  title={`${item.label} (${item.prompt})`}
-                  aria-label={item.label}
-                  onClick={() => void sendQuestion(item.prompt)}
-                >
-                  <Icon size={17} style={{ color: item.color }} />
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              className="copilot-app-tile"
-              title="Open J.A.R.V.I.S. Siri Voice"
-              aria-label="Open J.A.R.V.I.S. Siri Voice"
-              onClick={() => setSiriOpen(true)}
-            >
-              <AudioWaveform size={17} style={{ color: "#34d399" }} />
-            </button>
+          <div className="copilot-hero-robot">
+            <img src="/brand/keyra.webp" alt="KEYRA AI Assistant" />
           </div>
 
-          <h1
-            style={{
-              margin: 0,
-              fontSize: "2.3rem",
-              fontWeight: 400,
-              letterSpacing: "-0.02em",
-              color: "var(--text-strong)",
-              textAlign: "center",
-            }}
-          >
-            Ask KEYRA Intelligence
-          </h1>
-
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            style={{
-              borderRadius: "999px",
-              padding: "0.38rem 1rem",
-              background: "rgba(255, 255, 255, 0.08)",
-              borderColor: "var(--border-strong)",
-            }}
-            onClick={() => setSiriOpen(true)}
-          >
-            <img src="/brand/keyra-small.webp" alt="" style={{ width: 16, height: 16, borderRadius: "50%", objectFit: "cover" }} />
-            <span>Launch J.A.R.V.I.S. Voice</span>
-          </button>
+          <div style={{ textAlign: "center" }}>
+            <h1
+              style={{
+                margin: 0,
+                fontSize: "2.2rem",
+                fontWeight: 400,
+                letterSpacing: "-0.02em",
+                color: "var(--text-strong)",
+              }}
+            >
+              How can KEYRA help today?
+            </h1>
+            <p style={{ margin: "0.35rem auto 0", color: "var(--muted)", fontSize: "0.88rem", maxWidth: "50ch" }}>
+              Offline SOPs, live Glenmarie unit ledgers, and voice commands — RM 0 cloud.
+            </p>
+          </div>
 
           {renderComposerBlock(680)}
+
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0.45rem", marginTop: "0.15rem" }}>
+            {QUIET_STARTERS.map((s) => (
+              <button
+                key={s.prompt}
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ borderRadius: "999px", border: "1px solid var(--border)", fontSize: "0.76rem", color: "var(--muted)" }}
+                onClick={() => void sendQuestion(s.prompt)}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
         <>
           <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", minHeight: 220, paddingRight: "0.25rem" }}>
             <div style={{ maxWidth: 780, margin: "0 auto", width: "100%", display: "flex", flexDirection: "column", gap: "1rem", minHeight: "100%" }}>
               {turns.length === 0 ? (
-                <div style={{ margin: "auto 0", textAlign: "center", padding: "1.5rem 0.5rem" }}>
-                  <div className="page-kicker">Offline RAG v4 · Manglish + J.A.R.V.I.S. Voice</div>
-                  <h3 className="serif" style={{ margin: "0.25rem 0 0", fontSize: "1.65rem", fontWeight: 400, color: "var(--text-strong)" }}>
+                <div style={{ margin: "auto 0", textAlign: "center", padding: "1.5rem 0.5rem", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.6rem" }}>
+                  <img src="/brand/keyra-small.webp" alt="KEYRA" style={{ width: 42, height: 42, borderRadius: "50%", border: "1px solid var(--border-brass)" }} />
+                  <h3 className="serif" style={{ margin: 0, fontSize: "1.55rem", fontWeight: 400, color: "var(--text-strong)" }}>
                     Ask KEYRA anything
                   </h3>
                 </div>
@@ -1030,9 +1039,11 @@ export function CopilotPanel({
 
                       {t.cards && t.cards.length > 0 && <InteractiveAiCards cards={t.cards} />}
 
-                      {t.role === "assistant" && !t.streaming && (t.rag_engine || t.contextualized) && (
+                      {t.role === "assistant" && !t.streaming && (t.model_used || t.rag_engine || t.contextualized) && (
                         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.55rem" }}>
-                          {t.rag_engine && (
+                          {t.model_used ? (
+                            <span className="badge badge-info mono">{t.model_used}</span>
+                          ) : t.rag_engine ? (
                             <span className="badge badge-info mono">
                               {t.rag_engine === "hybrid_rrf_ollama"
                                 ? "Local Ollama + RRF"
@@ -1042,7 +1053,7 @@ export function CopilotPanel({
                                     ? "Live MCP / SQL Tools"
                                     : "Advanced Offline RAG v4"}
                             </span>
-                          )}
+                          ) : null}
                           {t.contextualized && <span className="badge badge-ok">Thread Context Linked</span>}
                         </div>
                       )}

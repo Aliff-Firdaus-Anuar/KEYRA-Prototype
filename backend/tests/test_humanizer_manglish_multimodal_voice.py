@@ -162,3 +162,23 @@ def test_sse_streaming_and_offline_voice_tts(client, monkeypatch):
     assert vt.status_code == 200, vt.text
     vb = vt.json()
     assert "transcript" in vb and "normalized" in vb and vb["engine"] == "disabled"
+
+
+def test_copilot_3_model_capabilities_and_offline_rag_selection(client, monkeypatch):
+    monkeypatch.setenv("KEYRA_DISABLE_OLLAMA", "1")
+    login_as(client, "admin@glenmarieproperties.com")
+
+    caps = client.get("/api/copilot/capabilities")
+    assert caps.status_code == 200, caps.text
+    models = caps.json()["available_models"]
+    model_ids = {m["id"] for m in models}
+    assert {"gemma4:e2b", "qwen3:8b", "gpt-oss:20b", "offline_rag"}.issubset(model_ids)
+
+    chat = client.post(
+        "/api/copilot/chat",
+        json={"question": "/kpi", "model": "offline_rag", "persona": "executive"},
+    )
+    assert chat.status_code == 200, chat.text
+    body = chat.json()
+    assert body["model_used"] == "offline_rag_v4"
+    assert any(c["type"] == "PortfolioKpiCard" for c in body["cards"])

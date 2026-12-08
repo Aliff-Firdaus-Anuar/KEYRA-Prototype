@@ -29,6 +29,7 @@ class ChatIn(BaseModel):
     context_unit_id: int | None = Field(default=None, gt=0)
     mode: str = Field(default="auto", pattern="^(auto|sop_only|data_tools)$")
     persona: str = Field(default="executive", pattern="^(executive|jarvis|friendly_my)$")
+    model: str | None = Field(default=None, max_length=80)
     attachments: list[ChatAttachmentIn] = Field(default_factory=list, max_length=5)
 
 
@@ -87,6 +88,7 @@ def chat(payload: ChatIn, request: Request, actor: dict = Depends(require_user))
         context_unit_id=payload.context_unit_id,
         mode=payload.mode,
         persona=payload.persona,
+        model=payload.model,
         attachments=[a.model_dump() for a in payload.attachments],
         ip=client_ip(request),
     )
@@ -101,6 +103,7 @@ def chat_stream(payload: ChatIn, request: Request, actor: dict = Depends(require
         context_unit_id=payload.context_unit_id,
         mode=payload.mode,
         persona=payload.persona,
+        model=payload.model,
         attachments=[a.model_dump() for a in payload.attachments],
         ip=client_ip(request),
     )
