@@ -2,9 +2,10 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, Camera, CheckSquare, FileSearch, FolderOpen, GraduationCap,
-  MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search,
-  Settings, Shield, Sun, Trash2, Upload, User as UserIcon,
+  Activity, BarChart3, Bot, Building2, Camera, CheckSquare, ClipboardCheck,
+  FileSearch, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Moon,
+  MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Receipt, Search,
+  Settings, Shield, SquarePen, Sun, Trash2, Upload, User as UserIcon, Users, Wrench,
 } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import type { AiCard, ConversationSummary, CopilotPersona, KnowledgeDoc } from "../../types";
@@ -14,13 +15,16 @@ import { InteractiveAiCards } from "../../components/InteractiveAiCards";
 import { CopilotPanel, type ChatTurn } from "./CopilotPanel";
 
 export function CopilotPage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const isDocManager = ["super_admin", "pmo_manager"].includes(user?.role ?? "");
+  const canSeeAdminOps = user?.role === "super_admin" || user?.role === "pmo_manager";
 
   const [tab, setTab] = useState<"chat" | "tools" | "kb">("chat");
   const [railOpen, setRailOpen] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
   const [selectedConvId, setSelectedConvId] = useState<number | null>(null);
@@ -143,48 +147,63 @@ export function CopilotPage() {
   );
 
   return (
-    <div className={`copilot-studio ${railOpen ? "" : "rail-collapsed"}`}>
+    <div className={`copilot-fs-shell ${railOpen ? "" : "rail-collapsed"}`}>
+      <div className="copilot-fs-backdrop" aria-hidden="true">
+        <video className="spatial-video" autoPlay muted loop playsInline preload="metadata">
+          <source src="/brand/Chat_Background_KEYRA.mp4" type="video/mp4" />
+        </video>
+        <div className="copilot-fs-glow" />
+      </div>
+
       {railOpen && (
-        <aside className="copilot-rail" aria-label="Copilot Workspace Rail">
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.45rem" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+        <aside className="copilot-rail" aria-label="KEYRA Chat Sidebar">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0.15rem 0.25rem 0.35rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
               <img src="/brand/logo-mark.png" alt="KEYRA" style={{ width: 22, height: 22, objectFit: "contain" }} />
-              <strong style={{ fontSize: "0.92rem", color: "var(--text-strong)", letterSpacing: "0.02em" }}>KEYRA AI</strong>
+              <strong style={{ fontSize: "1.02rem", color: "var(--text-strong)", fontWeight: 600 }}>KEYRA</strong>
             </div>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              aria-label="Collapse Copilot sidebar"
-              onClick={() => setRailOpen(false)}
-            >
-              <PanelLeftClose size={15} />
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.15rem" }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-label="Toggle thread search"
+                onClick={() => setSearchOpen((v) => !v)}
+              >
+                <Search size={15} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-label="Collapse Copilot sidebar"
+                onClick={() => setRailOpen(false)}
+              >
+                <PanelLeftClose size={15} />
+              </button>
+            </div>
           </div>
 
-          <button type="button" className="btn btn-primary btn-sm" style={{ justifyContent: "center" }} onClick={startNewChat}>
-            <Plus size={14} /> New Chat
-          </button>
+          {searchOpen && (
+            <div style={{ padding: "0 0.15rem 0.25rem" }}>
+              <input
+                className="input"
+                aria-label="Search conversations"
+                placeholder="Search threads..."
+                value={threadSearch}
+                onChange={(e) => setThreadSearch(e.target.value)}
+                autoFocus
+                style={{ minHeight: 32, fontSize: "0.82rem" }}
+              />
+            </div>
+          )}
 
-          <div style={{ position: "relative" }}>
-            <Search size={13} style={{ position: "absolute", left: 10, top: 10, color: "var(--muted)" }} />
-            <input
-              className="input"
-              aria-label="Search conversations"
-              placeholder="Search threads..."
-              value={threadSearch}
-              onChange={(e) => setThreadSearch(e.target.value)}
-              style={{ paddingLeft: 30, minHeight: 33, fontSize: "0.82rem" }}
-            />
-          </div>
-
-          <nav style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }} aria-label="Copilot Studio Views">
+          <nav style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }} aria-label="Copilot Studio Views">
             <button
               type="button"
-              className={`btn btn-sm ${tab === "chat" ? "btn-secondary" : "btn-ghost"}`}
+              className={`btn btn-sm ${tab === "chat" && selectedConvId === null ? "btn-secondary" : "btn-ghost"}`}
               style={{ justifyContent: "flex-start" }}
-              onClick={() => setTab("chat")}
+              onClick={startNewChat}
             >
-              <MessageSquare size={13} /> Copilot Chat
+              <SquarePen size={14} /> New chat
             </button>
             <button
               type="button"
@@ -192,8 +211,8 @@ export function CopilotPage() {
               style={{ justifyContent: "space-between" }}
               onClick={() => setTab("kb")}
             >
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                <FolderOpen size={13} /> Knowledge Vault
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
+                <FolderOpen size={14} /> Library
               </span>
               <span className="badge badge-info tabular">{docsQ.data?.documents.length ?? 0}</span>
             </button>
@@ -203,21 +222,75 @@ export function CopilotPage() {
               style={{ justifyContent: "flex-start" }}
               onClick={() => setTab("tools")}
             >
-              <FileSearch size={13} /> Lease &amp; Photo Lab
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/training")}>
-              <GraduationCap size={13} /> AI Training Studio
+              <FileSearch size={14} /> Lease &amp; Photo Lab
             </button>
             <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/tasks")}>
-              <CheckSquare size={13} /> Task Hub
+              <CheckSquare size={14} /> Tasks
             </button>
+            <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/analytics")}>
+              <BarChart3 size={14} /> BI Studio
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ justifyContent: "flex-start" }}
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              <MoreHorizontal size={14} /> {moreOpen ? "Less" : "More"}
+            </button>
+
+            {moreOpen && (
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.12rem", paddingLeft: "0.65rem", borderLeft: "1px solid var(--border)", marginLeft: "0.55rem" }}>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/dashboard")}>
+                  <LayoutDashboard size={13} /> Dashboard
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/properties")}>
+                  <Building2 size={13} /> Properties &amp; Units
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/finance")}>
+                  <Receipt size={13} /> Finance &amp; Arrears
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/maintenance")}>
+                  <Wrench size={13} /> Maintenance &amp; SLAs
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/approvals")}>
+                  <ClipboardCheck size={13} /> Approval Inbox
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/training")}>
+                  <GraduationCap size={13} /> AI Training Studio
+                </button>
+                {canSeeAdminOps && (
+                  <>
+                    <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/war-room")}>
+                      <Bot size={13} /> AI War Room
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/system-ops")}>
+                      <Activity size={13} /> Security &amp; AI Ops
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </nav>
 
-          <div className="kv-label" style={{ marginTop: "0.2rem" }}>Recent Threads</div>
-          <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.2rem", minHeight: 0 }}>
+          <div style={{ marginTop: "0.35rem", padding: "0 0.25rem" }}>
+            <div className="kv-label" style={{ marginBottom: "0.2rem" }}>Workspaces</div>
+            <button type="button" className="btn btn-ghost btn-sm" style={{ width: "100%", justifyContent: "flex-start" }} onClick={() => navigate("/workspaces")}>
+              <Plus size={14} /> Dept Workspaces
+            </button>
+          </div>
+
+          <div style={{ padding: "0.25rem 0.25rem 0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <span className="kv-label">All</span>
+            <button type="button" className="btn btn-ghost btn-sm" aria-label="Filter threads" onClick={() => setSearchOpen((v) => !v)} style={{ padding: "0.1rem 0.3rem" }}>
+              <Users size={12} style={{ color: "var(--muted)" }} />
+            </button>
+          </div>
+          <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.18rem", minHeight: 0 }}>
             {filteredConvs.length ? (
               filteredConvs.map((c) => (
-                <div key={c.id} className="row-actions" style={{ gap: "0.2rem", alignItems: "center" }}>
+                <div key={c.id} className="row-actions" style={{ gap: "0.15rem", alignItems: "center" }}>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
@@ -226,8 +299,8 @@ export function CopilotPage() {
                       minWidth: 0,
                       justifyContent: "flex-start",
                       textAlign: "left",
-                      background: selectedConvId === c.id && tab === "chat" ? "var(--surface-2)" : undefined,
-                      color: selectedConvId === c.id && tab === "chat" ? "var(--primary)" : undefined,
+                      background: selectedConvId === c.id && tab === "chat" ? "rgba(255,255,255,0.09)" : undefined,
+                      color: selectedConvId === c.id && tab === "chat" ? "var(--text-strong)" : undefined,
                     }}
                     onClick={() => {
                       setTab("chat");
@@ -235,14 +308,14 @@ export function CopilotPage() {
                       setPanelKey((k) => k + 1);
                     }}
                   >
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.title}</span>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "0.82rem" }}>{c.title}</span>
                   </button>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
                     aria-label={`Delete thread ${c.title}`}
                     onClick={() => void deleteThread(c.id)}
-                    style={{ flexShrink: 0 }}
+                    style={{ flexShrink: 0, padding: "0.2rem" }}
                   >
                     <Trash2 size={12} />
                   </button>
@@ -250,12 +323,11 @@ export function CopilotPage() {
               ))
             ) : (
               <div style={{ fontSize: "0.78rem", color: "var(--muted)", padding: "0.25rem 0.35rem" }}>
-                No matching conversations.
+                No conversations yet.
               </div>
             )}
           </div>
 
-          {/* Account & Settings Footer */}
           <div style={{ position: "relative", borderTop: "1px solid var(--border)", paddingTop: "0.5rem" }}>
             <button
               type="button"
@@ -284,7 +356,7 @@ export function CopilotPage() {
                   {(user?.name || "A").slice(0, 1).toUpperCase()}
                 </span>
                 <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0 }}>
-                  <strong style={{ fontSize: "0.78rem", color: "var(--text-strong)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 145 }}>
+                  <strong style={{ fontSize: "0.78rem", color: "var(--text-strong)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 150 }}>
                     {user?.name || "Staff"}
                   </strong>
                   <span className="mono" style={{ fontSize: "0.68rem", color: "var(--muted)" }}>
@@ -351,14 +423,19 @@ export function CopilotPage() {
                   <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/profile")}>
                     <UserIcon size={13} /> My Staff Profile
                   </button>
-                  <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/system-ops")}>
-                    <Activity size={13} /> Security &amp; AI Ops (24h)
-                  </button>
+                  {canSeeAdminOps && (
+                    <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/system-ops")}>
+                      <Activity size={13} /> Security &amp; AI Ops (24h)
+                    </button>
+                  )}
                   {user?.role === "super_admin" && (
                     <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/admin")}>
                       <Shield size={13} /> Admin &amp; Appoint Admin
                     </button>
                   )}
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start", color: "var(--danger)" }} onClick={() => void logout()}>
+                    <LogOut size={13} /> Sign out
+                  </button>
                 </div>
               </div>
             )}
@@ -366,29 +443,50 @@ export function CopilotPage() {
         </aside>
       )}
 
-      <main className="copilot-main-glass">
-        {!railOpen && (
-          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", marginBottom: "0.55rem" }}>
+      <main className="copilot-main-canvas">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", marginBottom: "0.35rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+            {!railOpen && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-label="Expand Copilot sidebar"
+                onClick={() => setRailOpen(true)}
+              >
+                <PanelLeftOpen size={15} /> Sidebar
+              </button>
+            )}
+            <span className="badge badge-ok mono" style={{ fontSize: "0.72rem" }}>On-Premise Local Node · RM 0 Cloud</span>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ borderRadius: "999px" }}
+              onClick={() => navigate("/dashboard")}
+            >
+              <LayoutDashboard size={13} /> Full PropOS
+            </button>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              aria-label="Expand Copilot sidebar"
-              onClick={() => setRailOpen(true)}
+              aria-label="Start new chat"
+              title="New chat"
+              onClick={startNewChat}
             >
-              <PanelLeftOpen size={15} /> Sidebar
-            </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={startNewChat}>
-              <Plus size={14} /> New Chat
+              <SquarePen size={15} />
             </button>
           </div>
-        )}
+        </div>
 
-        {error && <div className="alert-banner" style={{ marginBottom: 12 }}>{error}</div>}
+        {error && <div className="alert-banner" style={{ marginBottom: 10 }}>{error}</div>}
 
         {tab === "chat" && (
           <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
             <CopilotPanel
               key={panelKey}
+              fullscreenHero
               conversationId={selectedConvId}
               initialTurns={selectedConvId !== null ? convDetailQ.data?.messages : undefined}
               persona={persona}
@@ -408,7 +506,7 @@ export function CopilotPage() {
         )}
 
         {tab === "tools" && (
-          <div className="form-grid" style={{ overflowY: "auto", paddingRight: "0.2rem" }}>
+          <div className="form-grid" style={{ overflowY: "auto", paddingRight: "0.2rem", maxWidth: 960, margin: "0 auto", width: "100%" }}>
             <section className="panel">
               <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>
                 <FileSearch size={16} style={{ marginRight: 6, verticalAlign: "middle" }} />
@@ -458,7 +556,7 @@ export function CopilotPage() {
         )}
 
         {tab === "kb" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 16, overflowY: "auto", paddingRight: "0.2rem" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 16, overflowY: "auto", paddingRight: "0.2rem", maxWidth: 960, margin: "0 auto", width: "100%" }}>
             {isDocManager && (
               <section className="panel">
                 <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>Upload &amp; Index SOP Document</h2>

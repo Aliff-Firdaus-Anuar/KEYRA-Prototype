@@ -59,6 +59,29 @@ function ProtectedApp({ children }: { children: ReactNode }) {
   );
 }
 
+function ProtectedFullscreen({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="auth-stage" style={{ placeItems: "center", gridTemplateColumns: "1fr", color: "var(--muted)" }}>
+        Loading KEYRA V3...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  }
+
+  return (
+    <Suspense fallback={<div className="auth-stage" style={{ placeItems: "center", gridTemplateColumns: "1fr", color: "var(--muted)" }}>Loading KEYRA Studio...</div>}>
+      {children}
+    </Suspense>
+  );
+}
+
 function AppRoutes() {
   const { user } = useAuth();
   const canSeeAdmin = user?.role === "super_admin" || user?.role === "pmo_manager";
@@ -99,7 +122,7 @@ function AppRoutes() {
       />
       <Route path="/approvals" element={<ProtectedApp><ApprovalsPage /></ProtectedApp>} />
       <Route path="/vault" element={<ProtectedApp><VaultPage /></ProtectedApp>} />
-      <Route path="/copilot" element={<ProtectedApp><CopilotPage /></ProtectedApp>} />
+      <Route path="/copilot" element={<ProtectedFullscreen><CopilotPage /></ProtectedFullscreen>} />
       <Route path="/training" element={<ProtectedApp><TrainingStudioPage /></ProtectedApp>} />
       <Route path="/profile" element={<ProtectedApp><ProfilePage /></ProtectedApp>} />
       <Route

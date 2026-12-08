@@ -1363,63 +1363,134 @@ html[data-motion="off"] *::after {
   background: var(--primary-soft);
 }
 
-/* ---------- Gemini-Inspired Apple Liquid Glass Copilot Studio ---------- */
-.copilot-studio {
+/* ---------- Full-Viewport Gemini-Inspired Apple Liquid Glass Copilot Studio ---------- */
+.copilot-fs-shell {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: 264px minmax(0, 1fr);
-  gap: 0.9rem;
-  height: calc(100vh - 106px);
-  min-height: 600px;
+  grid-template-columns: 268px minmax(0, 1fr);
 }
 
-.copilot-studio.rail-collapsed {
+.copilot-fs-shell.rail-collapsed {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (max-width: 960px) {
-  .copilot-studio {
+@media (max-width: 900px) {
+  .copilot-fs-shell {
     grid-template-columns: minmax(0, 1fr);
-    height: auto;
-    min-height: 580px;
   }
+}
+
+.copilot-fs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg);
+}
+
+.copilot-fs-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 58% 48% at 54% 48%, rgba(30, 64, 130, 0.34), rgba(8, 11, 18, 0.88) 72%),
+    radial-gradient(ellipse 36% 28% at 52% 45%, rgba(212, 162, 76, 0.09), transparent 70%);
+}
+
+html[data-theme="light"] .copilot-fs-glow {
+  background:
+    radial-gradient(ellipse 58% 48% at 54% 48%, rgba(99, 174, 232, 0.16), rgba(247, 244, 236, 0.88) 72%),
+    radial-gradient(ellipse 36% 28% at 52% 45%, rgba(212, 162, 76, 0.08), transparent 70%);
 }
 
 .copilot-rail {
   position: relative;
+  z-index: 5;
+  height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  padding: 0.85rem;
-  border-radius: var(--radius-lg);
-  background: rgba(10, 15, 25, 0.72);
+  gap: 0.45rem;
+  padding: 0.9rem 0.75rem;
+  background: rgba(11, 14, 21, 0.86);
   backdrop-filter: blur(26px) saturate(185%);
   -webkit-backdrop-filter: blur(26px) saturate(185%);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm), var(--glass-highlight);
+  border-right: 1px solid var(--border);
   min-height: 0;
 }
 
 html[data-theme="light"] .copilot-rail {
-  background: rgba(250, 247, 240, 0.82);
+  background: rgba(249, 246, 239, 0.92);
 }
 
-.copilot-main-glass {
+.copilot-main-canvas {
   position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
+  height: 100vh;
+  min-width: 0;
   min-height: 0;
-  border-radius: var(--radius-lg);
-  background: rgba(12, 17, 28, 0.56);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm), var(--glass-highlight);
-  padding: 0.9rem 1.15rem;
   overflow: hidden;
+  padding: 0.9rem 1.5rem 1.25rem;
 }
 
-html[data-theme="light"] .copilot-main-glass {
-  background: rgba(252, 249, 243, 0.78);
+.copilot-app-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.copilot-app-tile {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.copilot-app-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-brass);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.copilot-mode-pills {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0.45rem auto 0;
+}
+
+.copilot-mode-pill {
+  padding: 0.28rem 0.82rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.copilot-mode-pill[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--border-strong);
+  color: var(--text-strong);
+}
+
+html[data-theme="light"] .copilot-mode-pill[aria-pressed="true"] {
+  background: rgba(16, 22, 34, 0.09);
 }
 
 .copilot-popover {
