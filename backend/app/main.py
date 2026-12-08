@@ -26,6 +26,7 @@ async def lifespan(_: FastAPI):
     elif os.environ.get("KEYRA_AUTO_SEED", "1") == "1":
         seed_demo.seed_if_empty()
         seed_demo.ensure_primary_admin()
+        seed_demo.ensure_test_user()
     backup_service.start_hourly_scheduler()
     try:
         yield

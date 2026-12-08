@@ -16,7 +16,8 @@ def test_offline_advanced_rag_typo_and_curated_memory_priority(client):
     tbody = typo_chat.json()
     assert tbody["abstained"] is False
     assert tbody["rag_engine"] == "offline_advanced_rag_v4"
-    assert tbody["sources"]
+    assert tbody["grounded_policy"] is True
+    assert tbody["sources"] == []
 
     # Non-admin auto_approve=True must be ignored safely (stays pending until Admin/PMO approval)
     login_as(client, "leasing@glenmarieproperties.com")

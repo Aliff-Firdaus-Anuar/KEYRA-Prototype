@@ -515,6 +515,8 @@ export interface CopilotChatResponse {
   content: string;
   cards: AiCard[];
   sources: RagSource[];
+  grounded_policy?: boolean;
+  sources_visible?: boolean;
   abstained: boolean;
   cache_hit: boolean;
   rag_engine?: string;

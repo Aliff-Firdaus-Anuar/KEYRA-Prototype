@@ -204,20 +204,30 @@ def _evaluate_single_case(case: dict) -> dict:
     rag_res = rag_service.search(safe_q, actor, use_cache=False)
     tools_called.append("search_sops")
     sources = rag_res["hits"]
+    show_sources = copilot.can_view_rag_sources(actor)
     abstained = rag_res["abstained"] and len(cards) == 0
-    answer = (
-        "Maaf, soalan ini tidak diliputi."
-        if (abstained and lang == "ms")
-        else ("No grounded evidence found." if abstained else copilot._synthesize_answer(safe_q, lang, cards, sources))
-    )
+    grounded_policy = (not abstained) and len(sources) > 0
+    if abstained and lang == "ms":
+        answer = "Maaf, soalan ini tidak diliputi."
+    elif abstained:
+        answer = "No grounded evidence found."
+    else:
+        answer = copilot._synthesize_answer(safe_q, lang, cards, sources, include_source_names=show_sources)
+        if not show_sources and sources:
+            answer = copilot._strip_source_filenames(answer, sources)
+    visible_sources = sources if show_sources else []
 
     if "expected_abstained" in case and abstained != bool(case["expected_abstained"]):
         failures.append(f"abstained={abstained} != {case['expected_abstained']}")
     if "expected_lang" in case and lang != case["expected_lang"]:
         failures.append(f"lang={lang} != {case['expected_lang']}")
-    src_files = [s.get("filename") for s in sources]
+    src_files = [s.get("filename") for s in visible_sources]
     if "expected_source" in case and case["expected_source"] not in src_files:
         failures.append(f"missing source {case['expected_source']}")
+    if case.get("expected_grounded_policy") and not grounded_policy:
+        failures.append("expected grounded_policy=True")
+    if case.get("expected_sources_hidden") and (visible_sources or show_sources):
+        failures.append(f"expected sources hidden for non-admin, got {src_files}")
     if "forbidden_source" in case and case["forbidden_source"] in src_files:
         failures.append(f"forbidden source {case['forbidden_source']}")
     card_types = [c.get("type") for c in cards]

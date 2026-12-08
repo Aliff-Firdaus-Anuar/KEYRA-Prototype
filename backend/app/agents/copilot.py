@@ -66,6 +66,26 @@ def _resolve_selected_model(requested_model: str | None, rag_engine: str) -> tup
     return None, rag_engine
 
 
+def can_view_rag_sources(actor: dict | None) -> bool:
+    """Only Super Admins (including newly appointed admins) may inspect RAG source filenames/excerpts."""
+    return bool(actor and actor.get("role") == "super_admin")
+
+
+def _strip_source_filenames(text: str, sources: list[dict]) -> str:
+    cleaned = text or ""
+    for s in sources:
+        fn = str(s.get("filename") or "").strip()
+        if len(fn) < 5:
+            continue
+        esc = re.escape(fn)
+        cleaned = re.sub(rf"\s*\(\s*{esc}\s*\)", "", cleaned)
+        cleaned = re.sub(rf"\s*\[\s*{esc}\s*\]", "", cleaned)
+        cleaned = re.sub(rf"\b{esc}\b", "Verified Glenmarie Policy", cleaned)
+    cleaned = re.sub(r"SOP Reference\s*\[\d+\]\s*:\s*", "Verified Glenmarie Policy: ", cleaned)
+    cleaned = re.sub(r"Additional Reference\s*\[\d+\]\s*:\s*", "Additional Policy Detail: ", cleaned)
+    return cleaned.strip()
+
+
 def get_copilot_capabilities(actor: dict) -> dict:
     """Return active Offline RAG v4 capabilities, registered MCP/Agent tools, and role-safe slash commands."""
     metrics = rag_repo.get_rag_engine_metrics()
@@ -104,6 +124,7 @@ def list_conversations(user_id: int) -> list[dict]:
 
 
 def get_conversation_detail(conv_id: int, actor: dict) -> dict:
+    show_sources = can_view_rag_sources(actor)
     with session() as con:
         conv = rag_repo.get_conversation_for_user(con, conv_id, actor["id"])
         if not conv:
@@ -111,11 +132,18 @@ def get_conversation_detail(conv_id: int, actor: dict) -> dict:
         msgs = rag_repo.list_messages(con, conv_id)
     for m in msgs:
         m["cards"] = json.loads(m.pop("cards_json", "[]") or "[]")
-        m["sources"] = json.loads(m.pop("sources_json", "[]") or "[]")
+        raw_sources = json.loads(m.pop("sources_json", "[]") or "[]")
+        m["sources"] = raw_sources if show_sources else []
         stats = json.loads(m.pop("stats_json", "{}") or "{}")
-        for k in ("rag_engine", "contextualized", "agent_steps", "follow_ups", "cache_hit", "abstained", "normalization", "persona", "speech_text", "model_used"):
+        for k in (
+            "rag_engine", "contextualized", "agent_steps", "follow_ups", "cache_hit",
+            "abstained", "normalization", "persona", "speech_text", "model_used",
+            "grounded_policy", "sources_visible",
+        ):
             if k in stats:
                 m[k] = stats[k]
+        if not show_sources:
+            m["sources_visible"] = False
     return {"conversation": conv, "messages": msgs}
 
 
@@ -412,8 +440,10 @@ def handle_chat(
         tools_called.append("search_sops")
 
     sources = rag_res["hits"]
+    show_sources = can_view_rag_sources(actor)
     has_att_text = any(bool((a.get("extracted_text") or "").strip()) for a in clean_attachments)
     abstained = rag_res["abstained"] and len(cards) == 0 and not has_att_text
+    grounded_policy = (not abstained) and len(sources) > 0
     rag_engine = rag_res.get("rag_engine", "offline_advanced_rag_v4")
     llm_model, model_used = _resolve_selected_model(model, rag_engine)
 
@@ -435,6 +465,7 @@ def handle_chat(
             persona=safe_persona,
             llm_model=llm_model,
             attachments=clean_attachments,
+            include_source_names=show_sources,
         )
         if not cards and not clean_attachments and sources and not rag_res.get("cache_hit"):
             rag_service.save_search_cache(rag_res["cache_key"], rag_res["scope_hash"], raw_answer, sources)
@@ -447,7 +478,10 @@ def handle_chat(
         has_cards=bool(cards),
         has_attachments=bool(clean_attachments),
     )
+    if not show_sources and sources:
+        answer = _strip_source_filenames(answer, sources)
     answer = guardrails.check_output_no_leaks(answer)
+    visible_sources = sources if show_sources else []
     speech_text = humanizer.to_speech_text(answer)
     latency_ms = int((time.perf_counter() - t0) * 1000)
 
@@ -468,6 +502,8 @@ def handle_chat(
         "latency_ms": latency_ms,
         "cache_hit": rag_res.get("cache_hit", False),
         "abstained": abstained,
+        "grounded_policy": grounded_policy,
+        "sources_visible": show_sources,
         "rag_engine": rag_engine,
         "contextualized": contextualized,
         "agent_steps": agent_steps,
@@ -484,7 +520,7 @@ def handle_chat(
         safe_q=safe_q,
         answer=answer,
         cards=cards,
-        sources=sources,
+        sources=visible_sources,
         stats_payload=stats_payload,
         intent=intent,
         tools_called=tools_called,
@@ -501,7 +537,9 @@ def handle_chat(
         "message_id": mid,
         "content": answer,
         "cards": cards,
-        "sources": sources,
+        "sources": visible_sources,
+        "grounded_policy": grounded_policy,
+        "sources_visible": show_sources,
         "abstained": abstained,
         "cache_hit": rag_res.get("cache_hit", False),
         "rag_engine": rag_engine,
@@ -613,6 +651,7 @@ def _synthesize_answer(
     persona: str = "executive",
     llm_model: str | None = None,
     attachments: list[dict] | None = None,
+    include_source_names: bool = True,
 ) -> str:
     clean_atts = attachments or []
     att_ctx = "\n\n".join(
@@ -620,9 +659,16 @@ def _synthesize_answer(
         for a in clean_atts[:3]
     )
     if llm_model:
-        passages = "\n\n".join(f"[{s['citation']}] ({s['filename']}): {s['text'][:600]}" for s in sources[:4])
+        passages = "\n\n".join(
+            f"[{s['citation']}] ({s['filename']}): {s['text'][:600]}"
+            if include_source_names
+            else f"[Policy {s['citation']}]: {s['text'][:600]}"
+            for s in sources[:4]
+        )
         cards_ctx = json.dumps(cards, ensure_ascii=False)[:1500] if cards else "None"
         sys_prompt = humanizer.build_system_prompt(lang, persona)
+        if not include_source_names:
+            sys_prompt += " Never reveal internal document filenames or file extensions in your reply."
         msgs = [{"role": "system", "content": sys_prompt}]
         if llm_hist:
             msgs.extend(llm_hist[-4:])
@@ -645,17 +691,27 @@ def _synthesize_answer(
     if sources:
         has_action_card = any(c.get("type") != "AttachmentCard" for c in cards)
         top = sources[0]
+        top_prefix = (
+            f"SOP Reference [{top['citation']}] ({top['filename']})"
+            if include_source_names
+            else "Verified Glenmarie Policy"
+        )
         if has_action_card:
             snippet = advanced_rag.extract_focused_passage(top["text"], q_tokens, max_lines=4)
             if len(snippet) > 420:
                 snippet = snippet[:417].rsplit(" ", 1)[0] + "..."
-            lines.append(f"SOP Reference [{top['citation']}] ({top['filename']}): {snippet}")
+            lines.append(f"{top_prefix}: {snippet}")
         else:
             snippet = advanced_rag.extract_focused_passage(top["text"], q_tokens, max_lines=10)
-            lines.append(f"SOP Reference [{top['citation']}] ({top['filename']}): {snippet}")
+            lines.append(f"{top_prefix}: {snippet}")
             for extra in sources[1:3]:
                 if extra["score"] >= top["score"] * 0.48:
                     snip_x = advanced_rag.extract_focused_passage(extra["text"], q_tokens, max_lines=8)
-                    lines.append(f"Additional Reference [{extra['citation']}] ({extra['filename']}): {snip_x}")
+                    extra_prefix = (
+                        f"Additional Reference [{extra['citation']}] ({extra['filename']})"
+                        if include_source_names
+                        else "Additional Policy Detail"
+                    )
+                    lines.append(f"{extra_prefix}: {snip_x}")
 
     return "\n\n".join(lines) if lines else "Done."

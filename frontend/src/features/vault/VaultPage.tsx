@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Download, Eye, FileText, FolderOpen, Search, Upload, X } from "lucide-react";
+import { Check, Clock, Copy, Download, Eye, FileText, FolderOpen, Lock, Search, ShieldCheck, Trash2, Upload, X } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { StepUpModal } from "../../components/StepUpModal";
@@ -15,6 +16,30 @@ interface VaultDoc {
   uploaded_by_name?: string | null;
   indexed_at: number;
   chunk_count: number;
+}
+
+interface PrivateCatalogDoc {
+  id: number;
+  filename: string;
+  file_ext: string;
+  department: string;
+  doc_type: string;
+  uploaded_by_name?: string | null;
+  indexed_at: number;
+  access_status: "locked" | "pending" | "granted";
+}
+
+interface DocGrantRow {
+  id: number;
+  document_id: number;
+  filename: string;
+  user_id: number;
+  user_email: string;
+  user_name: string;
+  user_role: string;
+  granted_by_name?: string | null;
+  note: string;
+  created_at: number;
 }
 
 interface MarkdownDocDetail extends VaultDoc {
@@ -40,10 +65,17 @@ function tierBadgeClass(tier: string): string {
   return "badge badge-ok";
 }
 
+function tierDisplayLabel(tier: string): string {
+  if (tier === "admin_confidential") return "Private";
+  if (tier === "department") return "Department";
+  return "Public";
+}
+
 export function VaultPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const canManageDocs = user?.role === "super_admin" || user?.role === "pmo_manager";
+  const isSuperAdmin = user?.role === "super_admin";
+  const canManageDocs = isSuperAdmin || user?.role === "pmo_manager";
   const canExportBoard = user?.role !== "maintenance_tech";
 
   const [deptFilter, setDeptFilter] = useState("");
@@ -61,6 +93,9 @@ export function VaultPage() {
 
   const [previewDocId, setPreviewDocId] = useState<number | null>(null);
   const [copiedMd, setCopiedMd] = useState(false);
+  const [requestDocId, setRequestDocId] = useState<number | null>(null);
+  const [requestReason, setRequestReason] = useState("");
+  const [requestBusy, setRequestBusy] = useState(false);
 
   const docsQ = useQuery({
     queryKey: ["vault-docs", deptFilter, tierFilter, searchQuery],
@@ -74,11 +109,78 @@ export function VaultPage() {
     },
   });
 
+  const privateCatalogQ = useQuery({
+    queryKey: ["vault-private-catalog"],
+    queryFn: () => apiFetch<{ documents: PrivateCatalogDoc[] }>("/api/documents/private-catalog"),
+    enabled: !isSuperAdmin,
+  });
+
+  const grantsQ = useQuery({
+    queryKey: ["vault-doc-grants"],
+    queryFn: () => apiFetch<{ grants: DocGrantRow[] }>("/api/documents/grants"),
+    enabled: isSuperAdmin,
+  });
+
   const mdQ = useQuery({
     queryKey: ["vault-doc-md", previewDocId],
     queryFn: () => apiFetch<{ document: MarkdownDocDetail }>(`/api/documents/${previewDocId}/markdown`),
     enabled: previewDocId !== null,
   });
+
+  async function updateVisibility(doc: VaultDoc, nextTier: "general" | "department" | "admin_confidential") {
+    setErrorMsg("");
+    setStatusMsg("");
+    const exec = async () => {
+      await apiFetch(`/api/documents/${doc.id}/access`, {
+        method: "PATCH",
+        body: JSON.stringify({ access_tier: nextTier, department: doc.department }),
+      });
+      setStatusMsg(`Updated "${doc.filename}" visibility to ${tierDisplayLabel(nextTier)}.`);
+      await qc.invalidateQueries({ queryKey: ["vault-docs"] });
+      await qc.invalidateQueries({ queryKey: ["vault-private-catalog"] });
+    };
+    try {
+      await exec();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "STEPUP_REQUIRED") {
+        setPendingStepUp({ label: `Change "${doc.filename}" to Private`, run: exec });
+      } else {
+        setErrorMsg(err instanceof ApiError ? err.message : "Failed to update visibility.");
+      }
+    }
+  }
+
+  async function submitAccessRequest(docId: number) {
+    setRequestBusy(true);
+    setErrorMsg("");
+    setStatusMsg("");
+    try {
+      await apiFetch(`/api/documents/${docId}/request-access`, {
+        method: "POST",
+        body: JSON.stringify({ reason: requestReason.trim() || "Operational reference requested" }),
+      });
+      setStatusMsg("Access request sent to Admin Approvals Inbox.");
+      setRequestDocId(null);
+      setRequestReason("");
+      await qc.invalidateQueries({ queryKey: ["vault-private-catalog"] });
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : "Failed to submit access request.");
+    } finally {
+      setRequestBusy(false);
+    }
+  }
+
+  async function revokeGrant(grantId: number) {
+    setErrorMsg("");
+    setStatusMsg("");
+    try {
+      await apiFetch(`/api/documents/grants/${grantId}`, { method: "DELETE" });
+      setStatusMsg("Revoked private document access grant.");
+      await qc.invalidateQueries({ queryKey: ["vault-doc-grants"] });
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : "Failed to revoke grant.");
+    }
+  }
 
   async function doUpload() {
     if (!uploadFile) return;
@@ -213,14 +315,14 @@ export function VaultPage() {
             </label>
 
             <label className="field" style={{ margin: 0 }}>
-              <span className="field-label">Access Tier</span>
+              <span className="field-label">Visibility</span>
               <select
                 value={uploadTier}
                 onChange={(e) => setUploadTier(e.target.value as "general" | "department" | "admin_confidential")}
               >
-                <option value="general">General (All Staff)</option>
+                <option value="general">Public (All Staff)</option>
                 <option value="department">Department Scoped</option>
-                {user?.role === "super_admin" && <option value="admin_confidential">Admin Confidential</option>}
+                {user?.role === "super_admin" && <option value="admin_confidential">Private (Admin Approval)</option>}
               </select>
             </label>
 
@@ -278,15 +380,15 @@ export function VaultPage() {
 
           <div className="row-actions">
             <select
-              aria-label="Filter by access tier"
+              aria-label="Filter by visibility"
               value={tierFilter}
               onChange={(e) => setTierFilter(e.target.value)}
               style={{ padding: "0.42rem 0.65rem", borderRadius: "var(--radius-sm)" }}
             >
-              <option value="">All Access Tiers</option>
-              <option value="general">General</option>
+              <option value="">All Visibility Levels</option>
+              <option value="general">Public (All Staff)</option>
               <option value="department">Department</option>
-              <option value="admin_confidential">Admin Confidential</option>
+              <option value="admin_confidential">Private (Admin Approval)</option>
             </select>
 
             <div style={{ position: "relative" }}>
@@ -352,7 +454,20 @@ export function VaultPage() {
                   </td>
                   <td className="mono">{doc.department}</td>
                   <td>
-                    <span className={tierBadgeClass(doc.access_tier)}>{doc.access_tier}</span>
+                    {isSuperAdmin ? (
+                      <select
+                        aria-label={`Visibility for ${doc.filename}`}
+                        value={doc.access_tier}
+                        onChange={(e) => void updateVisibility(doc, e.target.value as "general" | "department" | "admin_confidential")}
+                        style={{ padding: "0.26rem 0.45rem", fontSize: "0.78rem", borderRadius: "var(--radius-xs)" }}
+                      >
+                        <option value="general">Public</option>
+                        <option value="department">Department</option>
+                        <option value="admin_confidential">Private</option>
+                      </select>
+                    ) : (
+                      <span className={tierBadgeClass(doc.access_tier)}>{tierDisplayLabel(doc.access_tier)}</span>
+                    )}
                   </td>
                   <td>{doc.doc_type}</td>
                   <td className="mono tabular">{doc.chunk_count}</td>
@@ -383,6 +498,184 @@ export function VaultPage() {
           </table>
         </div>
       </section>
+
+      {!isSuperAdmin && (
+        <section className="panel" style={{ marginTop: "1.1rem" }} aria-label="Private Documents Requiring Admin Permission">
+          <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <Lock size={17} style={{ color: "var(--primary)" }} />
+              <div>
+                <h2 style={{ margin: 0, fontSize: "1rem" }}>Private Documents (Admin Permission Required)</h2>
+                <span className="kpi-sub">
+                  Private files stay hidden from your Vault and Copilot RAG until a Super Admin approves your access request.
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Document</th>
+                  <th>Partition</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th>Permission</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(privateCatalogQ.data?.documents ?? []).length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ color: "var(--muted)" }}>
+                      No private files are currently listed.
+                    </td>
+                  </tr>
+                ) : (
+                  (privateCatalogQ.data?.documents ?? []).map((pdoc) => (
+                    <tr key={pdoc.id}>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                          <Lock size={14} style={{ color: pdoc.access_status === "granted" ? "var(--ok)" : "var(--danger)", flexShrink: 0 }} />
+                          <span style={{ fontWeight: 600 }}>{pdoc.filename}</span>
+                        </div>
+                      </td>
+                      <td className="mono">{pdoc.department}</td>
+                      <td>{pdoc.doc_type}</td>
+                      <td>
+                        {pdoc.access_status === "granted" ? (
+                          <span className="badge badge-ok"><Check size={11} /> Access Granted</span>
+                        ) : pdoc.access_status === "pending" ? (
+                          <span className="badge badge-warn"><Clock size={11} /> Pending Approval</span>
+                        ) : (
+                          <span className="badge badge-danger"><Lock size={11} /> Private · Locked</span>
+                        )}
+                      </td>
+                      <td>
+                        {pdoc.access_status === "locked" ? (
+                          requestDocId === pdoc.id ? (
+                            <div className="row-actions" style={{ gap: "0.35rem" }}>
+                              <input
+                                className="input"
+                                style={{ minWidth: "12rem", padding: "0.28rem 0.55rem", fontSize: "0.78rem" }}
+                                placeholder="Reason for access..."
+                                value={requestReason}
+                                onChange={(e) => setRequestReason(e.target.value)}
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                disabled={requestBusy}
+                                onClick={() => void submitAccessRequest(pdoc.id)}
+                              >
+                                Send
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => {
+                                  setRequestDocId(null);
+                                  setRequestReason("");
+                                }}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => {
+                                setRequestDocId(pdoc.id);
+                                setRequestReason("");
+                              }}
+                            >
+                              Request Access
+                            </button>
+                          )
+                        ) : pdoc.access_status === "granted" ? (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => setPreviewDocId(pdoc.id)}
+                          >
+                            <Eye size={13} /> Open
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>Awaiting Admin</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {isSuperAdmin && (
+        <section className="panel" style={{ marginTop: "1.1rem" }} aria-label="Private Document Access Grants">
+          <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <ShieldCheck size={17} style={{ color: "var(--primary)" }} />
+              <div>
+                <h2 style={{ margin: 0, fontSize: "1rem" }}>Private Document Access Grants</h2>
+                <span className="kpi-sub">
+                  Staff granted explicit access to Private documents via Approvals Inbox. Revoke access anytime.
+                </span>
+              </div>
+            </div>
+            <Link to="/approvals" className="btn btn-secondary btn-sm">
+              Review Pending Requests
+            </Link>
+          </div>
+
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Document</th>
+                  <th>Staff Member</th>
+                  <th>Reason</th>
+                  <th>Approved By</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(grantsQ.data?.grants ?? []).length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ color: "var(--muted)" }}>
+                      No active private document grants for non-admin staff.
+                    </td>
+                  </tr>
+                ) : (
+                  (grantsQ.data?.grants ?? []).map((g) => (
+                    <tr key={g.id}>
+                      <td className="mono">{g.filename}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{g.user_name}</div>
+                        <div className="mono" style={{ fontSize: "0.75rem", color: "var(--muted)" }}>{g.user_email}</div>
+                      </td>
+                      <td>{g.note || "—"}</td>
+                      <td>{g.granted_by_name || "Super Admin"}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => void revokeGrant(g.id)}
+                        >
+                          <Trash2 size={13} /> Revoke
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {previewDocId !== null && (
         <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Markdown Preview">

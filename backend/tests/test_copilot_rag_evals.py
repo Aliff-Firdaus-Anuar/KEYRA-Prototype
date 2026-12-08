@@ -15,14 +15,16 @@ def test_bilingual_sop_rag_with_citations_and_cache_invalidation(client, monkeyp
     monkeypatch.setenv("KEYRA_DISABLE_OLLAMA", "1")
     login_as(client, "leasing@glenmarieproperties.com")
 
-    # 1. English SOP query -> cites Tenancy FAQ SOP
+    # 1. English SOP query -> non-admin gets Verified Policy badge & accurate content with hidden filenames
     r1 = client.post("/api/copilot/chat", json={"question": "What is the termination notice period and deposit refund timeline?"})
     assert r1.status_code == 200, r1.text
     d1 = r1.json()
     assert d1["abstained"] is False
     assert d1["cache_hit"] is False
-    assert any(s["filename"] == "Glenmarie_Tenancy_FAQ_SOP.md" for s in d1["sources"])
-    assert "[1]" in d1["content"]
+    assert d1["grounded_policy"] is True
+    assert d1["sources_visible"] is False
+    assert d1["sources"] == []
+    assert "Glenmarie_Tenancy_FAQ_SOP.md" not in d1["content"]
     assert "60 days" in d1["content"]
     assert "30 days" in d1["content"]
 
@@ -30,14 +32,16 @@ def test_bilingual_sop_rag_with_citations_and_cache_invalidation(client, monkeyp
     r2 = client.post("/api/copilot/chat", json={"question": "What is the termination notice period and deposit refund timeline?"})
     assert r2.status_code == 200
     assert r2.json()["cache_hit"] is True
+    assert r2.json()["sources"] == []
 
-    # 3. Bahasa Melayu SOP query -> detected as ms and retrieves grounded SOP
+    # 3. Bahasa Melayu SOP query -> detected as ms and retrieves grounded SOP (sources hidden for non-admin)
     r3 = client.post("/api/copilot/chat", json={"question": "Berapa hari notis penamatan sewa dan tempoh pulangan deposit keselamatan?"})
     assert r3.status_code == 200, r3.text
     d3 = r3.json()
     assert d3["lang"] == "ms"
     assert d3["abstained"] is False
-    assert any(s["filename"] == "Glenmarie_Tenancy_FAQ_SOP.md" for s in d3["sources"])
+    assert d3["grounded_policy"] is True
+    assert d3["sources"] == []
 
     # 4. PMO Manager uploads a new general SOP document -> clears rag_cache and makes content searchable
     login_as(client, "pmo@glenmarieproperties.com")
@@ -55,14 +59,19 @@ def test_bilingual_sop_rag_with_citations_and_cache_invalidation(client, monkeyp
     assert r4.status_code == 200
     assert r4.json()["cache_hit"] is False
 
-    # New SOP is searchable immediately
+    # New SOP is searchable immediately (non-admin sees answer, Super Admin sees source filename)
     r5 = client.post("/api/copilot/chat", json={"question": "What is the green lease LED retrofit rebate?"})
     assert r5.status_code == 200
-    assert any(s["filename"] == "Glenmarie_Green_Building_Addendum.md" for s in r5.json()["sources"])
+    assert r5.json()["grounded_policy"] is True
+    assert r5.json()["sources"] == []
     assert "150.00" in r5.json()["content"]
 
-    # Clean up uploaded doc as Super Admin
+    # Super Admin verifies source filename & cleans up uploaded doc
     login_as(client, "admin@glenmarieproperties.com")
+    r5_admin = client.post("/api/copilot/chat", json={"question": "What is the green lease LED retrofit rebate?"})
+    assert r5_admin.status_code == 200
+    assert r5_admin.json()["sources_visible"] is True
+    assert any(s["filename"] == "Glenmarie_Green_Building_Addendum.md" for s in r5_admin.json()["sources"])
     d_del = client.delete(f"/api/documents/{doc_id}")
     assert d_del.status_code == 200
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "rea
 import { useQuery } from "@tanstack/react-query";
 import {
   Check, Copy, Cpu, FileSearch, FolderOpen, GraduationCap, Mic, Paperclip, Plus,
-  RotateCcw, Send, Sparkles, Square, Terminal, ThumbsDown, ThumbsUp, Upload,
+  RotateCcw, Send, ShieldCheck, Sparkles, Square, Terminal, ThumbsDown, ThumbsUp, Upload,
   Volume2, Wrench, X,
 } from "lucide-react";
 import { apiFetch, ApiError, getCsrfToken } from "../../api/client";
@@ -22,6 +22,8 @@ export interface ChatTurn {
   content: string;
   cards?: AiCard[];
   sources?: RagSource[];
+  grounded_policy?: boolean;
+  sources_visible?: boolean;
   abstained?: boolean;
   cache_hit?: boolean;
   rag_engine?: string;
@@ -408,6 +410,8 @@ export function CopilotPanel({
                   content: doneRes.content,
                   cards: doneRes.cards,
                   sources: doneRes.sources,
+                  grounded_policy: doneRes.grounded_policy,
+                  sources_visible: doneRes.sources_visible,
                   abstained: doneRes.abstained,
                   cache_hit: doneRes.cache_hit,
                   rag_engine: doneRes.rag_engine,
@@ -1058,7 +1062,7 @@ export function CopilotPanel({
                         </div>
                       )}
 
-                      {t.sources && t.sources.length > 0 && (
+                      {t.sources && t.sources.length > 0 ? (
                         <details style={{ marginTop: "0.65rem", fontSize: "0.78rem", color: "var(--muted)" }}>
                           <summary style={{ cursor: "pointer", fontWeight: 600 }}>
                             Grounded SOP Citations ({t.sources.length}) {t.cache_hit ? "· Instant Cache" : ""}
@@ -1072,7 +1076,13 @@ export function CopilotPanel({
                             ))}
                           </div>
                         </details>
-                      )}
+                      ) : t.grounded_policy && !t.streaming ? (
+                        <div style={{ marginTop: "0.6rem" }}>
+                          <span className="badge badge-ok" title="Response is grounded in verified Glenmarie SOPs (filenames restricted to Super Admin)">
+                            <ShieldCheck size={12} /> Verified Glenmarie Policy
+                          </span>
+                        </div>
+                      ) : null}
 
                       {t.role === "assistant" && !t.streaming && (
                         <div className="row-actions" style={{ marginTop: "0.55rem", gap: "0.35rem", flexWrap: "wrap" }}>

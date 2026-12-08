@@ -142,7 +142,7 @@ export function AdminPage() {
       });
       setAdminMsg(
         `${res.created ? "Created" : "Promoted"} ${res.user.email} as Super Admin` +
-          (appointPassword.trim() ? " with custom password." : " (default password: Admin12345)."),
+          (appointPassword.trim() ? " with custom password." : " (default password: Admin@12345)."),
       );
       setAppointEmail("");
       setAppointName("");
@@ -162,7 +162,7 @@ export function AdminPage() {
           reset_password_if_exists: true,
         }),
       });
-      setAdminMsg(`Promoted ${res.user.email} to Super Admin (password: Admin12345).`);
+      setAdminMsg(`Promoted ${res.user.email} to Super Admin (password: Admin@12345).`);
     });
   }
 
@@ -189,7 +189,7 @@ export function AdminPage() {
             </span>
           </div>
           <p className="page-subtitle" style={{ marginBottom: 12 }}>
-            Enter a <code className="mono">@glenmarieproperties.com</code> username or email to create or promote a Super Admin. Leave password blank to assign the standard Admin password (<code className="mono">Admin12345</code>).
+            Enter a <code className="mono">@glenmarieproperties.com</code> username or email to create or promote a Super Admin. Leave password blank to assign the standard Admin password (<code className="mono">Admin@12345</code>).
           </p>
           <form onSubmit={submitAppointAdmin} className="form-grid" style={{ gap: 10 }}>
             <input
@@ -218,7 +218,7 @@ export function AdminPage() {
               type="password"
               className="input"
               aria-label="Appointed admin password"
-              placeholder="Leave blank for standard Admin12345"
+              placeholder="Leave blank for standard Admin@12345"
               value={appointPassword}
               onChange={(e) => setAppointPassword(e.target.value)}
             />
@@ -228,7 +228,7 @@ export function AdminPage() {
                 checked={resetPwOnPromote}
                 onChange={(e) => setResetPwOnPromote(e.target.checked)}
               />
-              Reset existing user password to <code className="mono">Admin12345</code> on promotion
+              Reset existing user password to <code className="mono">Admin@12345</code> on promotion
             </label>
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
               <button type="submit" className="btn btn-primary btn-sm">

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import config
 from db.connection import session
-from repositories import audit_repo, rag_repo
+from repositories import audit_repo, finance_repo, rag_repo
 from services import security
 from services.errors import AppError
 from services.rag import advanced_rag, chunker, ollama_client, readers
@@ -92,8 +92,22 @@ def allowed_scope_for_actor(actor: dict) -> tuple[tuple[str, ...], str | None]:
     return ("general", "department"), actor.get("department") or "general"
 
 
-def _scope_hash(tiers: tuple[str, ...], dept: str | None, property_id: int | None) -> str:
-    raw = f"{','.join(tiers)}|{dept or '*'}|{property_id or '*'}"
+def _actor_granted_doc_ids(actor: dict) -> list[int]:
+    if actor.get("role") == "super_admin" or actor.get("id") is None:
+        return []
+    return rag_repo.get_active_granted_doc_ids(int(actor["id"]))
+
+
+def _scope_hash(
+    tiers: tuple[str, ...],
+    dept: str | None,
+    property_id: int | None,
+    *,
+    granted_doc_ids: list[int] | None = None,
+    source_vis: str = "admin",
+) -> str:
+    grants_tag = ",".join(str(g) for g in sorted(set(granted_doc_ids or []))) or "-"
+    raw = f"{','.join(tiers)}|{dept or '*'}|{property_id or '*'}|{grants_tag}|{source_vis}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
@@ -116,9 +130,11 @@ def list_documents(
     q: str | None = None,
 ) -> list[dict]:
     tiers, dept = allowed_scope_for_actor(actor)
+    granted_ids = _actor_granted_doc_ids(actor)
     return rag_repo.list_documents_for_scope(
         tiers,
         dept,
+        granted_doc_ids=granted_ids,
         filter_department=department or None,
         filter_tier=access_tier or None,
         filter_doc_type=doc_type or None,
@@ -126,10 +142,95 @@ def list_documents(
     )
 
 
+def list_private_catalog(actor: dict) -> list[dict]:
+    uid = int(actor.get("id") or 0)
+    is_super = actor.get("role") == "super_admin"
+    rows = rag_repo.list_private_documents_catalog(uid)
+    for row in rows:
+        if is_super or row.get("has_grant"):
+            row["access_status"] = "granted"
+        elif row.get("has_pending_request"):
+            row["access_status"] = "pending"
+        else:
+            row["access_status"] = "locked"
+    return rows
+
+
+def request_document_access(doc_id: int, reason: str, actor: dict, ip: str = "") -> dict:
+    doc = rag_repo.get_document_by_id(doc_id)
+    if not doc or doc.get("status") != "indexed":
+        raise AppError(404, "Document not found.", "NOT_FOUND")
+    if doc.get("access_tier") != "admin_confidential":
+        raise AppError(422, "Only private documents require permission requests.", "NOT_PRIVATE_DOCUMENT")
+    if actor.get("role") == "super_admin":
+        raise AppError(409, "Super Admin already has access to this private document.", "ALREADY_GRANTED")
+
+    uid = int(actor["id"])
+    clean_reason = security.sanitize_cell(" ".join((reason or "").split()))[:200] or "Operational review requested"
+    payload = {
+        "requester_id": uid,
+        "requester_email": actor.get("email", ""),
+        "filename": doc["filename"],
+        "reason": clean_reason,
+    }
+    with session(write=True) as con:
+        if rag_repo.has_active_document_grant(con, doc_id, uid):
+            raise AppError(409, "You already have access to this private document.", "ALREADY_GRANTED")
+        if rag_repo.has_pending_doc_access_request(con, doc_id, uid):
+            raise AppError(409, "An access request for this document is already pending Admin approval.", "REQUEST_PENDING")
+        rid = finance_repo.create_approval_request(
+            con,
+            rule_key="confidential_share_any",
+            action_type="confidential_share",
+            resource_type="document",
+            resource_id=doc_id,
+            title=f"Private Document Access: {doc['filename']}",
+            payload_json=json.dumps(payload, ensure_ascii=False),
+            amount_rm=0.0,
+            requested_by=uid,
+            requested_by_ai=0,
+        )
+        audit_repo.record_audit(
+            con,
+            actor_id=uid,
+            actor_email=actor.get("email", ""),
+            action="document_access_requested",
+            resource_type="document",
+            resource_id=doc_id,
+            detail_redacted=f"request_id={rid} file={doc['filename']}",
+            ip=ip,
+        )
+        return finance_repo.get_approval_request(con, rid)
+
+
+def list_document_grants(document_id: int | None = None) -> list[dict]:
+    return rag_repo.list_document_grants(document_id=document_id)
+
+
+def revoke_document_grant(grant_id: int, actor: dict, ip: str = "") -> None:
+    with session(write=True) as con:
+        ok = rag_repo.revoke_document_grant(con, grant_id)
+        if not ok:
+            raise AppError(404, "Active document grant not found.", "NOT_FOUND")
+        rag_repo.cache_invalidate_all(con)
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor.get("email", ""),
+            action="document_access_revoked",
+            resource_type="document_grant",
+            resource_id=grant_id,
+            ip=ip,
+        )
+
+
 def _assert_doc_in_scope(doc_id: int, actor: dict) -> dict:
     doc = rag_repo.get_document_by_id(doc_id)
     if not doc or doc.get("status") != "indexed":
         raise AppError(404, "Document not found.", "NOT_FOUND")
+    granted_ids = _actor_granted_doc_ids(actor)
+    if doc["id"] in granted_ids:
+        return doc
     tiers, dept = allowed_scope_for_actor(actor)
     if doc["access_tier"] not in tiers:
         raise AppError(403, "Forbidden: document outside your access tier.", "FORBIDDEN")
@@ -436,7 +537,9 @@ def search(
 ) -> dict:
     lang = "ms" if is_malay(question) else "en"
     tiers, dept = allowed_scope_for_actor(actor)
-    shash = _scope_hash(tiers, dept, property_id)
+    granted_ids = _actor_granted_doc_ids(actor)
+    source_vis = "admin" if actor.get("role") == "super_admin" else "staff"
+    shash = _scope_hash(tiers, dept, property_id, granted_doc_ids=granted_ids, source_vis=source_vis)
     ckey = _cache_key(question, shash)
 
     if use_cache:
@@ -458,8 +561,8 @@ def search(
                 "rag_engine": "instant_cache",
             }
 
-    # 1. Metadata-first pre-filter BEFORE any scoring (strict RBAC)
-    chunks = rag_repo.fetch_scoped_chunks(tiers, dept, property_id=property_id)
+    # 1. Metadata-first pre-filter BEFORE any scoring (strict RBAC + explicit grants)
+    chunks = rag_repo.fetch_scoped_chunks(tiers, dept, property_id=property_id, granted_doc_ids=granted_ids)
     if not chunks:
         return {
             "hits": [],

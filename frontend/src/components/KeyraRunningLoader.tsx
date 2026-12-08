@@ -35,9 +35,6 @@ export function KeyraRunningLoader({
         <span style={{ fontSize: compact ? "0.74rem" : "0.8rem", color: "var(--text)", whiteSpace: "normal", lineHeight: 1.3 }}>
           {stageText}
         </span>
-        <div className="keyra-run-progress" aria-hidden="true">
-          <span className="keyra-run-progress-bar" />
-        </div>
       </div>
     </div>
   );

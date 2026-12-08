@@ -789,11 +789,12 @@ def seed_if_empty() -> bool:
     seed_phase4_if_empty()
     seed_sample_data_vault_if_missing()
     ensure_primary_admin()
+    ensure_test_user()
     return True
 
 
 def ensure_primary_admin() -> dict:
-    """Idempotently ensure aliff.firdaus@glenmarieproperties.com exists as active super_admin with Admin12345."""
+    """Idempotently ensure aliff.firdaus@glenmarieproperties.com exists as active super_admin with Admin@12345."""
     email = "aliff.firdaus@glenmarieproperties.com"
     pw = config.get_admin_default_password()
     with session(write=True) as con:
@@ -812,6 +813,34 @@ def ensure_primary_admin() -> dict:
             return {"email": email, "created": True, "user_id": uid}
         if existing["role"] != "super_admin" or existing["department"] != "management":
             users_repo.update_user_role_dept(con, user_id=existing["id"], role="super_admin", department="management")
+        if existing["status"] != "active":
+            users_repo.update_user_status(con, user_id=existing["id"], status="active")
+        if not security.verify_password(pw, existing["password_hash"]):
+            users_repo.update_user_password(con, user_id=existing["id"], password_hash=security.hash_password(pw))
+        users_repo.clear_failed_attempts(con, existing["id"])
+        return {"email": email, "created": False, "user_id": existing["id"]}
+
+
+def ensure_test_user() -> dict:
+    """Idempotently ensure test@glenmarieproperties.com exists as active front_desk user with Test@12345."""
+    email = "test@glenmarieproperties.com"
+    pw = config.get_test_user_password()
+    with session(write=True) as con:
+        existing = users_repo.get_by_email_with_hash(con, email)
+        if not existing:
+            uid = users_repo.create_user(
+                con,
+                email=email,
+                name="Test Staff",
+                password_hash=security.hash_password(pw),
+                role="front_desk",
+                department="front_desk",
+                status="active",
+                job_title="Operations Test User",
+            )
+            return {"email": email, "created": True, "user_id": uid}
+        if existing["role"] != "front_desk" or existing["department"] != "front_desk":
+            users_repo.update_user_role_dept(con, user_id=existing["id"], role="front_desk", department="front_desk")
         if existing["status"] != "active":
             users_repo.update_user_status(con, user_id=existing["id"], status="active")
         if not security.verify_password(pw, existing["password_hash"]):

@@ -5,8 +5,8 @@ from conftest import login_as
 
 
 def test_aliff_primary_admin_and_appoint_another_admin(client):
-    # 1. Aliff logs in with Admin12345 as active super_admin
-    aliff = login_as(client, "aliff.firdaus@glenmarieproperties.com", "Admin12345")
+    # 1. Aliff logs in with Admin@12345 as active super_admin
+    aliff = login_as(client, "aliff.firdaus@glenmarieproperties.com", "Admin@12345")
     assert aliff["role"] == "super_admin"
     assert aliff["department"] == "management"
     assert aliff["status"] == "active"
@@ -19,8 +19,8 @@ def test_aliff_primary_admin_and_appoint_another_admin(client):
     assert no_step.status_code == 403, no_step.text
     assert no_step.json()["detail"]["code"] == "STEPUP_REQUIRED"
 
-    # 3. Verify step-up with Admin12345, then appoint new Super Admin (default Admin12345)
-    reauth = client.post("/api/auth/reauth", json={"password": "Admin12345"})
+    # 3. Verify step-up with Admin@12345, then appoint new Super Admin (default Admin@12345)
+    reauth = client.post("/api/auth/reauth", json={"password": "Admin@12345"})
     assert reauth.status_code == 200, reauth.text
 
     created = client.post(
@@ -33,7 +33,7 @@ def test_aliff_primary_admin_and_appoint_another_admin(client):
     assert cb["user"]["email"] == "farah.admin@glenmarieproperties.com"
     assert cb["user"]["role"] == "super_admin"
 
-    # 4. Promote existing PMO user to Super Admin with Admin12345 password
+    # 4. Promote existing PMO user to Super Admin with Admin@12345 password
     promoted = client.post(
         "/api/admin/appoint-admin",
         json={"email": "pmo@glenmarieproperties.com", "reset_password_if_exists": True},
@@ -42,12 +42,20 @@ def test_aliff_primary_admin_and_appoint_another_admin(client):
     assert promoted.json()["created"] is False
     assert promoted.json()["user"]["role"] == "super_admin"
 
-    # Newly created Farah can log in with Admin12345
-    farah = login_as(client, "farah.admin@glenmarieproperties.com", "Admin12345")
+    # Newly created Farah can log in with Admin@12345 AND see RAG sources
+    farah = login_as(client, "farah.admin@glenmarieproperties.com", "Admin@12345")
     assert farah["role"] == "super_admin"
+    rag_res = client.post(
+        "/api/copilot/chat",
+        json={"question": "What is the termination notice period and deposit refund timeline?"},
+    )
+    assert rag_res.status_code == 200, rag_res.text
+    rbody = rag_res.json()
+    assert rbody["sources_visible"] is True
+    assert len(rbody["sources"]) >= 1
 
-    # Promoted PMO can log in with Admin12345
-    pmo_admin = login_as(client, "pmo@glenmarieproperties.com", "Admin12345")
+    # Promoted PMO can log in with Admin@12345
+    pmo_admin = login_as(client, "pmo@glenmarieproperties.com", "Admin@12345")
     assert pmo_admin["role"] == "super_admin"
 
 

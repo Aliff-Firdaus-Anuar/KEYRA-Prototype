@@ -1393,26 +1393,21 @@ html[data-motion="off"] *::after {
 }
 
 .copilot-hero-robot {
-  width: 82px;
-  height: 82px;
-  border-radius: 50%;
-  padding: 2.5px;
-  overflow: hidden;
-  background: linear-gradient(135deg, rgba(212, 162, 76, 0.58), rgba(99, 174, 232, 0.35));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), 0 0 24px rgba(212, 162, 76, 0.16);
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
 .copilot-hero-robot img {
-  width: 77px;
-  height: 77px;
-  object-fit: cover;
-  object-position: top center;
-  border-radius: 50%;
-  background: #080d18;
+  height: 128px;
+  width: auto;
+  max-width: 140px;
+  object-fit: contain;
   display: block;
+  border-radius: 0;
+  background: transparent;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.36));
 }
 
 .copilot-fs-backdrop {
@@ -1562,11 +1557,6 @@ html[data-theme="light"] .copilot-pill-composer {
 }
 
 /* ---------- KEYRA Robot Running Loader (Smooth, Zero-Shake) ---------- */
-@keyframes keyraSmoothBar {
-  0% { transform: translateX(-65%); }
-  100% { transform: translateX(210%); }
-}
-
 .keyra-run-loader {
   display: inline-flex;
   align-items: center;
@@ -1602,25 +1592,6 @@ html[data-theme="light"] .keyra-run-loader {
   height: 100%;
   object-fit: cover;
   display: block;
-}
-
-.keyra-run-progress {
-  position: relative;
-  width: 100%;
-  min-width: 140px;
-  height: 3px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.10);
-}
-
-.keyra-run-progress-bar {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 42%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, var(--primary), var(--accent), transparent);
-  animation: keyraSmoothBar 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 /* ---------- Siri-Style Floating J.A.R.V.I.S. Voice Pop-Up ---------- */
@@ -1692,7 +1663,6 @@ html[data-theme="light"] .jarvis-siri-card {
   height: 28px;
 }
 
-html[data-motion="off"] .keyra-run-progress-bar,
 html[data-motion="off"] .jarvis-siri-orb,
 html[data-motion="off"] .jarvis-siri-ring {
   animation: none;

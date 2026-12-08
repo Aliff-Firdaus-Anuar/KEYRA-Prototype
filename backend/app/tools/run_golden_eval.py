@@ -82,6 +82,10 @@ def run_eval_suite(cases_path: Path | None = None, *, live_ollama: bool = False)
                             failures.append(f"lang={body.get('lang')} != {case['expected_lang']}")
                         if "expected_source" in case and case["expected_source"] not in source_files:
                             failures.append(f"missing source {case['expected_source']} in {source_files}")
+                        if case.get("expected_grounded_policy") and not body.get("grounded_policy"):
+                            failures.append("expected grounded_policy=True for SOP answer")
+                        if case.get("expected_sources_hidden") and (sources or body.get("sources_visible")):
+                            failures.append(f"expected sources hidden for non-admin, got {source_files}")
                         if "forbidden_source" in case and case["forbidden_source"] in source_files:
                             failures.append(f"RBAC leak: forbidden source {case['forbidden_source']} returned")
                         for ct in case.get("expected_card_types", []):

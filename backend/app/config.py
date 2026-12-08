@@ -32,7 +32,11 @@ def get_allowed_domain() -> str:
 
 
 def get_admin_default_password() -> str:
-    return os.environ.get("KEYRA_ADMIN_PASSWORD", "Admin12345").strip() or "Admin12345"
+    return os.environ.get("KEYRA_ADMIN_PASSWORD", "Admin@12345").strip() or "Admin@12345"
+
+
+def get_test_user_password() -> str:
+    return os.environ.get("KEYRA_TEST_PASSWORD", "Test@12345").strip() or "Test@12345"
 
 
 def get_app_mode() -> str:

@@ -9,6 +9,7 @@ const COMPANY_DOMAIN = "@glenmarieproperties.com";
 const DEMO_ACCOUNTS = [
   { role: "Super Admin (Aliff)", username: "aliff.firdaus" },
   { role: "Super Admin (Demo)", username: "admin" },
+  { role: "Test Staff (Normal)", username: "test" },
   { role: "PMO Manager", username: "pmo" },
   { role: "Leasing Officer", username: "leasing" },
   { role: "Maintenance Tech", username: "maint" },
@@ -128,6 +129,16 @@ export function LoginPage() {
     if (!finalEmail) {
       setError("Enter your Glenmarie username.");
       return;
+    }
+    if (mode === "signup") {
+      const okLen = password.length >= 8;
+      const okLetter = /[A-Za-z]/.test(password);
+      const okNumber = /\d/.test(password);
+      const okSpecial = /[^A-Za-z0-9\s]/.test(password);
+      if (!(okLen && okLetter && okNumber && okSpecial)) {
+        setError("Password must be at least 8 characters and include a letter, a number, and a special character (e.g. @, !, #, $).");
+        return;
+      }
     }
     setBusy(true);
     try {
@@ -377,6 +388,42 @@ export function LoginPage() {
                   {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
               </div>
+              {mode === "signup" && (
+                <div
+                  style={{
+                    marginTop: "0.45rem",
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "0.28rem 0.65rem",
+                    fontSize: "0.74rem",
+                    padding: "0.5rem 0.65rem",
+                    borderRadius: "var(--radius-xs)",
+                    background: "var(--surface-2)",
+                    border: "1px solid var(--border)",
+                  }}
+                >
+                  {[
+                    { ok: password.length >= 8, label: "8+ characters" },
+                    { ok: /[A-Za-z]/.test(password), label: "Letter (A-Z)" },
+                    { ok: /\d/.test(password), label: "Number (0-9)" },
+                    { ok: /[^A-Za-z0-9\s]/.test(password), label: "Special char (@, !, #, $)" },
+                  ].map((rule) => (
+                    <span
+                      key={rule.label}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.3rem",
+                        color: rule.ok ? "var(--ok)" : "var(--muted)",
+                        fontWeight: rule.ok ? 600 : 400,
+                      }}
+                    >
+                      <span>{rule.ok ? "✓" : "○"}</span>
+                      <span>{rule.label}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <button type="submit" className="btn btn-primary" disabled={busy}>

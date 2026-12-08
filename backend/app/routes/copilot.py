@@ -50,6 +50,10 @@ class DocAccessIn(BaseModel):
     department: str = Field(min_length=2, max_length=40)
 
 
+class DocAccessRequestIn(BaseModel):
+    reason: str = Field(default="", max_length=240)
+
+
 @router.get("/api/copilot/capabilities")
 def capabilities(actor: dict = Depends(require_user)) -> dict:
     return copilot.get_copilot_capabilities(actor)
@@ -192,6 +196,40 @@ def list_documents(
             q=q,
         )
     }
+
+
+@router.get("/api/documents/private-catalog")
+def list_private_catalog(actor: dict = Depends(require_user)) -> dict:
+    return {"documents": rag_service.list_private_catalog(actor)}
+
+
+@router.get("/api/documents/grants")
+def list_document_grants(
+    document_id: int | None = Query(default=None, gt=0),
+    _: dict = Depends(require_roles("super_admin")),
+) -> dict:
+    return {"grants": rag_service.list_document_grants(document_id=document_id)}
+
+
+@router.delete("/api/documents/grants/{grant_id}")
+def revoke_document_grant(
+    grant_id: int,
+    request: Request,
+    actor: dict = Depends(require_roles("super_admin")),
+) -> dict:
+    rag_service.revoke_document_grant(grant_id, actor, ip=client_ip(request))
+    return {"ok": True}
+
+
+@router.post("/api/documents/{doc_id}/request-access", status_code=201)
+def request_document_access(
+    doc_id: int,
+    payload: DocAccessRequestIn,
+    request: Request,
+    actor: dict = Depends(require_user),
+) -> dict:
+    req = rag_service.request_document_access(doc_id, payload.reason, actor, ip=client_ip(request))
+    return {"request": req}
 
 
 @router.get("/api/documents/{doc_id}/markdown")

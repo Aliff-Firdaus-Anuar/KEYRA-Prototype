@@ -492,6 +492,20 @@ CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks_fts USING fts5(
     text
 );
 
+CREATE TABLE IF NOT EXISTS document_access_grants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    granted_by INTEGER REFERENCES users(id),
+    approval_request_id INTEGER REFERENCES approval_requests(id) ON DELETE SET NULL,
+    note TEXT NOT NULL DEFAULT '',
+    expires_at REAL,
+    revoked_at REAL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_doc_grants_user_doc
+    ON document_access_grants(user_id, document_id, revoked_at);
+
 CREATE TABLE IF NOT EXISTS conversations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

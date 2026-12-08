@@ -5,7 +5,7 @@ import json
 import time
 
 from db.connection import session
-from repositories import audit_repo, finance_repo, leasing_repo, maintenance_repo
+from repositories import audit_repo, finance_repo, leasing_repo, maintenance_repo, rag_repo
 from services import security
 from services.errors import AppError
 
@@ -177,6 +177,33 @@ def _apply_approved_side_effect(con, req: dict, actor: dict) -> None:
                 kind="status_change",
                 body=f"HITL Approval #{req['id']} granted by {actor['name']} (RM {amount:.2f}).",
             )
+
+    elif atype == "confidential_share" and res_type == "document":
+        doc = rag_repo.get_document(con, res_id)
+        if not doc:
+            raise AppError(404, "Target document not found.", "NOT_FOUND")
+        target_uid = int(payload.get("requester_id") or req.get("requested_by") or 0)
+        if target_uid <= 0:
+            raise AppError(422, "Missing requester user for document access grant.", "INVALID_REQUESTER")
+        grant_note = security.sanitize_cell(str(payload.get("reason") or req["title"]))
+        rag_repo.grant_document_access(
+            con,
+            document_id=res_id,
+            user_id=target_uid,
+            granted_by=actor["id"],
+            approval_request_id=int(req["id"]),
+            note=grant_note,
+        )
+        rag_repo.cache_invalidate_all(con)
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="document_access_granted",
+            resource_type="document",
+            resource_id=res_id,
+            detail_redacted=f"user_id={target_uid} file={doc['filename']}",
+        )
 
 
 def decide_request(

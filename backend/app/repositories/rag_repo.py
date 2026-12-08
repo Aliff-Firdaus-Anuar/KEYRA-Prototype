@@ -12,6 +12,7 @@ def list_documents_for_scope(
     allowed_tiers: tuple[str, ...],
     department: str | None,
     *,
+    granted_doc_ids: list[int] | None = None,
     filter_department: str | None = None,
     filter_tier: str | None = None,
     filter_doc_type: str | None = None,
@@ -19,10 +20,17 @@ def list_documents_for_scope(
 ) -> list[dict]:
     placeholders = ", ".join("?" for _ in allowed_tiers)
     params: list = list(allowed_tiers)
-    clauses = [f"d.status = 'indexed'", f"d.access_tier IN ({placeholders})"]
     if department is not None:
-        clauses.append("(d.access_tier = 'general' OR d.department = ?)")
+        scope_expr = f"(d.access_tier IN ({placeholders}) AND (d.access_tier = 'general' OR d.department = ?))"
         params.append(department)
+    else:
+        scope_expr = f"d.access_tier IN ({placeholders})"
+    clean_grants = [int(g) for g in (granted_doc_ids or []) if int(g) > 0]
+    if clean_grants:
+        g_placeholders = ", ".join("?" for _ in clean_grants)
+        scope_expr = f"({scope_expr} OR d.id IN ({g_placeholders}))"
+        params.extend(clean_grants)
+    clauses = ["d.status = 'indexed'", scope_expr]
     if filter_department:
         clauses.append("d.department = ?")
         params.append(filter_department)
@@ -48,6 +56,148 @@ def list_documents_for_scope(
             ORDER BY d.id DESC
             """,
             params,
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_active_granted_doc_ids(user_id: int) -> list[int]:
+    now = time.time()
+    with session() as con:
+        rows = con.execute(
+            """
+            SELECT DISTINCT document_id
+            FROM document_access_grants
+            WHERE user_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)
+            ORDER BY document_id ASC
+            """,
+            (user_id, now),
+        ).fetchall()
+    return [int(r["document_id"]) for r in rows]
+
+
+def has_active_document_grant(con: sqlite3.Connection, document_id: int, user_id: int) -> bool:
+    now = time.time()
+    row = con.execute(
+        """
+        SELECT id FROM document_access_grants
+        WHERE document_id = ? AND user_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)
+        LIMIT 1
+        """,
+        (document_id, user_id, now),
+    ).fetchone()
+    return row is not None
+
+
+def grant_document_access(
+    con: sqlite3.Connection,
+    *,
+    document_id: int,
+    user_id: int,
+    granted_by: int,
+    approval_request_id: int | None = None,
+    note: str = "",
+    expires_at: float | None = None,
+) -> int:
+    now = time.time()
+    existing = con.execute(
+        """
+        SELECT id FROM document_access_grants
+        WHERE document_id = ? AND user_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)
+        LIMIT 1
+        """,
+        (document_id, user_id, now),
+    ).fetchone()
+    if existing:
+        con.execute(
+            """
+            UPDATE document_access_grants
+            SET granted_by = ?, approval_request_id = ?, note = ?, expires_at = ?
+            WHERE id = ?
+            """,
+            (granted_by, approval_request_id, note[:240], expires_at, existing["id"]),
+        )
+        return int(existing["id"])
+    cur = con.execute(
+        """
+        INSERT INTO document_access_grants(
+            document_id, user_id, granted_by, approval_request_id, note, expires_at, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (document_id, user_id, granted_by, approval_request_id, note[:240], expires_at, now),
+    )
+    return int(cur.lastrowid)
+
+
+def revoke_document_grant(con: sqlite3.Connection, grant_id: int) -> bool:
+    cur = con.execute(
+        "UPDATE document_access_grants SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+        (time.time(), grant_id),
+    )
+    return cur.rowcount > 0
+
+
+def list_document_grants(document_id: int | None = None) -> list[dict]:
+    now = time.time()
+    clauses = ["dg.revoked_at IS NULL", "(dg.expires_at IS NULL OR dg.expires_at > ?)"]
+    params: list = [now]
+    if document_id is not None:
+        clauses.append("dg.document_id = ?")
+        params.append(document_id)
+    where_sql = " AND ".join(clauses)
+    with session() as con:
+        rows = con.execute(
+            f"""
+            SELECT dg.*, d.filename, d.department AS doc_department,
+                   u.email AS user_email, u.name AS user_name, u.role AS user_role,
+                   g.name AS granted_by_name
+            FROM document_access_grants dg
+            JOIN documents d ON d.id = dg.document_id
+            JOIN users u ON u.id = dg.user_id
+            LEFT JOIN users g ON g.id = dg.granted_by
+            WHERE {where_sql}
+            ORDER BY dg.id DESC
+            """,
+            params,
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def has_pending_doc_access_request(con: sqlite3.Connection, document_id: int, user_id: int) -> bool:
+    row = con.execute(
+        """
+        SELECT id FROM approval_requests
+        WHERE action_type = 'confidential_share' AND resource_type = 'document'
+          AND resource_id = ? AND requested_by = ? AND status = 'pending'
+        LIMIT 1
+        """,
+        (document_id, user_id),
+    ).fetchone()
+    return row is not None
+
+
+def list_private_documents_catalog(user_id: int) -> list[dict]:
+    now = time.time()
+    with session() as con:
+        rows = con.execute(
+            """
+            SELECT d.id, d.filename, d.file_ext, d.access_tier, d.department, d.doc_type, d.indexed_at,
+                   u.name AS uploaded_by_name,
+                   EXISTS(
+                       SELECT 1 FROM document_access_grants dg
+                       WHERE dg.document_id = d.id AND dg.user_id = ?
+                         AND dg.revoked_at IS NULL AND (dg.expires_at IS NULL OR dg.expires_at > ?)
+                   ) AS has_grant,
+                   EXISTS(
+                       SELECT 1 FROM approval_requests ar
+                       WHERE ar.action_type = 'confidential_share' AND ar.resource_type = 'document'
+                         AND ar.resource_id = d.id AND ar.requested_by = ? AND ar.status = 'pending'
+                   ) AS has_pending_request
+            FROM documents d
+            LEFT JOIN users u ON u.id = d.uploaded_by
+            WHERE d.status = 'indexed' AND d.access_tier = 'admin_confidential'
+            ORDER BY d.id DESC
+            """,
+            (user_id, now, user_id),
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -150,13 +300,21 @@ def fetch_scoped_chunks(
     allowed_tiers: tuple[str, ...],
     department: str | None,
     property_id: int | None = None,
+    *,
+    granted_doc_ids: list[int] | None = None,
 ) -> list[dict]:
     placeholders = ", ".join("?" for _ in allowed_tiers)
     params: list = list(allowed_tiers)
-    dept_clause = ""
     if department is not None:
-        dept_clause = "AND (d.access_tier = 'general' OR d.department = ?)"
+        scope_expr = f"(d.access_tier IN ({placeholders}) AND (d.access_tier = 'general' OR d.department = ?))"
         params.append(department)
+    else:
+        scope_expr = f"d.access_tier IN ({placeholders})"
+    clean_grants = [int(g) for g in (granted_doc_ids or []) if int(g) > 0]
+    if clean_grants:
+        g_placeholders = ", ".join("?" for _ in clean_grants)
+        scope_expr = f"({scope_expr} OR d.id IN ({g_placeholders}))"
+        params.extend(clean_grants)
     prop_clause = ""
     if property_id is not None:
         prop_clause = "AND (d.property_id IS NULL OR d.property_id = ?)"
@@ -169,7 +327,7 @@ def fetch_scoped_chunks(
                    d.filename, d.access_tier, d.department, d.doc_type
             FROM document_chunks c
             JOIN documents d ON d.id = c.document_id
-            WHERE d.status = 'indexed' AND d.access_tier IN ({placeholders}) {dept_clause} {prop_clause}
+            WHERE d.status = 'indexed' AND {scope_expr} {prop_clause}
             ORDER BY c.document_id ASC, c.chunk_order ASC
             """,
             params,

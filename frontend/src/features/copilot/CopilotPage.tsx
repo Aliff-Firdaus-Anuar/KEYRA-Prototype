@@ -593,9 +593,9 @@ export function CopilotPage() {
                     required
                   />
                   <select className="select" style={{ maxWidth: 190 }} value={docTier} onChange={(e) => setDocTier(e.target.value)}>
-                    <option value="general">General (All Staff)</option>
+                    <option value="general">Public (All Staff)</option>
                     <option value="department">Department Scoped</option>
-                    {user?.role === "super_admin" && <option value="admin_confidential">Admin Confidential</option>}
+                    {user?.role === "super_admin" && <option value="admin_confidential">Private (Admin Approval)</option>}
                   </select>
                   <select className="select" style={{ maxWidth: 160 }} value={docDept} onChange={(e) => setDocDept(e.target.value)}>
                     <option value="general">General</option>

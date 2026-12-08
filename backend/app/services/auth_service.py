@@ -49,13 +49,27 @@ def _clean_email(raw: str) -> str:
     return email
 
 
+def validate_password_strength(password: str, *, label: str = "Password") -> None:
+    """Enforce >=8 chars with letter, number, and special character (@, !, #, $, etc.)."""
+    pw = password or ""
+    has_len = len(pw) >= 8
+    has_letter = bool(re.search(r"[A-Za-z]", pw))
+    has_digit = bool(re.search(r"\d", pw))
+    has_special = bool(re.search(r"[^A-Za-z0-9\s]", pw))
+    if not (has_len and has_letter and has_digit and has_special):
+        raise AppError(
+            422,
+            f"{label} must be at least 8 characters and include a letter, a number, and a special character (e.g. @, !, #, $).",
+            "WEAK_PASSWORD",
+        )
+
+
 def signup(email: str, name: str, password: str, ip: str = "") -> dict:
     clean_email = _clean_email(email)
     clean_name = " ".join((name or "").split())
     if len(clean_name) < 2 or len(clean_name) > 100:
         raise AppError(422, "Name must be between 2 and 100 characters.", "INVALID_NAME")
-    if len(password or "") < 8:
-        raise AppError(422, "Password must be at least 8 characters.", "WEAK_PASSWORD")
+    validate_password_strength(password, label="Password")
 
     pw_hash = security.hash_password(password)
     with session(write=True) as con:
@@ -310,11 +324,10 @@ def appoint_admin(
     reset_password_if_exists: bool = True,
     ip: str = "",
 ) -> dict:
-    """Create or promote a @glenmarieproperties.com Super Admin (default password Admin12345)."""
+    """Create or promote a @glenmarieproperties.com Super Admin (default password Admin@12345)."""
     clean_email = _clean_email(email)
     raw_pw = (password or "").strip() or config.get_admin_default_password()
-    if len(raw_pw) < 8:
-        raise AppError(422, "Admin password must be at least 8 characters.", "WEAK_PASSWORD")
+    validate_password_strength(raw_pw, label="Admin password")
     pw_hash = security.hash_password(raw_pw)
     clean_title = security.sanitize_cell(job_title or "System Administrator").strip()[:80] or "System Administrator"
 
@@ -364,8 +377,7 @@ def appoint_admin(
 
 def change_password(actor: dict, current_password: str, new_password: str, ip: str = "") -> None:
     """Allow authenticated user to rotate their own password safely."""
-    if len(new_password or "") < 8:
-        raise AppError(422, "New password must be at least 8 characters.", "WEAK_PASSWORD")
+    validate_password_strength(new_password, label="New password")
     pw_hash = security.hash_password(new_password)
     with session(write=True) as con:
         row = users_repo.get_by_email_with_hash(con, actor["email"])
