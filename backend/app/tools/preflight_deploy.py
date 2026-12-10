@@ -29,7 +29,7 @@ if str(APP_DIR) not in sys.path:
 
 import config  # noqa: E402
 
-_DEMO_PASSWORDS = {"Glenmarie#2026", "Admin@12345", "Test@12345", "changeme", "password"}
+_DEMO_PASSWORDS = {"PAC#2026", "Admin@12345", "Test@12345", "changeme", "password"}
 _MIN_DISK_FREE_GB = 20
 
 
@@ -110,7 +110,7 @@ def _check_environment(rep: Report, repo_root: Path, env_loaded: bool) -> None:
     elif password in _DEMO_PASSWORDS:
         rep.fail("bootstrap admin password", "still a shipped default - rotate before go-live")
     elif len(password) < 12:
-        rep.warn("bootstrap admin password", f"only {len(password)} characters - prefer 14+ for the super admin")
+        rep.warn("bootstrap admin password", f"only {len(password)} characters - prefer 14+ for the admin")
     else:
         rep.ok("bootstrap admin password", f"custom value set ({len(password)} characters)")
 

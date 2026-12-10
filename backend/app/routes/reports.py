@@ -15,7 +15,7 @@ _REPORT_READERS = ("super_admin", "pmo_manager", "finance_officer")
 @router.get("/api/reports/board-pack.xlsx")
 def download_board_pack(_: dict = Depends(require_roles(*_REPORT_READERS))) -> Response:
     xlsx_bytes = reports_service.export_board_pack_xlsx()
-    filename = f"Glenmarie_Board_Pack_{date.today().isoformat()}.xlsx"
+    filename = f"PAC_Board_Pack_{date.today().isoformat()}.xlsx"
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

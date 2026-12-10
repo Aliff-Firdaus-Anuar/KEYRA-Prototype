@@ -27,7 +27,7 @@
 ## Phase 2 — Maintenance SLA Engine, Vendors & Operations Desk
 - **Backend Slices:**
   - `vendors` directory & approved trade lookup.
-  - `work_orders` + Glenmarie SLA engine (`Emergency 4h`, `Urgent 24h`, `Normal 3 working days`), responsibility tagging (`landlord`/`tenant`/`common_area`), comment timeline, recurring `pm_schedules` auto-spawner.
+  - `work_orders` + PAC SLA engine (`Emergency 4h`, `Urgent 24h`, `Normal 3 working days`), responsibility tagging (`landlord`/`tenant`/`common_area`), comment timeline, recurring `pm_schedules` auto-spawner.
   - Operations Desk APIs: `renovation_permits` (6-step workflow, RM3,000 deposit, RM200 admin fee, RM500 penalties), `facilities` & conflict-free `facility_bookings`, `parking_access_passes` (RM220/RM120/RM80, RM60 RFID, EV logs, RM30 lost penalty).
 - **Frontend Slices:**
   - `/maintenance` board & triage table with live SLA countdown badges, vendor picker, and PM schedule calendar/list.

@@ -186,7 +186,7 @@ def enqueue_bulk_ingestion(
     if department not in rag_service.DEPARTMENTS:
         raise AppError(422, "Invalid department.", "INVALID_DEPARTMENT")
     if access_tier == "admin_confidential" and actor.get("role") != "super_admin":
-        raise AppError(403, "Only Super Admin can bulk-upload Private documents.", "FORBIDDEN")
+        raise AppError(403, "Only Admin can bulk-upload Private documents.", "FORBIDDEN")
 
     expanded: list[tuple[str, bytes]] = []
     for fname, raw in items:

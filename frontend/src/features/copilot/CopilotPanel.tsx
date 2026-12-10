@@ -317,7 +317,7 @@ export function CopilotPanel({
 
   async function handleFilesUpload(fileList: FileList | null) {
     if (!canUpload) {
-      setError("File uploads are restricted to the Super Admin.");
+      setError("File uploads are restricted to the Admin.");
       return;
     }
     if (!fileList || fileList.length === 0) return;

@@ -1,4 +1,4 @@
-"""Maintenance work orders, Glenmarie SLA timer math, vendor directory, and recurring PM scheduler."""
+"""Maintenance work orders, PAC SLA timer math, vendor directory, and recurring PM scheduler."""
 from __future__ import annotations
 
 import calendar

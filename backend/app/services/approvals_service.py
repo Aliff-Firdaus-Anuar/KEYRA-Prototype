@@ -81,7 +81,7 @@ def _check_approver_authority(req: dict, actor: dict, has_stepup: bool) -> None:
 
     if atype in FINANCE_STEPUP_ACTIONS:
         if role not in ("super_admin", "finance_officer"):
-            raise AppError(403, "Only Finance Officer or Super Admin can decide financial approvals.", "FORBIDDEN")
+            raise AppError(403, "Only Finance Officer or Admin can decide financial approvals.", "FORBIDDEN")
         if not has_stepup:
             raise AppError(403, "Step-up password confirmation required.", "STEPUP_REQUIRED")
         return
@@ -89,21 +89,21 @@ def _check_approver_authority(req: dict, actor: dict, has_stepup: bool) -> None:
     if atype == "vendor_spend":
         if amount > 2000.0:
             if role != "super_admin":
-                raise AppError(403, "Vendor spend above RM 2,000 requires Super Admin approval.", "FORBIDDEN")
+                raise AppError(403, "Vendor spend above RM 2,000 requires Admin approval.", "FORBIDDEN")
             if not has_stepup:
                 raise AppError(403, "Step-up password confirmation required.", "STEPUP_REQUIRED")
         else:
             if role not in ("super_admin", "pmo_manager"):
-                raise AppError(403, "Only PMO Manager or Super Admin can approve vendor spend.", "FORBIDDEN")
+                raise AppError(403, "Only PMO Manager or Admin can approve vendor spend.", "FORBIDDEN")
         return
 
     if atype in OPS_APPROVAL_ACTIONS:
         if role not in ("super_admin", "pmo_manager"):
-            raise AppError(403, "Only PMO Manager or Super Admin can decide tenancy approvals.", "FORBIDDEN")
+            raise AppError(403, "Only PMO Manager or Admin can decide tenancy approvals.", "FORBIDDEN")
         return
 
     if role != "super_admin":
-        raise AppError(403, "Super Admin approval required.", "FORBIDDEN")
+        raise AppError(403, "Admin approval required.", "FORBIDDEN")
 
 
 def _apply_approved_side_effect(con, req: dict, actor: dict) -> None:

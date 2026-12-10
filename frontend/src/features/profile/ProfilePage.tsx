@@ -57,7 +57,7 @@ const DEPARTMENT_LABELS: Record<string, string> = {
 };
 
 const ROLE_LABELS: Record<string, string> = {
-  super_admin: "Super Admin",
+  super_admin: "Admin",
   pmo_manager: "PMO Manager",
   leasing_officer: "Leasing Officer",
   maintenance_tech: "Maintenance Tech",
@@ -287,7 +287,7 @@ export function ProfilePage() {
           <p className="profile-photo-hint">
             {isSuperAdmin
               ? "Use a clear, professional photo · JPEG, PNG or WebP · 4 MB max"
-              : "Photo changes are managed by the Super Admin."}
+              : "Photo changes are managed by the Admin."}
           </p>
           {avatarError && <p className="profile-photo-error" role="alert">{avatarError}</p>}
         </div>

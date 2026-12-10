@@ -1,4 +1,4 @@
-"""Parameterized SQLite repository for Glenmarie Department Workspaces, Memberships & Posts."""
+"""Parameterized SQLite repository for PAC Department Workspaces, Memberships & Posts."""
 from __future__ import annotations
 
 import sqlite3
@@ -49,7 +49,7 @@ DEFAULT_WORKSPACES = [
     ),
     (
         "property-ops",
-        "Glenmarie Property Operations",
+        "PAC Property Operations",
         "pmo",
         "Cross-functional building command center uniting Management, PMO, Maintenance, Leasing, and Front Desk.",
         "chief-of-staff",

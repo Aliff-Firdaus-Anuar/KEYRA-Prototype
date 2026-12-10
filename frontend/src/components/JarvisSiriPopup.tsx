@@ -238,7 +238,7 @@ export function JarvisSiriPopup({
 
   async function toggleWhisperClip() {
     if (!canUploadVoice) {
-      setStatusNote("Voice clip uploads are restricted to the Super Admin.");
+      setStatusNote("Voice clip uploads are restricted to the Admin.");
       return;
     }
     if (recordingWhisper && mediaRecRef.current) {

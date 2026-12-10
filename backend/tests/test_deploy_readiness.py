@@ -223,7 +223,7 @@ def test_is_secure_request_detects_tls_terminated_at_the_proxy():
 def test_login_sets_secure_session_cookie_behind_https_proxy(client):
     res = client.post(
         "/api/auth/login",
-        json={"email": "admin@glenmarieproperties.com", "password": "Glenmarie#2026"},
+        json={"email": "admin@glenmarieproperties.com", "password": "PAC#2026"},
         headers={"X-Forwarded-Proto": "https"},
     )
     assert res.status_code == 200, res.text

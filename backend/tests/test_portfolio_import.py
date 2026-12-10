@@ -27,7 +27,7 @@ def test_unit_360_and_masked_owner(client: TestClient):
 
 
 def test_xlsx_rent_roll_import_dry_run_commit_and_formula_sanitization(client: TestClient):
-    # Rent-roll ingestion is an upload path and is restricted to the Super Admin.
+    # Rent-roll ingestion is an upload path and is restricted to the Admin.
     login_as(client, "pmo@glenmarieproperties.com")
     denied = client.post(
         "/api/properties/import",
@@ -61,7 +61,7 @@ def test_xlsx_rent_roll_import_dry_run_commit_and_formula_sanitization(client: T
         "sqft", "base_rent_rm", "service_charge_rm", "owner_name", "owner_email",
     ])
     ws.append([
-        "GPG-NEW-1", "Glenmarie Innovation Hub", "N-01-01", "1",
+        "GPG-NEW-1", "PAC Innovation Hub", "N-01-01", "1",
         1200, 4200.50, 500, "Syarikat Maju Sdn Bhd", "owner.new@example.com",
     ])
     buf = io.BytesIO()
@@ -77,7 +77,7 @@ def test_xlsx_rent_roll_import_dry_run_commit_and_formula_sanitization(client: T
     dry_data = dry.json()
     assert dry_data["committed"] is False
     assert dry_data["valid_count"] == 1
-    assert dry_data["preview"][0]["property_name"] == "Glenmarie Innovation Hub"
+    assert dry_data["preview"][0]["property_name"] == "PAC Innovation Hub"
 
     commit = client.post(
         "/api/properties/import",

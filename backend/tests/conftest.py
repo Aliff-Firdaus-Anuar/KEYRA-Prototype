@@ -18,7 +18,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     data_dir = tmp_path / "GlenmarieV3Data"
     monkeypatch.setenv("KEYRA_DATA_DIR", str(data_dir))
     monkeypatch.setenv("KEYRA_AUTO_SEED", "1")
-    monkeypatch.setenv("KEYRA_DEMO_PASSWORD", "Glenmarie#2026")
+    monkeypatch.setenv("KEYRA_DEMO_PASSWORD", "PAC#2026")
     monkeypatch.setenv("KEYRA_DISABLE_OLLAMA", "1")
     monkeypatch.setenv("KEYRA_BACKUP_SCHEDULER", "0")
     monkeypatch.setenv("KEYRA_AUTOMATION_SCHEDULER", "0")
@@ -30,7 +30,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield tc
 
 
-def login_as(client: TestClient, email: str, password: str = "Glenmarie#2026") -> dict:
+def login_as(client: TestClient, email: str, password: str = "PAC#2026") -> dict:
     res = client.post("/api/auth/login", json={"email": email, "password": password})
     assert res.status_code == 200, res.text
     csrf = client.cookies.get("keyra_v3_csrf", "")

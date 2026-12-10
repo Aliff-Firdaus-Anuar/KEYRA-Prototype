@@ -1,8 +1,8 @@
 # KEYRA V3 — Production Rollout & Management Handoff Guide
 
-## 1. Executive Summary & ROI Gate (Glenmarie Properties)
+## 1. Executive Summary & ROI Gate (PAC)
 
-**KEYRA V3** is an on-premise Property Operating System built for Glenmarie Properties with zero per-token cloud inference spend and strict Malaysian PDPA isolation:
+**KEYRA V3** is an on-premise Property Operating System built for PAC with zero per-token cloud inference spend and strict Malaysian PDPA isolation:
 
 - **RM 0 Cloud AI Rent:** SOP retrieval (`ChromaDB` / `SQLite FTS5` + local `Ollama Qwen2.5 / Gemma4 + bge-m3`) executes on company hardware; sensitive tenant ICs, escrow balances, and lease PDFs never leave your local network.
 - **Deterministic Ledgers + HITL Sign-Off:** Every rent figure, arrears aging bucket, deposit balance, and approval state comes directly from parameterized SQLite queries. Destructive operations, financial overrides, and War Room engineering plans require explicit officer approval + step-up re-authentication.
@@ -18,7 +18,7 @@ Unlike `KEYRA_MODE=demo`, setting `KEYRA_MODE=production` completely suppresses 
 - **Quick Demo Role Fill drawer hidden** automatically on `/login`.
 - **Topbar status badge** switches to `Production Node · RM 0 Cloud`.
 - **`Strict-Transport-Security`** header automatically enabled when running in `production` or behind HTTPS.
-- **`bootstrap_production.py`** enforces a strong initial Super Admin password (`>= 12` characters and never `Glenmarie#2026`).
+- **`bootstrap_production.py`** enforces a strong initial Admin password (`>= 12` characters and never `PAC#2026`).
 
 ---
 
@@ -37,10 +37,10 @@ Unlike `KEYRA_MODE=demo`, setting `KEYRA_MODE=production` completely suppresses 
    ```
 3. Copy `.env.example` to `.env` in `D:\KEYRA V3\.env` (never commit `.env`):
    - Set `KEYRA_MODE=production`
-   - Set `KEYRA_DATA_DIR=D:\GlenmarieV3ProdData` (outside the Git repository)
+   - Set `KEYRA_DATA_DIR=D:\PACV3ProdData` (outside the Git repository)
    - Set `KEYRA_ALLOWED_DOMAIN=glenmarieproperties.com`
 
-### Step 2: Initialize Clean Production Database & Super Admin
+### Step 2: Initialize Clean Production Database & Admin
 Run the one-time idempotent bootstrapper with a strong unique password:
 ```powershell
 cd "D:\KEYRA V3\backend"
@@ -48,10 +48,10 @@ python app/tools/bootstrap_production.py --email admin@glenmarieproperties.com -
 ```
 This initializes empty default department workspaces (`Finance`, `HR`, `Commercial Sales`, `IT`, `Project`, `Property Operations`) and creates your single active `super_admin` account.
 
-### Step 3: Onboard Real Glenmarie Portfolio & SOPs
-1. Sign in as Super Admin at `/login`.
-2. Import real Glenmarie units, leases, and opening rent rolls via `/properties` or `/finance` Excel Rent-Roll Importer.
-3. Upload official Glenmarie SOP handbooks (`.pdf`, `.docx`, `.xlsx`, `.md`) into `/vault` (automatically converted to clean Markdown and indexed by department & access tier).
+### Step 3: Onboard Real PAC Portfolio & SOPs
+1. Sign in as Admin at `/login`.
+2. Import real PAC units, leases, and opening rent rolls via `/properties` or `/finance` Excel Rent-Roll Importer.
+3. Upload official PAC SOP handbooks (`.pdf`, `.docx`, `.xlsx`, `.md`) into `/vault` (automatically converted to clean Markdown and indexed by department & access tier).
 4. Optional: Configure Admin Telegram notifications. Authentication is local password-based only — there is no Microsoft 365/Outlook sync.
 
 ### Step 4: Configure HTTPS Reverse Proxy (`keyra.glenmarieproperties.com`)

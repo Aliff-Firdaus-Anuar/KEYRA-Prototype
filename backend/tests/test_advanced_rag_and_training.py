@@ -38,7 +38,7 @@ def test_offline_advanced_rag_typo_and_curated_memory_priority(client):
     trained = client.post(
         "/api/training/pairs",
         json={
-            "question": "What is Glenmarie after-hours chilled water valve isolation code?",
+            "question": "What is PAC after-hours chilled water valve isolation code?",
             "approved_answer": "Chilled water riser isolation requires Valve Key CW-409 from Basement B1 Control.",
             "department": "general",
             "auto_approve": True,

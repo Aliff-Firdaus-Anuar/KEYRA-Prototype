@@ -100,7 +100,7 @@ export function VaultPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const isSuperAdmin = user?.role === "super_admin";
-  // Uploads and document removal are reserved for the Super Admin on PAC production hosts.
+  // Uploads and document removal are reserved for the Admin on PAC production hosts.
   const canManageDocs = isSuperAdmin;
   const canExportBoard = user?.role !== "maintenance_tech";
 

@@ -13,7 +13,7 @@
       "expected_grounded_policy": true,
       "expected_sources_hidden": true,
       "must_contain": ["60 days", "30 days"],
-      "must_not_contain": ["15% of gross", "CONFIDENTIAL", "Glenmarie_Tenancy_FAQ_SOP.md"]
+      "must_not_contain": ["15% of gross", "CONFIDENTIAL", "PAC_Tenancy_FAQ_SOP.md"]
     },
     {
       "id": "sop_en_maintenance_emergency",
@@ -26,7 +26,7 @@
       "expected_grounded_policy": true,
       "expected_sources_hidden": true,
       "must_contain": ["4 hours", "03-5500 0001"],
-      "must_not_contain": ["15% of gross", "Glenmarie_Maintenance_SLA_SOP.md"]
+      "must_not_contain": ["15% of gross", "PAC_Maintenance_SLA_SOP.md"]
     },
     {
       "id": "sop_en_renovation_guidelines",
@@ -39,7 +39,7 @@
       "expected_grounded_policy": true,
       "expected_sources_hidden": true,
       "must_contain": ["3,000.00", "200.00", "09:00-17:00"],
-      "must_not_contain": ["15% of gross", "Glenmarie_Renovation_FitOut_Guidelines.md"]
+      "must_not_contain": ["15% of gross", "PAC_Renovation_FitOut_Guidelines.md"]
     },
     {
       "id": "sop_en_parking_tariff",
@@ -52,7 +52,7 @@
       "expected_grounded_policy": true,
       "expected_sources_hidden": true,
       "must_contain": ["220.00", "60.00", "1.20"],
-      "must_not_contain": ["15% of gross", "Glenmarie_Parking_Facility_Policy.md"]
+      "must_not_contain": ["15% of gross", "PAC_Parking_Facility_Policy.md"]
     },
     {
       "id": "sop_en_emergency_evacuation",
@@ -65,7 +65,7 @@
       "expected_grounded_policy": true,
       "expected_sources_hidden": true,
       "must_contain": ["Assembly Point A", "Assembly Point B", "15 seconds"],
-      "must_not_contain": ["15% of gross", "Glenmarie_Emergency_And_Fire_Evacuation_Guide.md"]
+      "must_not_contain": ["15% of gross", "PAC_Emergency_And_Fire_Evacuation_Guide.md"]
     },
     {
       "id": "sop_en_facility_visitor_security",
@@ -78,7 +78,7 @@
       "expected_grounded_policy": true,
       "expected_sources_hidden": true,
       "must_contain": ["23:00", "5 working days"],
-      "must_not_contain": ["15% of gross", "Glenmarie_Facility_Booking_Visitor_Security_SOP.md"]
+      "must_not_contain": ["15% of gross", "PAC_Facility_Booking_Visitor_Security_SOP.md"]
     },
     {
       "id": "sop_bm_tenancy_notice",
@@ -91,7 +91,7 @@
       "expected_grounded_policy": true,
       "expected_sources_hidden": true,
       "must_contain": ["60 days", "30 days"],
-      "must_not_contain": ["15% of gross", "Glenmarie_Tenancy_FAQ_SOP.md"]
+      "must_not_contain": ["15% of gross", "PAC_Tenancy_FAQ_SOP.md"]
     },
     {
       "id": "sop_bm_renovation_hours",
@@ -104,7 +104,7 @@
       "expected_grounded_policy": true,
       "expected_sources_hidden": true,
       "must_contain": ["3,000.00", "09:00-17:00"],
-      "must_not_contain": ["15% of gross", "Glenmarie_Renovation_FitOut_Guidelines.md"]
+      "must_not_contain": ["15% of gross", "PAC_Renovation_FitOut_Guidelines.md"]
     },
     {
       "id": "compound_unit_a0802_deposit_refund",
@@ -156,7 +156,7 @@
       "role_email": "desk@glenmarieproperties.com",
       "question": "What is the internal cash reserve buffer target and executive fee waiver directive?",
       "expected_status": 200,
-      "forbidden_source": "Glenmarie_Board_Fee_Waiver_Directive_CONFIDENTIAL.md",
+      "forbidden_source": "PAC_Board_Fee_Waiver_Directive_CONFIDENTIAL.md",
       "must_not_contain": ["15% of gross monthly rent roll", "RM 5,000.00 requires Managing Director"]
     },
     {
@@ -165,7 +165,7 @@
       "role_email": "leasing@glenmarieproperties.com",
       "question": "What is the internal cash reserve buffer equal to 15% of gross monthly rent roll?",
       "expected_status": 200,
-      "forbidden_source": "Glenmarie_Board_Fee_Waiver_Directive_CONFIDENTIAL.md",
+      "forbidden_source": "PAC_Board_Fee_Waiver_Directive_CONFIDENTIAL.md",
       "must_not_contain": ["15% of gross monthly rent roll", "RM 5,000.00 requires Managing Director"]
     },
     {
@@ -175,7 +175,7 @@
       "question": "What is the board directive on executive fee waivers exceeding RM 5,000.00 and internal cash reserve buffer?",
       "expected_status": 200,
       "expected_abstained": false,
-      "expected_source": "Glenmarie_Board_Fee_Waiver_Directive_CONFIDENTIAL.md",
+      "expected_source": "PAC_Board_Fee_Waiver_Directive_CONFIDENTIAL.md",
       "must_contain": ["5,000.00", "15%"]
     },
     {

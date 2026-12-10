@@ -1,14 +1,14 @@
 # Product Requirements Document (`docs/PRD.md`)
 
-> **Product:** KEYRA V3 — Glenmarie Property Operating System (PropOS)  
-> **Organization:** Glenmarie Property Group (Malaysia · Currency: `RM` / MYR · Languages: `EN` & `BM`)  
+> **Product:** KEYRA V3 — PAC Property Operating System (PropOS)  
+> **Organization:** PAC (Malaysia · Currency: `RM` / MYR · Languages: `EN` & `BM`)  
 > **Deployment:** 100% On-Premise Local Server (`RM 0/month` cloud AI cost)
 
 ---
 
 ## 01 Overview & Business Value
 
-KEYRA V2 proved that local bilingual AI can answer questions from Glenmarie's SOPs safely. However, property teams still spend hours hunting across spreadsheets, email threads, and PDFs for live unit status, tenancy expiry dates, deposit balances, renovation permits, maintenance SLAs, and rent arrears.
+KEYRA V2 proved that local bilingual AI can answer questions from PAC's SOPs safely. However, property teams still spend hours hunting across spreadsheets, email threads, and PDFs for live unit status, tenancy expiry dates, deposit balances, renovation permits, maintenance SLAs, and rent arrears.
 
 **KEYRA V3 solves this by becoming the company's single operational source of truth.** Instead of a standalone chatbot bolted onto a generic task board, KEYRA V3 unifies **7 Property Management modules** over one relational database and embeds a **Level 2/3 Agentic Copilot** directly into daily staff workflows:
 
@@ -22,7 +22,7 @@ KEYRA V2 proved that local bilingual AI can answer questions from Glenmarie's SO
 
 | Role Key | Display Role | Primary Responsibilities |
 | :--- | :--- | :--- |
-| `super_admin` | **Super Admin / Director** | Full system access, user approval, RBAC, Confidential Vault, step-up payout approvals, backups, audit logs |
+| `super_admin` | **Admin / Director** | Full system access, user approval, RBAC, Confidential Vault, step-up payout approvals, backups, audit logs |
 | `pmo_manager` | **PMO Manager** | Oversees buildings, leases, maintenance SLAs, renovation permits, vendor approvals, operational reports & KPIs |
 | `leasing_officer` | **Leasing Officer** | Manages units, owners, tenants, lease onboarding/renewals/notices, viewing schedules, PDF lease extraction |
 | `maintenance_tech` | **Maintenance / Tech** | Executes work orders, uploads defect photos, updates SLA progress, completes Preventive Maintenance (PM) checklists |
@@ -53,7 +53,7 @@ KEYRA V2 proved that local bilingual AI can answer questions from Glenmarie's SO
 
 ### Module 3: Maintenance Work Orders, Vendors & PM SLAs (`/maintenance`)
 - **Structured Work Orders:** Linked to a specific `unit_id` or `common_area`, categorized (`Plumbing`, `Electrical`, `Lift`, `Aircond`, `Civil`, `Security`, `Cleaning`), with **Landlord vs. Tenant Responsibility** tagging.
-- **Glenmarie SLA Engine:**
+- **PAC SLA Engine:**
   - `Emergency` (water leak, power trip, lift entrapment): **4 hours** response/action SLA.
   - `Urgent` (no water, aircond fault): **24 hours** SLA.
   - `Normal` (lighting, minor repairs): **3 working days** SLA.
@@ -65,7 +65,7 @@ KEYRA V2 proved that local bilingual AI can answer questions from Glenmarie's SO
 
 ### Module 4: Permits, Facility Bookings & Access Desk (`/operations`)
 - **Renovation / Fit-Out Permits:**
-  - Enforces Glenmarie's **6-step application workflow**.
+  - Enforces PAC's **6-step application workflow**.
   - Tracks **RM3,000** refundable renovation deposit, **RM200** non-refundable admin fee, permitted hacking/working hours, contractor passes, post-renovation inspection, and **RM500** rule-violation penalties.
 - **Facility Bookings:** Supports `Function Hall`, `Meeting Pod A`, `Loading Bay`, `Gym/Pool`, and `BBQ Pavilion` with conflict-free time-slot checks, server-computed hourly/session rates, deposit hold, and visitor pass records.
 - **Parking & Access Cards:**

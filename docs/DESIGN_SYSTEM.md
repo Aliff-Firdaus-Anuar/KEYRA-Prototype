@@ -1,6 +1,6 @@
 # Design System (`docs/DESIGN_SYSTEM.md`)
 
-> **Aesthetic Direction:** *Architectural Luxury v3* — calm, editorial, authoritative (*Linear × Notion × Luxury Hospitality Studio*), tailored for **Glenmarie Property Group**.  
+> **Aesthetic Direction:** *Architectural Luxury v3* — calm, editorial, authoritative (*Linear × Notion × Luxury Hospitality Studio*), tailored for **PAC**.  
 > **Rule:** Every React component and Tailwind utility MUST reference these tokens. Ad-hoc hex codes or unapproved SaaS styles are prohibited.
 
 ---

@@ -31,13 +31,13 @@ def test_extract_markdown_csv_xlsx_docx():
     assert "| 1-02 | 5200 |" in xlsx_md
 
     doc = DocxDocument()
-    doc.add_heading("Glenmarie Policy", level=1)
+    doc.add_heading("PAC Policy", level=1)
     doc.add_paragraph("Standard bay booking procedure.")
     d_buf = io.BytesIO()
     doc.save(d_buf)
     docx_md = readers.extract_markdown("policy.docx", d_buf.getvalue())
     assert "# policy.docx" in docx_md
-    assert "## Glenmarie Policy" in docx_md
+    assert "## PAC Policy" in docx_md
     assert "Standard bay booking procedure." in docx_md
 
 
@@ -55,7 +55,7 @@ def test_vault_partition_filter_markdown_download_and_rbac(client):
     assert fin_doc["department"] == "finance"
 
     # Upload Admin Confidential note (step-up required)
-    reauth = client.post("/api/auth/reauth", json={"password": "Glenmarie#2026"})
+    reauth = client.post("/api/auth/reauth", json={"password": "PAC#2026"})
     assert reauth.status_code == 200
     res_conf = client.post(
         "/api/documents",

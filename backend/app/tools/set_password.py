@@ -1,4 +1,4 @@
-"""Operator password reset for KEYRA V3 (staff forgotten password / locked-out super admin).
+"""Operator password reset for KEYRA V3 (staff forgotten password / locked-out admin).
 
 Examples:
     python app/tools/set_password.py --list
@@ -34,7 +34,7 @@ from db.schema import init_db  # noqa: E402
 from repositories import audit_repo, users_repo  # noqa: E402
 from services import security  # noqa: E402
 
-_SHIPPED_DEFAULTS = {"Glenmarie#2026", "Admin@12345", "Test@12345", "changeme", "password", "P@ssw0rd"}
+_SHIPPED_DEFAULTS = {"PAC#2026", "Admin@12345", "Test@12345", "changeme", "password", "P@ssw0rd"}
 _MIN_LENGTH = 12
 
 

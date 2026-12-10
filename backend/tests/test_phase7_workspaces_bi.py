@@ -6,7 +6,7 @@ from conftest import login_as
 
 def test_username_only_login_and_signup(client):
     # Bare username signs in as admin@glenmarieproperties.com
-    res = client.post("/api/auth/login", json={"email": "admin", "password": "Glenmarie#2026"})
+    res = client.post("/api/auth/login", json={"email": "admin", "password": "PAC#2026"})
     assert res.status_code == 200, res.text
     assert res.json()["user"]["email"] == "admin@glenmarieproperties.com"
 

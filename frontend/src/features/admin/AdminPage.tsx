@@ -33,6 +33,10 @@ export function AdminPage() {
   const [appointPassword, setAppointPassword] = useState("");
   const [resetPwOnPromote, setResetPwOnPromote] = useState(true);
 
+  const [userSearch, setUserSearch] = useState("");
+  const [pwTarget, setPwTarget] = useState<User | null>(null);
+  const [pwValue, setPwValue] = useState("");
+
   const usersQ = useQuery({
     queryKey: ["admin-users"],
     queryFn: () => apiFetch<{ users: User[] }>("/api/admin/users"),
@@ -166,6 +170,28 @@ export function AdminPage() {
     });
   }
 
+  async function submitSetPassword() {
+    if (!pwTarget || pwValue.length < 8) return;
+    const target = pwTarget;
+    setAdminMsg("");
+    await runWithStepUp(`Set password for ${target.email}`, async () => {
+      await apiFetch(`/api/admin/users/${target.id}/password`, {
+        method: "PATCH",
+        body: JSON.stringify({ password: pwValue }),
+      });
+      setAdminMsg(`Password changed for ${target.email}. Their existing sessions were signed out; share the new password securely.`);
+      setPwTarget(null);
+      setPwValue("");
+    });
+  }
+
+  const allUsers = usersQ.data?.users ?? [];
+  const searchNeedle = userSearch.trim().toLowerCase();
+  const visibleUsers = searchNeedle
+    ? allUsers.filter((u) => u.name.toLowerCase().includes(searchNeedle) || u.email.toLowerCase().includes(searchNeedle))
+    : allUsers;
+  const appointCandidates = allUsers.filter((u) => u.role !== "super_admin");
+
   return (
     <div>
       <div className="page-header">
@@ -192,6 +218,24 @@ export function AdminPage() {
             Enter a <code className="mono">@glenmarieproperties.com</code> username or email to create or promote an Admin. Leave password blank to assign the standard Admin password (<code className="mono">Admin@12345</code>).
           </p>
           <form onSubmit={submitAppointAdmin} className="form-grid" style={{ gap: 10 }}>
+            <select
+              className="select"
+              aria-label="Select existing staff to appoint as Admin"
+              value=""
+              onChange={(e) => {
+                const picked = appointCandidates.find((u) => String(u.id) === e.target.value);
+                if (picked) {
+                  setAppointEmail(picked.email);
+                  setAppointName(picked.name);
+                  setAppointTitle(picked.job_title || "System Administrator");
+                }
+              }}
+            >
+              <option value="">Select existing staff to appoint as Admin…</option>
+              {appointCandidates.map((u) => (
+                <option key={u.id} value={u.id}>{u.name} ({u.email}) — {u.role.replace(/_/g, " ")}</option>
+              ))}
+            </select>
             <input
               className="input"
               aria-label="Admin email or username"
@@ -241,6 +285,40 @@ export function AdminPage() {
 
       <section className="panel" style={{ marginBottom: 20 }}>
         <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>Staff Directory & Access Control</h2>
+        <input
+          className="input"
+          type="search"
+          aria-label="Search staff by name or email"
+          placeholder="Search staff by name or email…"
+          value={userSearch}
+          onChange={(e) => setUserSearch(e.target.value)}
+          style={{ maxWidth: 420, marginBottom: 12 }}
+        />
+        {pwTarget && isSuper && (
+          <div className="alert-banner" style={{ marginBottom: 12 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+              <span>Set password for <strong>{pwTarget.name}</strong> (<span className="mono">{pwTarget.email}</span>)</span>
+              <input
+                type="password"
+                className="input"
+                aria-label="New password for selected user"
+                placeholder="New password (min. 8 characters)"
+                value={pwValue}
+                onChange={(e) => setPwValue(e.target.value)}
+                style={{ maxWidth: 280 }}
+              />
+              <button type="button" className="btn btn-primary btn-sm" disabled={pwValue.length < 8} onClick={() => void submitSetPassword()}>
+                Change Password
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setPwTarget(null); setPwValue(""); }}>
+                Cancel
+              </button>
+            </div>
+            <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--muted)" }}>
+              Step-up password confirmation required. The user&apos;s other sessions will be signed out.
+            </p>
+          </div>
+        )}
         <div className="table-wrap">
           <table className="data-table">
             <thead>
@@ -253,7 +331,7 @@ export function AdminPage() {
               </tr>
             </thead>
             <tbody>
-              {usersQ.data?.users.map((u) => {
+              {visibleUsers.map((u) => {
                 const selectedRole = roleSelections[u.id] ?? u.role;
                 return (
                   <tr key={u.id}>
@@ -278,7 +356,7 @@ export function AdminPage() {
                           ))}
                         </select>
                       ) : (
-                        <span>{u.role.replace("_", " ")} ({u.department})</span>
+                        <span>{u.role === "super_admin" ? "Admin" : u.role.replace(/_/g, " ")} ({u.department})</span>
                       )}
                     </td>
                     <td><StatusBadge status={u.status} /></td>
@@ -302,6 +380,15 @@ export function AdminPage() {
                           {u.status !== "pending" && u.id !== user?.id && (
                             <button
                               type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => { setPwTarget(u); setPwValue(""); }}
+                            >
+                              Set Password
+                            </button>
+                          )}
+                          {u.status !== "pending" && u.id !== user?.id && (
+                            <button
+                              type="button"
                               className={`btn btn-sm ${u.status === "active" ? "btn-danger" : ""}`}
                               onClick={() => void toggleStatus(u)}
                             >
@@ -314,6 +401,11 @@ export function AdminPage() {
                   </tr>
                 );
               })}
+              {visibleUsers.length === 0 && (
+                <tr><td colSpan={isSuper ? 5 : 4} style={{ color: "var(--muted)" }}>
+                  {searchNeedle ? `No staff matching “${userSearch.trim()}”.` : "No staff accounts yet."}
+                </td></tr>
+              )}
             </tbody>
           </table>
         </div>

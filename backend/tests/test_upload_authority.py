@@ -1,4 +1,4 @@
-"""Every staff file intake is Super Admin only, and removal follows the same rule."""
+"""Every staff file intake is Admin only, and removal follows the same rule."""
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
@@ -84,7 +84,7 @@ def test_super_admin_keeps_the_same_upload_paths(client: TestClient):
 
 
 def test_confidential_file_open_requires_password_stepup(client: TestClient):
-    """Even the Super Admin must re-enter the password before opening a Private file."""
+    """Even the Admin must re-enter the password before opening a Private file."""
     login_as(client, "admin@glenmarieproperties.com")
 
     blocked_upload = client.post(
@@ -94,7 +94,7 @@ def test_confidential_file_open_requires_password_stepup(client: TestClient):
     )
     assert blocked_upload.status_code == 403
 
-    assert client.post("/api/auth/reauth", json={"password": "Glenmarie#2026"}).status_code == 200
+    assert client.post("/api/auth/reauth", json={"password": "PAC#2026"}).status_code == 200
     uploaded = client.post(
         "/api/documents",
         files={"file": ("board_secret.md", b"# Board\nConfidential valuation note.", "text/markdown")},
@@ -112,7 +112,7 @@ def test_confidential_file_open_requires_password_stepup(client: TestClient):
     assert download_blocked.status_code == 403
     assert download_blocked.json()["code"] == "STEPUP_REQUIRED"
 
-    assert client.post("/api/auth/reauth", json={"password": "Glenmarie#2026"}).status_code == 200
+    assert client.post("/api/auth/reauth", json={"password": "PAC#2026"}).status_code == 200
     preview = client.get(f"/api/documents/{doc_id}/markdown")
     assert preview.status_code == 200
     assert "Confidential valuation note." in preview.json()["document"]["markdown"]

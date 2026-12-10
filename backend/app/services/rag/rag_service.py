@@ -88,7 +88,7 @@ _STOPWORDS = {
     "what", "when", "where", "who", "how", "much", "many", "can", "i", "we", "our",
     "apa", "apakah", "berapa", "berapakah", "bagaimana", "bila", "yang", "dan", "di",
     "untuk", "dengan", "boleh", "saya", "kami", "adalah", "pada", "dalam", "ini", "itu",
-    "glenmarie", "properties", "property", "group", "sdn", "bhd", "sample", "dummy",
+    "PAC", "properties", "property", "group", "sdn", "bhd", "sample", "dummy",
     "sop", "policy", "guideline", "guidelines", "document",
 }
 
@@ -196,7 +196,7 @@ def request_document_access(doc_id: int, reason: str, actor: dict, ip: str = "")
     if doc.get("access_tier") != "admin_confidential":
         raise AppError(422, "Only private documents require permission requests.", "NOT_PRIVATE_DOCUMENT")
     if actor.get("role") == "super_admin":
-        raise AppError(409, "Super Admin already has access to this private document.", "ALREADY_GRANTED")
+        raise AppError(409, "Admin already has access to this private document.", "ALREADY_GRANTED")
 
     uid = int(actor["id"])
     clean_reason = security.sanitize_cell(" ".join((reason or "").split()))[:200] or "Operational review requested"
@@ -275,7 +275,7 @@ def _assert_doc_in_scope(doc_id: int, actor: dict) -> dict:
 def _assert_confidential_stepup(doc: dict, actor: dict) -> None:
     """Opening a Private (admin_confidential) file always needs a fresh password confirmation.
 
-    Applies to the Super Admin opening it directly and to staff holding an approved grant:
+    Applies to the Admin opening it directly and to staff holding an approved grant:
     account access alone is not enough to open confidential content (15-minute step-up window).
     """
     if doc.get("access_tier") != "admin_confidential":
@@ -365,7 +365,7 @@ def ingest_document_bytes(
     if department not in DEPARTMENTS:
         raise AppError(422, "Invalid department.", "INVALID_DEPARTMENT")
     if access_tier == "admin_confidential" and actor.get("role") != "super_admin":
-        raise AppError(403, "Only Super Admin can upload admin_confidential documents.", "FORBIDDEN")
+        raise AppError(403, "Only Admin can upload admin_confidential documents.", "FORBIDDEN")
 
     readers.validate_upload_bytes(filename, content)
     sha = hashlib.sha256(content).hexdigest()

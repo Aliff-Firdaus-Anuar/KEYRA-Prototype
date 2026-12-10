@@ -123,9 +123,9 @@ def test_seeded_sop_docs_indexed_as_markdown(client):
     docs = client.get("/api/documents").json()["documents"]
     by_name = {d["filename"]: d for d in docs}
     expected = (
-        "Glenmarie_Tenancy_FAQ_SOP.md",
-        "Glenmarie_Maintenance_SLA_SOP.md",
-        "Glenmarie_Facility_Booking_Visitor_Security_SOP.md",
+        "PAC_Tenancy_FAQ_SOP.md",
+        "PAC_Maintenance_SLA_SOP.md",
+        "PAC_Facility_Booking_Visitor_Security_SOP.md",
     )
     for name in expected:
         assert name in by_name, f"Missing seeded SOP {name}"

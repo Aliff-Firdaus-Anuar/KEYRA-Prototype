@@ -27,7 +27,7 @@ def run_eval_suite(cases_path: Path | None = None, *, live_ollama: bool = False)
         try:
             os.environ["KEYRA_DATA_DIR"] = tmp_dir
             os.environ["KEYRA_AUTO_SEED"] = "1"
-            os.environ["KEYRA_DEMO_PASSWORD"] = os.environ.get("KEYRA_DEMO_PASSWORD", "Glenmarie#2026")
+            os.environ["KEYRA_DEMO_PASSWORD"] = os.environ.get("KEYRA_DEMO_PASSWORD", "PAC#2026")
             if not live_ollama:
                 os.environ["KEYRA_DISABLE_OLLAMA"] = "1"
 

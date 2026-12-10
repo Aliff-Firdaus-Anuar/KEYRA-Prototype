@@ -25,7 +25,7 @@ export function CopilotPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  // Vault uploads and file-lab uploads are Super Admin only; PMO keeps read-only observability.
+  // Vault uploads and file-lab uploads are Admin only; PMO keeps read-only observability.
   const isDocManager = user?.role === "super_admin";
   const canSeeAdminOps = user?.role === "super_admin" || user?.role === "pmo_manager";
   const canSeeFinance = user?.role !== "maintenance_tech";
@@ -183,7 +183,7 @@ export function CopilotPage() {
         <aside className="copilot-rail" aria-label="KEYRA Chat Sidebar">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0.15rem 0.25rem 0.35rem" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <img src="/brand/logo-mark.png" alt="PAC Glenmarie Logo" style={{ width: 22, height: 22, objectFit: "contain" }} />
+              <img src="/brand/logo-mark.png" alt="PAC PAC Logo" style={{ width: 22, height: 22, objectFit: "contain" }} />
               <strong style={{ fontSize: "1.02rem", color: "var(--text-strong)", fontWeight: 600 }}>PAC · KEYRA</strong>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "0.15rem" }}>

@@ -24,6 +24,10 @@ class StatusUpdateIn(BaseModel):
     status: str = Field(pattern="^(active|disabled)$")
 
 
+class PasswordUpdateIn(BaseModel):
+    password: str = Field(min_length=8, max_length=200)
+
+
 class AppointAdminIn(BaseModel):
     email: str = Field(min_length=2, max_length=254)
     name: str = Field(default="", max_length=100)
@@ -67,6 +71,17 @@ def update_status(
     admin: dict = Depends(require_roles("super_admin")),
 ) -> dict:
     user = auth_service.set_user_status(admin, user_id, payload.status, ip=client_ip(request))
+    return {"user": user}
+
+
+@router.patch("/users/{user_id}/password", dependencies=[Depends(require_stepup)])
+def update_user_password(
+    user_id: int,
+    payload: PasswordUpdateIn,
+    request: Request,
+    admin: dict = Depends(require_roles("super_admin")),
+) -> dict:
+    user = auth_service.admin_set_user_password(admin, user_id, payload.password, ip=client_ip(request))
     return {"user": user}
 
 

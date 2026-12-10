@@ -52,7 +52,7 @@ cd frontend; npm install; npm run build
 ### Primary Admin (clean boot)
 - `aliff.firdaus@glenmarieproperties.com` (`super_admin`, password `Admin@12345` — change it immediately after first sign-in)
 
-### Demo Staff Accounts (`Glenmarie#2026`) — only exist when `KEYRA_AUTO_SEED=1`
+### Demo Staff Accounts (`PAC#2026`) — only exist when `KEYRA_AUTO_SEED=1`
 - `admin@glenmarieproperties.com` (`super_admin`)
 - `pmo@glenmarieproperties.com` (`pmo_manager`)
 - `leasing@glenmarieproperties.com` (`leasing_officer`)
@@ -77,7 +77,7 @@ cd frontend; npm install; npm run build
 | **Core Identity** | Document Q&A chatbot + generic Kanban board | Full **Property Management OS** (Portfolio, Tenancies, SLAs, Permits, Finance, Approvals) |
 | **Database** | Users, chats, generic tasks, ML training jobs | **30+ relational domain tables** (Properties, Units, Owners, Tenants, Leases, Deposits, Work Orders, Vendors, Permits, Facilities, Invoices, Approvals) |
 | **AI Role** | Answers SOP PDFs + regex `Add task:` | **Agentic Copilot**: combines Live Property DB + Metadata RAG v3 + Interactive Action Cards + Human-in-the-Loop (HITL) Approvals |
-| **Frontend** | Zero-build static HTML/JS pages | **React + TypeScript + Vite** SPA preserving Glenmarie's *Architectural Luxury* dark design system |
+| **Frontend** | Zero-build static HTML/JS pages | **React + TypeScript + Vite** SPA preserving PAC's *Architectural Luxury* dark design system |
 | **Access Control** | Binary (`user` vs `admin`, `general` vs `confidential`) | **6-Role Department RBAC** + Malaysian PDPA PII masking + step-up confirmation for payouts |
 | **Scope Cleanup** | Removed ML fine-tuning lab (`unified_training`), dev-role `ai_team`, research `skill_catalogue` | Laser-focused on **Property Management ROI**, SLA compliance, arrears control, and zero-error operations |
 

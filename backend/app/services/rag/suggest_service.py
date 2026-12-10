@@ -1,4 +1,4 @@
-"""Lightweight Glenmarie EN/BM Auto-Correct, Manglish normalization & RBAC-safe query autocompletion."""
+"""Lightweight PAC EN/BM Auto-Correct, Manglish normalization & RBAC-safe query autocompletion."""
 from __future__ import annotations
 
 import difflib

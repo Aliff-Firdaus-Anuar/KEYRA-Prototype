@@ -90,7 +90,7 @@ def advance_permit_step(permit_id: int, step_status: str, notes: str | None, act
         if not permit:
             raise AppError(404, "Renovation permit not found.", "NOT_FOUND")
         if step_status in ("approved", "in_progress") and actor["role"] not in ("super_admin", "pmo_manager"):
-            raise AppError(403, "Only PMO Manager or Super Admin can approve renovation fit-out.", "FORBIDDEN")
+            raise AppError(403, "Only PMO Manager or Admin can approve renovation fit-out.", "FORBIDDEN")
 
         clean_notes = security.sanitize_cell(notes) if notes is not None else None
         operations_repo.update_permit_step(con, permit_id, step_status, clean_notes)

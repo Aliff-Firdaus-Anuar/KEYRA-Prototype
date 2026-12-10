@@ -39,7 +39,7 @@ def test_strong_reset_rotates_hash_clears_lockout_and_audits(client):
     assert set_password.main(["--email", email, "--password", "Gl3nmarie!Ops#2026Reset"]) == 0
 
     assert security.verify_password("Gl3nmarie!Ops#2026Reset", _hash_for(email))
-    assert not security.verify_password("Glenmarie#2026", _hash_for(email))
+    assert not security.verify_password("PAC#2026", _hash_for(email))
 
     with session() as con:
         flags = con.execute(
@@ -69,7 +69,7 @@ def test_list_is_read_only_and_succeeds(client, capsys):
 
 def test_revoke_sessions_flag_ends_existing_sessions(client):
     email = "pmo@glenmarieproperties.com"
-    client.post("/api/auth/login", json={"email": email, "password": "Glenmarie#2026"})
+    client.post("/api/auth/login", json={"email": email, "password": "PAC#2026"})
     assert client.get("/api/auth/me").status_code == 200
 
     assert (

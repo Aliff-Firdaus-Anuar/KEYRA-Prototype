@@ -195,13 +195,13 @@ def tool_draft_bilingual_notice(
             subject = f"Pengesahan Notis Penamatan Sewaan 60 Hari — {unit_label} ({lease_no})"
             body = (
                 f"Kepada {tenant_name},\n\n"
-                f"Pihak Pengurusan Glenmarie Properties mengesahkan penerimaan notis penamatan bertulis 60 hari bagi unit {unit_label} (Pajakan {lease_no}), berkuat kuasa pada {end_date}.\n\n"
+                f"Pihak Pengurusan PAC mengesahkan penerimaan notis penamatan bertulis 60 hari bagi unit {unit_label} (Pajakan {lease_no}), berkuat kuasa pada {end_date}.\n\n"
                 f"Ringkasan Deposit & Baki Semasa:\n"
                 f"- Jumlah Deposit Dipegang: RM {dep_total:,.2f}\n"
                 f"- Tunggakan Semasa: RM {arrears_rm:,.2f}\n"
                 f"- Anggaran Baki Pulangan Bersih (selepas pemeriksaan keluar): RM {net_refund:,.2f}\n\n"
-                f"Mengikut SOP Sewaan Glenmarie [1], pemeriksaan keluar bersama akan dijadualkan sebelum penyerahan kunci dan baki deposit akan dipulangkan dalam tempoh 30 hari selepas tamat tempoh sewaan.\n\n"
-                f"Yang benar,\nPejabat Pengurusan Hartanah (PMO) Glenmarie Properties"
+                f"Mengikut SOP Sewaan PAC [1], pemeriksaan keluar bersama akan dijadualkan sebelum penyerahan kunci dan baki deposit akan dipulangkan dalam tempoh 30 hari selepas tamat tempoh sewaan.\n\n"
+                f"Yang benar,\nPejabat Pengurusan Hartanah (PMO) PAC"
             )
         else:
             subject = f"Notis Peringatan Sewaan & Akaun — {unit_label} ({lease_no})"
@@ -209,20 +209,20 @@ def tool_draft_bilingual_notice(
                 f"Kepada {tenant_name},\n\n"
                 f"Merujuk kepada unit {unit_label} (Pajakan {lease_no}), sila ambil maklum bahawa baki belum jelas semasa adalah RM {arrears_rm:,.2f}.\n"
                 f"Sila hubungi pasukan Kewangan kami sekiranya pembayaran telah dibuat.\n\n"
-                f"Yang benar,\nPejabat Pengurusan Hartanah Glenmarie Properties"
+                f"Yang benar,\nPejabat Pengurusan Hartanah PAC"
             )
     else:
         if is_term:
             subject = f"60-Day Tenancy Termination & Deposit Refund Timeline — {unit_label} ({lease_no})"
             body = (
                 f"Dear {tenant_name},\n\n"
-                f"Glenmarie Properties acknowledges your 60-day written termination notice for {unit_label} (Lease {lease_no}), effective {end_date}.\n\n"
+                f"PAC acknowledges your 60-day written termination notice for {unit_label} (Lease {lease_no}), effective {end_date}.\n\n"
                 f"Preliminary Deposit Summary:\n"
                 f"- Total Deposits Held: RM {dep_total:,.2f}\n"
                 f"- Outstanding Arrears: RM {arrears_rm:,.2f}\n"
                 f"- Estimated Net Refund (subject to joint move-out inspection): RM {net_refund:,.2f}\n\n"
-                f"Per Glenmarie Tenancy SOP [1], deposits are refunded within 30 days after move-out inspection and settlement of outstanding charges.\n\n"
-                f"Regards,\nGlenmarie Properties Management Office (PMO)"
+                f"Per PAC Tenancy SOP [1], deposits are refunded within 30 days after move-out inspection and settlement of outstanding charges.\n\n"
+                f"Regards,\nPAC Management Office (PMO)"
             )
         else:
             subject = f"Tenancy Account & Renewal Notice — {unit_label} ({lease_no})"
@@ -231,7 +231,7 @@ def tool_draft_bilingual_notice(
                 f"This is a courtesy notice regarding {unit_label} (Lease {lease_no}, expiring {end_date}). "
                 f"Your current outstanding balance is RM {arrears_rm:,.2f}.\n"
                 f"Please contact our Leasing or Finance desk at least 3 months prior to expiry if you wish to renew.\n\n"
-                f"Regards,\nGlenmarie Properties Management Office"
+                f"Regards,\nPAC Management Office"
             )
 
     return {

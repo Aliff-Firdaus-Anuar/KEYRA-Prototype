@@ -73,7 +73,7 @@ def _resolve_selected_model(requested_model: str | None, rag_engine: str) -> tup
 
 
 def can_view_rag_sources(actor: dict | None) -> bool:
-    """Only Super Admins (including newly appointed admins) may inspect RAG source filenames/excerpts."""
+    """Only Admins (including newly appointed admins) may inspect RAG source filenames/excerpts."""
     return bool(actor and actor.get("role") == "super_admin")
 
 
@@ -86,8 +86,8 @@ def _strip_source_filenames(text: str, sources: list[dict]) -> str:
         esc = re.escape(fn)
         cleaned = re.sub(rf"\s*\(\s*{esc}\s*\)", "", cleaned)
         cleaned = re.sub(rf"\s*\[\s*{esc}\s*\]", "", cleaned)
-        cleaned = re.sub(rf"\b{esc}\b", "Verified Glenmarie Policy", cleaned)
-    cleaned = re.sub(r"SOP Reference\s*\[\d+\]\s*:\s*", "Verified Glenmarie Policy: ", cleaned)
+        cleaned = re.sub(rf"\b{esc}\b", "Verified PAC Policy", cleaned)
+    cleaned = re.sub(r"SOP Reference\s*\[\d+\]\s*:\s*", "Verified PAC Policy: ", cleaned)
     cleaned = re.sub(r"Additional Reference\s*\[\d+\]\s*:\s*", "Additional Policy Detail: ", cleaned)
     return cleaned.strip()
 
@@ -704,7 +704,7 @@ def _synthesize_answer(
         top_prefix = (
             f"SOP Reference [{top['citation']}] ({top['filename']})"
             if include_source_names
-            else "Verified Glenmarie Policy"
+            else "Verified PAC Policy"
         )
         if has_action_card:
             snippet = advanced_rag.extract_focused_passage(top["text"], q_tokens, max_lines=4)

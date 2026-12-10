@@ -190,7 +190,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
           <div className="brand-block">
             <div className="brand-mark-wrap">
-              <img src="/brand/logo-mark.png" alt="PAC Glenmarie Logo" className="brand-logo-mark" />
+              <img src="/brand/logo-mark.png" alt="PAC PAC Logo" className="brand-logo-mark" />
               <div>
                 <div className="brand-eyebrow">PAC</div>
                 <div className="brand-title">KEYRA</div>

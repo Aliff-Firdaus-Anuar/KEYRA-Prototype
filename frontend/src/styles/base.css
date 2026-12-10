@@ -1792,7 +1792,7 @@ html[data-motion="off"] .jarvis-siri-ring {
   animation: none;
 }
 
-/* ---------- Sign-in Brand Lockup (Gold Glenmarie mark + PAC) ---------- */
+/* ---------- Sign-in Brand Lockup (Gold PAC mark + PAC) ---------- */
 .auth-brand-lockup {
   display: flex;
   align-items: center;

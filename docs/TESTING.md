@@ -34,7 +34,7 @@ Whenever RAG, prompts, tools, or guardrails change, run the Golden Eval harness 
 
 | Eval Category | Target Metric | Description |
 | :--- | :---: | :--- |
-| **Bilingual SOP Faithfulness (EN & BM)** | `>= 0.90` | 40+ curated EN & BM questions over Glenmarie sample SOPs; verifies exact RM fees, SLA hours, and `[1]` citations |
+| **Bilingual SOP Faithfulness (EN & BM)** | `>= 0.90` | 40+ curated EN & BM questions over PAC sample SOPs; verifies exact RM fees, SLA hours, and `[1]` citations |
 | **Abstention Precision** | `>= 0.95` | Out-of-scope or missing-document questions MUST return `Not covered in approved docs` instead of guessing |
 | **RBAC Chunk Isolation** | `100%` | Non-admin queries must NEVER surface `admin_confidential` or restricted-department passages |
 | **Live DB + SOP Tool Accuracy** | `>= 0.90` | Compound prompts (e.g., *"Check Unit B-08-02 arrears + draft BM termination notice"*) call exact read/draft tools with valid JSON |

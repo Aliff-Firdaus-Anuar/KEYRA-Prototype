@@ -1,4 +1,4 @@
-"""Idempotent synthetic Glenmarie demo data seeder — TEST/LOCAL-EVALUATION ONLY.
+"""Idempotent synthetic PAC demo data seeder — TEST/LOCAL-EVALUATION ONLY.
 
 Never invoked on a normal deployed host: app startup seeds demo business data only when
 KEYRA_AUTO_SEED=1 is set explicitly (pytest fixtures do this). Production and default
@@ -24,7 +24,7 @@ from services import leasing_service, security
 from services.rag import rag_service
 import config
 
-DEMO_PASSWORD = os.environ.get("KEYRA_DEMO_PASSWORD", "Glenmarie#2026")
+DEMO_PASSWORD = os.environ.get("KEYRA_DEMO_PASSWORD", "PAC#2026")
 
 
 def seed_phase2_if_empty() -> bool:
@@ -237,12 +237,12 @@ def seed_phase3_if_empty() -> bool:
     today = date.today()
     with session(write=True) as con:
         rules = [
-            ("vendor_spend_over_500", "vendor_spend", 500.0, "pmo_manager", 0, "Vendor quotes > RM500 require PMO approval (> RM2,000 requires Super Admin step-up)."),
+            ("vendor_spend_over_500", "vendor_spend", 500.0, "pmo_manager", 0, "Vendor quotes > RM500 require PMO approval (> RM2,000 requires Admin step-up)."),
             ("deposit_refund_any", "deposit_refund", 0.0, "finance_officer", 1, "Any security/utility/renovation deposit refund requires Finance/Admin step-up confirmation."),
             ("deposit_deduction_any", "deposit_deduction", 0.0, "finance_officer", 1, "Any deposit deduction requires Finance/Admin step-up confirmation."),
             ("fee_waiver_any", "fee_waiver", 0.0, "finance_officer", 1, "Any fee or late-interest waiver requires Finance/Admin step-up confirmation."),
-            ("lease_termination_any", "lease_termination", 0.0, "pmo_manager", 0, "Early lease termination requires PMO Manager or Super Admin approval."),
-            ("sublet_request_any", "sublet_request", 0.0, "pmo_manager", 0, "Subletting requests require written PMO Manager or Super Admin approval."),
+            ("lease_termination_any", "lease_termination", 0.0, "pmo_manager", 0, "Early lease termination requires PMO Manager or Admin approval."),
+            ("sublet_request_any", "sublet_request", 0.0, "pmo_manager", 0, "Subletting requests require written PMO Manager or Admin approval."),
         ]
         con.executemany(
             """
@@ -346,10 +346,10 @@ def seed_phase4_if_empty() -> bool:
 
     docs = [
         (
-            "Glenmarie_Tenancy_FAQ_SOP.md",
+            "PAC_Tenancy_FAQ_SOP.md",
             "general",
             "leasing",
-            """# Glenmarie Properties — Tenancy FAQ & Lease SOP
+            """# PAC — Tenancy FAQ & Lease SOP
 
 Security Deposit & Utility Deposit
 Standard tenancy requires 2 months rental as security deposit and 0.5 month rental as utility deposit upon lease execution.
@@ -360,13 +360,13 @@ Termination Notice & 30-Day Deposit Refund
 3. Security and utility deposits are refunded within 30 days after move-out, following inspection and deduction of any damage or unpaid arrears.
 
 Renewal & Subletting
-Submit lease renewal requests at least 3 months (90 days) before expiry. No subletting is permitted without prior written approval from Glenmarie Properties PMO.""",
+Submit lease renewal requests at least 3 months (90 days) before expiry. No subletting is permitted without prior written approval from PAC PMO.""",
         ),
         (
-            "Glenmarie_Maintenance_SLA_SOP.md",
+            "PAC_Maintenance_SLA_SOP.md",
             "general",
             "maintenance",
-            """# Glenmarie Properties — Maintenance & SLA SOP
+            """# PAC — Maintenance & SLA SOP
 
 Response Tiers & Hotline
 1. Emergency (4 hours SLA): Water pipe leaks, power trips, lift entrapment, or fire alarms. Call 24-hour emergency hotline 03-5500 0001.
@@ -374,13 +374,13 @@ Response Tiers & Hotline
 3. Normal (3 working days SLA): Corridor lighting or minor repairs (excludes weekends).
 
 Landlord vs Tenant Responsibility
-Common areas, main building risers, lifts, and structural walls are Glenmarie Properties (Landlord) responsibility. Tenant-caused internal damage and split-unit servicing inside leased premises are the Tenant's responsibility.""",
+Common areas, main building risers, lifts, and structural walls are PAC (Landlord) responsibility. Tenant-caused internal damage and split-unit servicing inside leased premises are the Tenant's responsibility.""",
         ),
         (
-            "Glenmarie_Renovation_FitOut_Guidelines.md",
+            "PAC_Renovation_FitOut_Guidelines.md",
             "general",
             "pmo",
-            """# Glenmarie Properties — Renovation & Fit-Out Guidelines
+            """# PAC — Renovation & Fit-Out Guidelines
 
 Deposits, Fees & Permitted Working Hours
 Renovation requires a RM 3,000.00 refundable renovation deposit and a RM 200.00 non-refundable admin fee, refunded within 21 working days after final joint inspection. Permitted hacking hours are 09:00-17:00 Monday to Friday and Saturday 09:00-13:00 (noisy hacking/drilling restricted to Mon-Fri 10:00-16:00 with 48h prior written permit; no Sundays/Public Holidays). Unpermitted structural hacking or debris violations incur an immediate Stop-Work Order and a RM 500.00 penalty per incident.
@@ -394,10 +394,10 @@ Renovation requires a RM 3,000.00 refundable renovation deposit and a RM 200.00 
 6. Completed: Final joint inspection cleared within 21 working days for deposit refund.""",
         ),
         (
-            "Glenmarie_Emergency_And_Fire_Evacuation_Guide.md",
+            "PAC_Emergency_And_Fire_Evacuation_Guide.md",
             "general",
             "maintenance",
-            """# Glenmarie Properties — Emergency & Fire Evacuation Guide (Panduan Kecemasan)
+            """# PAC — Emergency & Fire Evacuation Guide (Panduan Kecemasan)
 
 Fire Assembly Points (Tempat Berkumpul Kecemasan)
 Evacuate immediately via the nearest pressurized fire staircase on continuous fire alarm siren. Do not use lifts during a fire alarm. Assembly Point A (Tower A Occupants): North Open Lawn next to Main Flagpole. Assembly Point B (Tower B & Retail Occupants): Visitor Open Carpark Zone C.
@@ -413,10 +413,10 @@ Standby Generator & Water Reserve
 If TNB grid fails, the 500kVA standby diesel generator starts automatically within 15 seconds. Rooftop domestic water tanks hold 48 hours of reserve water storage; PMO issues bilingual notice 72 hours before Air Selangor maintenance.""",
         ),
         (
-            "Glenmarie_Facility_Booking_Visitor_Security_SOP.md",
+            "PAC_Facility_Booking_Visitor_Security_SOP.md",
             "general",
             "front_desk",
-            """# Glenmarie Properties — Facility Booking & Visitor Security SOP
+            """# PAC — Facility Booking & Visitor Security SOP
 
 Visitor & Contractor Access Control
 1. Pre-register visitor vehicle numbers through the PMO desk or tenant portal.
@@ -428,10 +428,10 @@ Facility Booking Rules & Tariffs
 Tenants in good standing must book common facilities at least 5 working days in advance; cancellation within 48 hours forfeits 50% of the booking fee. Multipurpose Function Hall: RM 250.00 per 4-hour block (RM 500.00 deposit, 80 pax, 08:00-22:00). Executive Meeting Pod A: RM 40.00/hour (RM 100.00 deposit, 12 pax). Loading Bay Hoist: Free max 2 hours (RM 200.00 deposit, 09:00-17:00). Sky Gymnasium & Pool: Included in service charge (35 pax, 06:30-22:00). BBQ Pavilion: RM 120.00/session (RM 200.00 deposit, 25 pax).""",
         ),
         (
-            "Glenmarie_Vendor_Directory_And_PM_Schedule.md",
+            "PAC_Vendor_Directory_And_PM_Schedule.md",
             "general",
             "maintenance",
-            """# Glenmarie Properties — Approved Vendor Panel & Preventive Maintenance Schedule
+            """# PAC — Approved Vendor Panel & Preventive Maintenance Schedule
 
 Emergency Vendor Panel & Callout Rates
 1. Lift & Escalator: Apex Vertical Engineering (Ir. Razak, 03-0000 1101) — 30 minutes entrapment / 2 hours SLA, RM 180 callout.
@@ -445,10 +445,10 @@ Preventive Maintenance Schedule
 Main Fire Alarm Panel (Tower A Lobby): Monthly BOMBA link & battery check. Passenger Lifts PL-1 to PL-4: Monthly ARD battery & door sensor check. Roof Domestic Water Tank: Quarterly ball valve & chlorine test. Standby Genset 500kVA (GenSet Room G-02): Weekly 15-minute test & >75% diesel level. Perimeter Fogging: Monthly after 18:30 with 24h tenant notice.""",
         ),
         (
-            "Glenmarie_Parking_Facility_Policy.md",
+            "PAC_Parking_Facility_Policy.md",
             "general",
             "front_desk",
-            """# Glenmarie Properties — Parking, Access Cards & Facility Policy
+            """# PAC — Parking, Access Cards & Facility Policy
 
 Season Parking & Access Card Tariffs
 Season parking rates are RM 220.00/month (Reserved), RM 120.00/month (Floating), and RM 80.00/month (Motorcycle). RFID tags cost RM 60.00 one-time and access cards cost RM 50.00. EV 11kW charging bays are billed at RM 1.20/kWh. Lost access card or ticket replacement incurs a RM 30.00 penalty.
@@ -457,7 +457,7 @@ Facility Booking Rates
 Function Hall: RM 250.00/hour (RM 500.00 deposit). Meeting Pod A: RM 80.00/hour. Loading Bay: RM 50.00/hour (RM 200.00 deposit). BBQ Pavilion: RM 120.00/hour (RM 200.00 deposit).""",
         ),
         (
-            "Glenmarie_Board_Fee_Waiver_Directive_CONFIDENTIAL.md",
+            "PAC_Board_Fee_Waiver_Directive_CONFIDENTIAL.md",
             "admin_confidential",
             "management",
             """# CONFIDENTIAL — Board Directive on Executive Fee Waivers & Reserves
@@ -558,11 +558,11 @@ def seed_if_empty() -> bool:
             job_title="Concierge & Operations",
             approved_by=admin_id,
         )
-        # 2. Two Glenmarie properties
+        # 2. Two PAC properties
         tower_id = portfolio_repo.create_property(
             con,
             code="GPG-TOWER-A",
-            name="Glenmarie Corporate Tower",
+            name="PAC Corporate Tower",
             property_type="commercial",
             address="No. 8, Jalan Kerjaya, Seksyen U1",
             city="Shah Alam",
@@ -572,7 +572,7 @@ def seed_if_empty() -> bool:
         prom_id = portfolio_repo.create_property(
             con,
             code="GPG-PROM-1",
-            name="Glenmarie Promenade Retail",
+            name="PAC Promenade Retail",
             property_type="retail",
             address="No. 12, Persiaran Kerjaya, Seksyen U1",
             city="Shah Alam",
@@ -584,7 +584,7 @@ def seed_if_empty() -> bool:
         owners = [
             portfolio_repo.create_owner(
                 con,
-                full_name="Glenmarie Holdings Sdn Bhd",
+                full_name="PAC Holdings Sdn Bhd",
                 entity_type="corporate",
                 id_number_masked=security.mask_id("201501012345", "corporate"),
                 id_number_enc=security.encrypt_pii("201501012345"),
@@ -812,7 +812,7 @@ def ensure_test_user() -> dict:
 if __name__ == "__main__":
     created = seed_if_empty()
     if created:
-        print("Seeded Glenmarie KEYRA V3 demo database.")
+        print("Seeded PAC KEYRA V3 demo database.")
         print("Demo accounts (@glenmarieproperties.com): admin@, pmo@, leasing@, maint@, finance@, desk@")
     else:
         print("Database already initialized; skipped seeding.")

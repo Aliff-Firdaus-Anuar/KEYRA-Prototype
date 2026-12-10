@@ -150,7 +150,7 @@ def create_lease(data: dict, actor: dict, ip: str = "") -> dict:
     if service_charge < 0:
         raise AppError(422, "service_charge_rm cannot be negative.", "INVALID_AMOUNT")
 
-    # Glenmarie standard deposit rules: 2.0 months security + 0.5 month utility.
+    # PAC standard deposit rules: 2.0 months security + 0.5 month utility.
     sec_dep = (
         round(float(data["security_deposit_rm"]), 2)
         if data.get("security_deposit_rm") is not None

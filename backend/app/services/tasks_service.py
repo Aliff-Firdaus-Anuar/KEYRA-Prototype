@@ -234,14 +234,14 @@ def build_task_ics(task_id: int) -> tuple[bytes, str]:
         raise AppError(404, "Task not found.", "NOT_FOUND")
     dt_start, dt_end = _format_ics_dt(t.get("meeting_at") or t.get("due_date") or "")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    loc = t.get("meeting_link") or f"Glenmarie Operations ({t.get('unit_code') or 'HQ'})"
+    loc = t.get("meeting_link") or f"PAC Operations ({t.get('unit_code') or 'HQ'})"
     desc = f"KEYRA V3 Task #{t['id']} | Category: {t['category']} | Priority: {t['priority']}"
     if t.get("description"):
         desc += f" | {t['description']}"
     ics_lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//Glenmarie Properties//KEYRA V3 Task Hub//EN",
+        "PRODID:-//PAC//KEYRA V3 Task Hub//EN",
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
         "BEGIN:VEVENT",

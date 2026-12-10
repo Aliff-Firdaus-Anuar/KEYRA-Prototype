@@ -81,7 +81,7 @@ def list_installed_skills() -> list[dict]:
                 "slug": slug,
                 "name": meta.get("name") or slug,
                 "category": meta.get("category") or _SKILL_CATEGORIES.get(slug, "Engineering & Ops"),
-                "description": (meta.get("description") or "Glenmarie KEYRA skill module.")[:260],
+                "description": (meta.get("description") or "PAC KEYRA skill module.")[:260],
                 "has_scripts": (d / "scripts").is_dir(),
             }
         )

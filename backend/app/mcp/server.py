@@ -20,7 +20,7 @@ from services.rag import rag_service  # noqa: E402
 mcp = FastMCP(
     "KEYRA V3 PropOS",
     instructions=(
-        "Query Glenmarie Property Group's bilingual EN/BM SOP knowledge base, inspect masked Unit 360 summaries, "
+        "Query PAC's bilingual EN/BM SOP knowledge base, inspect masked Unit 360 summaries, "
         "check 90-day lease alerts, and review open maintenance SLAs. Never fabricate RM figures."
     ),
 )
@@ -46,7 +46,7 @@ def _mcp_actor() -> dict:
 
 @mcp.tool()
 def keyra_search_sops(question: str) -> dict:
-    """Search Glenmarie SOPs in English or Bahasa Melayu within caller's RBAC tier."""
+    """Search PAC SOPs in English or Bahasa Melayu within caller's RBAC tier."""
     _ensure_ready()
     return rag_service.search(question, _mcp_actor())
 
@@ -85,10 +85,10 @@ def keyra_get_portfolio_kpis() -> dict:
 
 @mcp.tool()
 def keyra_get_security_pulse() -> dict:
-    """Return 24-hour security telemetry, backup snapshots, and RAG inventory (Super Admin / PMO only)."""
+    """Return 24-hour security telemetry, backup snapshots, and RAG inventory (Admin / PMO only)."""
     _ensure_ready()
     pulse = tools.tool_security_ops_pulse(_mcp_actor())
-    return pulse or {"error": "Forbidden: Super Admin or PMO Manager role required for security ops telemetry."}
+    return pulse or {"error": "Forbidden: Admin or PMO Manager role required for security ops telemetry."}
 
 
 @mcp.tool()

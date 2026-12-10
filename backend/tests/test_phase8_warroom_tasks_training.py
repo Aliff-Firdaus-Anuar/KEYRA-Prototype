@@ -98,7 +98,7 @@ def test_task_hub_shortcuts_overdue_and_ics_invite(client):
         json={
             "title": "Inspect HVAC chillers #maintenance !high @tomorrow unit:A-08-01",
             "meeting_at": "2026-12-10T10:30",
-            "meeting_link": "https://teams.microsoft.com/l/meetup-join/glenmarie",
+            "meeting_link": "https://teams.microsoft.com/l/meetup-join/PAC",
         },
     )
     assert r1.status_code == 201, r1.text

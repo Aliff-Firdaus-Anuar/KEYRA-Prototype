@@ -7,7 +7,7 @@ import zipfile
 
 from conftest import login_as
 
-POLICY_V1 = b"""# Glenmarie Fit-Out Deposit Policy
+POLICY_V1 = b"""# PAC Fit-Out Deposit Policy
 
 ## Renovation Deposit
 
@@ -24,7 +24,7 @@ Applicants must submit renovation drawings at least 14 working days before works
 | Missing fire certificate | RM750 fine |
 """
 
-POLICY_V2 = b"""# Glenmarie Fit-Out Deposit Policy
+POLICY_V2 = b"""# PAC Fit-Out Deposit Policy
 
 ## Renovation Deposit
 
@@ -51,7 +51,7 @@ def test_policy_learning_distills_clauses_supersedes_and_self_tests(client):
     first = client.post(
         "/api/training/learn-policy",
         data={"department": "pmo", "access_tier": "general", "auto_approve": "true", "supersede_previous": "true"},
-        files={"files": ("Glenmarie_FitOut_Deposit_Policy_v1.md", POLICY_V1, "text/markdown")},
+        files={"files": ("PAC_FitOut_Deposit_Policy_v1.md", POLICY_V1, "text/markdown")},
     )
     assert first.status_code == 201, first.text
     report1 = first.json()
@@ -64,7 +64,7 @@ def test_policy_learning_distills_clauses_supersedes_and_self_tests(client):
     second = client.post(
         "/api/training/learn-policy",
         data={"department": "pmo", "access_tier": "general", "auto_approve": "true", "supersede_previous": "true"},
-        files={"files": ("Glenmarie_FitOut_Deposit_Policy_v2.md", POLICY_V2, "text/markdown")},
+        files={"files": ("PAC_FitOut_Deposit_Policy_v2.md", POLICY_V2, "text/markdown")},
     )
     assert second.status_code == 201, second.text
     report2 = second.json()
@@ -78,8 +78,8 @@ def test_policy_learning_distills_clauses_supersedes_and_self_tests(client):
     content = payload["content"]
     assert "4,500" in content or "4500" in content
     cited_files = {s.get("filename", "") for s in (payload.get("sources") or [])}
-    assert "Glenmarie_FitOut_Deposit_Policy_v1.md" not in cited_files
-    assert "curated_qa_" not in " ".join(cited_files) or "Glenmarie_FitOut_Deposit_Policy_v1.md" not in content
+    assert "PAC_FitOut_Deposit_Policy_v1.md" not in cited_files
+    assert "curated_qa_" not in " ".join(cited_files) or "PAC_FitOut_Deposit_Policy_v1.md" not in content
 
     # Policy docs are surfaced in RAG engine metrics
     status = client.get("/api/training/rag-status")
@@ -111,7 +111,7 @@ def test_bulk_ingestion_scales_to_two_thousand_files(client):
 
     entries = {
         f"batch_doc_{i:04d}.md": (
-            f"# Operations Note {i}\n\nAsset bay {i} inspection interval is {i % 30 + 1} days per Glenmarie Ops SOP."
+            f"# Operations Note {i}\n\nAsset bay {i} inspection interval is {i % 30 + 1} days per PAC Ops SOP."
         ).encode()
         for i in range(2000)
     }

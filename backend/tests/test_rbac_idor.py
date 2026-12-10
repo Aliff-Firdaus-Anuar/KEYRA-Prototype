@@ -77,7 +77,7 @@ def test_deposit_write_restricted_to_finance_and_admin(client: TestClient):
     assert no_step.status_code == 403
     assert no_step.json()["detail"]["code"] == "STEPUP_REQUIRED"
 
-    assert client.post("/api/auth/reauth", json={"password": "Glenmarie#2026"}).status_code == 200
+    assert client.post("/api/auth/reauth", json={"password": "PAC#2026"}).status_code == 200
     ok = client.post(
         "/api/leases/1/deposits",
         json={"deposit_type": "security", "entry_type": "deduction", "amount_rm": 250, "description": "Repair"},

@@ -119,14 +119,14 @@ export function TenantPortalPage() {
           <Link to="/" className="btn btn-sm btn-ghost" style={{ paddingLeft: 0 }}>
             <ArrowLeft size={14} /> KEYRA V3 Home
           </Link>
-          <span className="status-pill">Glenmarie Self-Service QR Portal</span>
+          <span className="status-pill">PAC Self-Service QR Portal</span>
         </div>
 
         <section className="panel" style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
             <div>
               <div className="page-kicker">Tenant &amp; Visitor Intake (No Login Required)</div>
-              <h1 className="page-title" style={{ fontSize: "1.85rem" }}>Glenmarie Unit Portal</h1>
+              <h1 className="page-title" style={{ fontSize: "1.85rem" }}>PAC Unit Portal</h1>
             </div>
             <img src="/brand/logo-mark.png" alt="KEYRA Mark" style={{ width: "2.2rem", height: "2.2rem", objectFit: "contain" }} />
           </div>

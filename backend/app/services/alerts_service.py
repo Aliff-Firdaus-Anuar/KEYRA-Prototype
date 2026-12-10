@@ -47,11 +47,11 @@ def get_proactive_alerts(actor: dict) -> dict:
             unit = f"{inv['property_code']} {inv['unit_code']}"
             bal = float(inv["balance_rm"])
             msg_en = (
-                f"Dear {tenant}, gentle reminder from Glenmarie Properties Finance regarding {inv['invoice_no']} "
+                f"Dear {tenant}, gentle reminder from PAC Finance regarding {inv['invoice_no']} "
                 f"for {unit}: RM {bal:,.2f} is {days} days overdue (due {inv['due_date']}). Kindly settle via FPX or bank transfer."
             )
             msg_ms = (
-                f"Kepada {tenant}, peringatan mesra daripada Kewangan Glenmarie Properties bagi invois {inv['invoice_no']} "
+                f"Kepada {tenant}, peringatan mesra daripada Kewangan PAC bagi invois {inv['invoice_no']} "
                 f"({unit}): baki RM {bal:,.2f} telah melebihi {days} hari (tarikh akhir {inv['due_date']}). Mohon selesaikan pembayaran."
             )
             alerts.append(

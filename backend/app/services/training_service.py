@@ -109,7 +109,7 @@ def review_pair(pair_id: int, decision: str, actor: dict, ip: str = "") -> dict:
     indexed_doc = None
     if decision == "approved":
         md_doc = (
-            f"# Curated Glenmarie Q&A #{pair_id}\n\n"
+            f"# Curated PAC Q&A #{pair_id}\n\n"
             f"## Question\n{pair['question']}\n\n"
             f"## Verified Answer ({pair['department']})\n{pair['approved_answer']}\n"
         )
@@ -290,15 +290,15 @@ def run_live_rag_eval(actor: dict, ip: str = "") -> dict:
 
 
 def export_ollama_modelfile() -> tuple[bytes, str]:
-    """Generate a ready-to-import local Ollama Modelfile grounded in approved Glenmarie Q&A rules."""
+    """Generate a ready-to-import local Ollama Modelfile grounded in approved PAC Q&A rules."""
     approved = training_repo.list_approved_pairs()[:25]
     rules_lines = [
         f"- Q: {telegram_service.redact_pdpa(p['question'])} => A: {telegram_service.redact_pdpa(p['approved_answer'])}"
         for p in approved
     ]
-    rules_block = "\n".join(rules_lines) if rules_lines else "- Rely strictly on indexed Glenmarie SOP excerpts and SQLite records."
+    rules_block = "\n".join(rules_lines) if rules_lines else "- Rely strictly on indexed PAC SOP excerpts and SQLite records."
     sys_prompt = (
-        "You are KEYRA V3, the on-premise AI operations assistant for Glenmarie Property Group.\n"
+        "You are KEYRA V3, the on-premise AI operations assistant for PAC.\n"
         "Answer in English or Bahasa Melayu using ONLY verified SOP citations [1], [2] and live DB figures.\n"
         "Verified Curated Rules:\n"
         f"{rules_block}"
@@ -324,7 +324,7 @@ def export_lora_jsonl() -> tuple[bytes, str]:
             "messages": [
                 {
                     "role": "system",
-                    "content": "You are KEYRA, the grounded property management assistant for Glenmarie Property Group.",
+                    "content": "You are KEYRA, the grounded property management assistant for PAC.",
                 },
                 {"role": "user", "content": telegram_service.redact_pdpa(p["question"])},
                 {"role": "assistant", "content": telegram_service.redact_pdpa(p["approved_answer"])},
@@ -428,7 +428,7 @@ def generate_policy_qa_drafts(
             clean_a = security.sanitize_cell(telegram_service.redact_pdpa(body)).strip()[:900]
             if len(clean_h) < 4 or len(clean_a) < 20:
                 continue
-            q_text = f"What is the Glenmarie policy on {clean_h}?"
+            q_text = f"What is the PAC policy on {clean_h}?"
             if q_text.lower() in existing_qs:
                 continue
             target_dept = dept if dept in rag_service.DEPARTMENTS else "general"
@@ -509,7 +509,7 @@ def _learn_policy_files_locked(
     if department not in rag_service.DEPARTMENTS:
         raise AppError(422, "Invalid department.", "INVALID_DEPARTMENT")
     if access_tier == "admin_confidential" and actor.get("role") != "super_admin":
-        raise AppError(403, "Only Super Admin can upload Private policies.", "FORBIDDEN")
+        raise AppError(403, "Only Admin can upload Private policies.", "FORBIDDEN")
 
     expanded: list[tuple[str, bytes]] = []
     for fname, raw in items:

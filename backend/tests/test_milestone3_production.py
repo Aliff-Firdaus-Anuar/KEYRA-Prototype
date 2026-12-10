@@ -33,12 +33,12 @@ def test_production_bootstrap_rejects_weak_password_and_stays_clean(tmp_path: Pa
     with pytest.raises(AppError) as demo_exc:
         bootstrap_production.bootstrap_production(
             admin_email="admin@glenmarieproperties.com",
-            admin_password="Glenmarie#2026",
+            admin_password="PAC#2026",
         )
     assert demo_exc.value.code == "WEAK_BOOTSTRAP_PASSWORD"
 
     monkeypatch.setenv("KEYRA_BOOTSTRAP_ADMIN_EMAIL", "director@glenmarieproperties.com")
-    monkeypatch.setenv("KEYRA_BOOTSTRAP_ADMIN_NAME", "Glenmarie Director")
+    monkeypatch.setenv("KEYRA_BOOTSTRAP_ADMIN_NAME", "PAC Director")
     monkeypatch.setenv("KEYRA_BOOTSTRAP_ADMIN_PASSWORD", "Gl3nmarie!Prod#2026X")
 
     import main  # noqa: E402

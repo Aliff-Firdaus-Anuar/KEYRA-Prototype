@@ -1,7 +1,7 @@
 # CLAUDE.md — KEYRA V3 Engineering & AI Agent Contract
 
 > **Mandatory reading before writing or modifying any code in `d:\KEYRA V3`.**  
-> KEYRA V3 is **Glenmarie Property Group's** on-premise Property Operating System (PropOS) with an embedded Level 2/3 Agentic Copilot.
+> KEYRA V3 is **PAC's** on-premise Property Operating System (PropOS) with an embedded Level 2/3 Agentic Copilot.
 
 ---
 

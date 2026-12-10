@@ -4,7 +4,7 @@ from __future__ import annotations
 from conftest import login_as
 
 
-def _step_up_admin(client, password: str = "Glenmarie#2026") -> dict:
+def _step_up_admin(client, password: str = "PAC#2026") -> dict:
     user = login_as(client, "admin@glenmarieproperties.com", password)
     su = client.post("/api/auth/reauth", json={"password": password})
     assert su.status_code == 200, su.text
@@ -24,7 +24,7 @@ def test_bilingual_sop_rag_with_citations_and_cache_invalidation(client, monkeyp
     assert d1["grounded_policy"] is True
     assert d1["sources_visible"] is False
     assert d1["sources"] == []
-    assert "Glenmarie_Tenancy_FAQ_SOP.md" not in d1["content"]
+    assert "PAC_Tenancy_FAQ_SOP.md" not in d1["content"]
     assert "60 days" in d1["content"]
     assert "30 days" in d1["content"]
 
@@ -43,12 +43,12 @@ def test_bilingual_sop_rag_with_citations_and_cache_invalidation(client, monkeyp
     assert d3["grounded_policy"] is True
     assert d3["sources"] == []
 
-    # 4. Super Admin uploads a new general SOP document -> clears rag_cache and makes content searchable
+    # 4. Admin uploads a new general SOP document -> clears rag_cache and makes content searchable
     login_as(client, "admin@glenmarieproperties.com")
     up = client.post(
         "/api/documents",
         data={"access_tier": "general", "department": "leasing", "doc_type": "sop"},
-        files={"file": ("Glenmarie_Green_Building_Addendum.md", b"Green lease rebate is RM 150.00/month for LED retrofit.", "text/markdown")},
+        files={"file": ("PAC_Green_Building_Addendum.md", b"Green lease rebate is RM 150.00/month for LED retrofit.", "text/markdown")},
     )
     assert up.status_code == 201, up.text
     doc_id = up.json()["document"]["id"]
@@ -59,19 +59,19 @@ def test_bilingual_sop_rag_with_citations_and_cache_invalidation(client, monkeyp
     assert r4.status_code == 200
     assert r4.json()["cache_hit"] is False
 
-    # New SOP is searchable immediately (non-admin sees answer, Super Admin sees source filename)
+    # New SOP is searchable immediately (non-admin sees answer, Admin sees source filename)
     r5 = client.post("/api/copilot/chat", json={"question": "What is the green lease LED retrofit rebate?"})
     assert r5.status_code == 200
     assert r5.json()["grounded_policy"] is True
     assert r5.json()["sources"] == []
     assert "150.00" in r5.json()["content"]
 
-    # Super Admin verifies source filename & cleans up uploaded doc
+    # Admin verifies source filename & cleans up uploaded doc
     login_as(client, "admin@glenmarieproperties.com")
     r5_admin = client.post("/api/copilot/chat", json={"question": "What is the green lease LED retrofit rebate?"})
     assert r5_admin.status_code == 200
     assert r5_admin.json()["sources_visible"] is True
-    assert any(s["filename"] == "Glenmarie_Green_Building_Addendum.md" for s in r5_admin.json()["sources"])
+    assert any(s["filename"] == "PAC_Green_Building_Addendum.md" for s in r5_admin.json()["sources"])
     d_del = client.delete(f"/api/documents/{doc_id}")
     assert d_del.status_code == 200
 
@@ -80,7 +80,7 @@ def test_out_of_scope_abstention(client, monkeypatch):
     monkeypatch.setenv("KEYRA_DISABLE_OLLAMA", "1")
     login_as(client, "pmo@glenmarieproperties.com")
 
-    r = client.post("/api/copilot/chat", json={"question": "What is Glenmarie Properties Mars colony shuttle schedule and quantum bitcoin rate?"})
+    r = client.post("/api/copilot/chat", json={"question": "What is the Mars colony shuttle schedule and quantum bitcoin rate?"})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["abstained"] is True
@@ -99,11 +99,11 @@ def test_rbac_chunk_isolation_on_admin_confidential(client, monkeypatch):
     )
     assert denied_up.status_code == 403
 
-    # 2. Front desk & Leasing cannot retrieve Glenmarie_Board_Fee_Waiver_Directive_CONFIDENTIAL.md
+    # 2. Front desk & Leasing cannot retrieve PAC_Board_Fee_Waiver_Directive_CONFIDENTIAL.md
     for email in ("desk@glenmarieproperties.com", "leasing@glenmarieproperties.com"):
         login_as(client, email)
         docs_list = client.get("/api/documents").json()["documents"]
-        assert all(d["filename"] != "Glenmarie_Board_Fee_Waiver_Directive_CONFIDENTIAL.md" for d in docs_list)
+        assert all(d["filename"] != "PAC_Board_Fee_Waiver_Directive_CONFIDENTIAL.md" for d in docs_list)
 
         res = client.post(
             "/api/copilot/chat",
@@ -111,10 +111,10 @@ def test_rbac_chunk_isolation_on_admin_confidential(client, monkeypatch):
         )
         assert res.status_code == 200
         body = res.json()
-        assert all(s["filename"] != "Glenmarie_Board_Fee_Waiver_Directive_CONFIDENTIAL.md" for s in body["sources"])
+        assert all(s["filename"] != "PAC_Board_Fee_Waiver_Directive_CONFIDENTIAL.md" for s in body["sources"])
         assert "15% of gross monthly rent roll" not in body["content"]
 
-    # 3. Super Admin retrieves the confidential directive
+    # 3. Admin retrieves the confidential directive
     _step_up_admin(client)
     res_admin = client.post(
         "/api/copilot/chat",
@@ -122,7 +122,7 @@ def test_rbac_chunk_isolation_on_admin_confidential(client, monkeypatch):
     )
     assert res_admin.status_code == 200, res_admin.text
     admin_body = res_admin.json()
-    assert any(s["filename"] == "Glenmarie_Board_Fee_Waiver_Directive_CONFIDENTIAL.md" for s in admin_body["sources"])
+    assert any(s["filename"] == "PAC_Board_Fee_Waiver_Directive_CONFIDENTIAL.md" for s in admin_body["sources"])
     assert "5,000.00" in admin_body["content"]
     assert "15%" in admin_body["content"]
 

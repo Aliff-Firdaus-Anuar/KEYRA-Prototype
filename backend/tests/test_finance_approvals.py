@@ -83,7 +83,7 @@ def test_hitl_approvals_stepup_gating_and_atomic_side_effects(client: TestClient
     assert no_step.status_code == 403
     assert no_step.json()["code"] == "STEPUP_REQUIRED"
 
-    assert client.post("/api/auth/reauth", json={"password": "Glenmarie#2026"}).status_code == 200
+    assert client.post("/api/auth/reauth", json={"password": "PAC#2026"}).status_code == 200
 
     # Approve fee waiver -> invoice waived_rm increases atomically
     ok_waive = client.post(f"/api/approvals/{waiver['id']}/decide", json={"decision": "approved", "note": "Approved"})

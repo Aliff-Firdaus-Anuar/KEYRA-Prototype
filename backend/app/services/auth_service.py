@@ -314,6 +314,31 @@ def set_user_status(admin: dict, target_id: int, status: str, ip: str = "") -> d
         return users_repo.get_by_id(con, target_id)
 
 
+def admin_set_user_password(admin: dict, target_id: int, new_password: str, ip: str = "") -> dict:
+    """Admin Console: set another user's password and revoke their sessions (step-up handled at route)."""
+    validate_password_strength(new_password, label="New password")
+    pw_hash = security.hash_password(new_password)
+    with session(write=True) as con:
+        target = users_repo.get_by_id(con, target_id)
+        if not target:
+            raise AppError(404, "User not found.", "NOT_FOUND")
+        if target_id == admin["id"]:
+            raise AppError(400, "Use your profile security settings to change your own password.", "SELF_PASSWORD_BLOCKED")
+        users_repo.update_user_password(con, user_id=target_id, password_hash=pw_hash)
+        users_repo.revoke_all_user_sessions(con, target_id)
+        audit_repo.record_audit(
+            con,
+            actor_id=admin["id"],
+            actor_email=admin["email"],
+            action="admin_password_changed",
+            resource_type="user",
+            resource_id=target_id,
+            detail_redacted=f"target_user_id={target_id}",
+            ip=ip,
+        )
+        return users_repo.get_by_id(con, target_id)
+
+
 def appoint_admin(
     admin: dict,
     *,

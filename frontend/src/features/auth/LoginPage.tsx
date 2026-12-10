@@ -139,8 +139,8 @@ export function LoginPage() {
               <ArrowLeft size={14} /> Back to Home
             </Link>
           </div>
-          <div className="auth-brand-lockup" aria-label="Glenmarie PAC">
-            <img src="/brand/logo-mark.png" alt="Glenmarie" className="auth-brand-mark" />
+          <div className="auth-brand-lockup" aria-label="PAC">
+            <img src="/brand/logo-mark.png" alt="PAC" className="auth-brand-mark" />
             <span className="auth-brand-word">PAC</span>
           </div>
           <div>

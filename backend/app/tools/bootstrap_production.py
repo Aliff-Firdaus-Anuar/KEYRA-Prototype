@@ -18,7 +18,7 @@ from repositories import audit_repo, users_repo, workspaces_repo
 from services import auth_service, security
 from services.errors import AppError
 
-_FORBIDDEN_DEMO_PASSWORD = "Glenmarie#2026"
+_FORBIDDEN_DEMO_PASSWORD = "PAC#2026"
 
 
 def bootstrap_production(
@@ -27,7 +27,7 @@ def bootstrap_production(
     admin_name: str | None = None,
     admin_password: str | None = None,
 ) -> dict:
-    """Initialize clean storage, SQLite schema, department workspaces, and optional Super Admin."""
+    """Initialize clean storage, SQLite schema, department workspaces, and optional Admin."""
     config.ensure_storage()
     init_db()
     workspaces_repo.ensure_default_workspaces()
@@ -64,7 +64,7 @@ def bootstrap_production(
 
     raw_email = admin_email or os.environ.get("KEYRA_BOOTSTRAP_ADMIN_EMAIL", "").strip() or f"admin@{config.get_allowed_domain()}"
     clean_email = auth_service._clean_email(raw_email)
-    clean_name = " ".join((admin_name or os.environ.get("KEYRA_BOOTSTRAP_ADMIN_NAME", "Glenmarie Super Admin")).split())[:100]
+    clean_name = " ".join((admin_name or os.environ.get("KEYRA_BOOTSTRAP_ADMIN_NAME", "PAC Admin")).split())[:100]
 
     pw_hash = security.hash_password(raw_pw)
     with session(write=True) as con:
@@ -105,7 +105,7 @@ def bootstrap_production(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Bootstrap KEYRA V3 clean production database.")
     parser.add_argument("--email", default=None, help="Super Admin email (@glenmarieproperties.com)")
-    parser.add_argument("--name", default=None, help="Super Admin display name")
+    parser.add_argument("--name", default=None, help="Admin display name")
     parser.add_argument("--password", default=None, help="Strong password (>= 12 chars) or set KEYRA_BOOTSTRAP_ADMIN_PASSWORD")
     args = parser.parse_args()
 

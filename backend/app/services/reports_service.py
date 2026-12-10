@@ -123,12 +123,12 @@ def export_board_pack_xlsx() -> bytes:
     _setup_sheet_banner(
         ws1,
         "Executive Overview",
-        "Glenmarie Commercial Centre Portfolio KPI Summary",
+        "PAC Commercial Centre Portfolio KPI Summary",
         ["Metric", "Value", "Notes"],
         [34, 20, 46],
     )
     rows_ov = [
-        ("Report Date", date.today().isoformat(), "Glenmarie Property Group | KEYRA V3", None),
+        ("Report Date", date.today().isoformat(), "PAC | KEYRA V3", None),
         ("Portfolio Occupancy (%)", round(float(summary["occupancy_pct"]), 1), f"{summary['occupied_units']}/{summary['total_units']} units occupied", '0.0"%"'),
         ("Monthly Rent Roll (RM)", float(summary["monthly_rent_roll_rm"]), f"{summary['active_leases']} active leases", "#,##0.00"),
         ("Collection Rate (%)", round(float(summary.get("collection_rate_pct", 100.0)), 1), f"Collected RM {summary.get('total_collected_rm', 0):,.2f}", '0.0"%"'),
@@ -241,7 +241,7 @@ def export_board_pack_xlsx() -> bytes:
 
 
 def export_board_pack_docx(lang: str = "en") -> tuple[bytes, str]:
-    """Generate a Glenmarie-branded Executive Brief & Portfolio Pack in Word (.docx) 100% offline."""
+    """Generate a PAC-branded Executive Brief & Portfolio Pack in Word (.docx) 100% offline."""
     brief = generate_executive_brief(lang=lang)
     summary = brief["metrics"]
     arrears = finance_service.get_arrears_aging()
@@ -337,13 +337,13 @@ def export_board_pack_docx(lang: str = "en") -> tuple[bytes, str]:
         doc.add_paragraph("No active maintenance tickets.")
 
     foot = doc.add_paragraph()
-    foot_run = foot.add_run("Confidential - Glenmarie Property Group | Generated offline by KEYRA V3 Document Export Studio.")
+    foot_run = foot.add_run("Confidential - PAC | Generated offline by KEYRA V3 Document Export Studio.")
     foot_run.font.size = Pt(8.5)
     foot_run.font.color.rgb = RGBColor(0x64, 0x6B, 0x7A)
 
     buf = io.BytesIO()
     doc.save(buf)
-    filename = f"Glenmarie_Executive_Brief_{lang}_{date.today().isoformat()}.docx"
+    filename = f"PAC_Executive_Brief_{lang}_{date.today().isoformat()}.docx"
     return buf.getvalue(), filename
 
 

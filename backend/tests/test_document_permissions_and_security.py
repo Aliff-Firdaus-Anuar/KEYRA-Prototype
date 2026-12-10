@@ -42,7 +42,7 @@ def test_rag_source_visibility_matrix_admin_vs_test_user(client):
     assert b_test["sources_visible"] is False
     assert b_test["sources"] == []
     assert "60 days" in b_test["content"]
-    assert "Glenmarie_Tenancy_FAQ_SOP.md" not in b_test["content"]
+    assert "PAC_Tenancy_FAQ_SOP.md" not in b_test["content"]
 
     # Saved conversation detail also keeps sources hidden for non-admin
     conv = client.get(f"/api/copilot/conversations/{b_test['conversation_id']}")
@@ -52,7 +52,7 @@ def test_rag_source_visibility_matrix_admin_vs_test_user(client):
     assert assistant_msgs[0]["grounded_policy"] is True
     assert assistant_msgs[0]["sources_visible"] is False
 
-    # 2. Primary Super Admin aliff.firdaus@ sees full RAG source filenames
+    # 2. Primary Admin aliff.firdaus@ sees full RAG source filenames
     aliff = login_as(client, "aliff.firdaus@glenmarieproperties.com", "Admin@12345")
     assert aliff["role"] == "super_admin"
     r_admin = client.post("/api/copilot/chat", json={"question": q})
@@ -60,9 +60,9 @@ def test_rag_source_visibility_matrix_admin_vs_test_user(client):
     b_admin = r_admin.json()
     assert b_admin["grounded_policy"] is True
     assert b_admin["sources_visible"] is True
-    assert any(s["filename"] == "Glenmarie_Tenancy_FAQ_SOP.md" for s in b_admin["sources"])
+    assert any(s["filename"] == "PAC_Tenancy_FAQ_SOP.md" for s in b_admin["sources"])
 
-    # 3. Newly appointed Super Admin ALSO sees full RAG source filenames
+    # 3. Newly appointed Admin ALSO sees full RAG source filenames
     assert client.post("/api/auth/reauth", json={"password": "Admin@12345"}).status_code == 200
     appointed = client.post(
         "/api/admin/appoint-admin",
@@ -74,7 +74,7 @@ def test_rag_source_visibility_matrix_admin_vs_test_user(client):
     r_new_admin = client.post("/api/copilot/chat", json={"question": q})
     assert r_new_admin.status_code == 200
     assert r_new_admin.json()["sources_visible"] is True
-    assert any(s["filename"] == "Glenmarie_Tenancy_FAQ_SOP.md" for s in r_new_admin.json()["sources"])
+    assert any(s["filename"] == "PAC_Tenancy_FAQ_SOP.md" for s in r_new_admin.json()["sources"])
 
 
 def test_private_document_request_approval_and_revoke_lifecycle(client):
@@ -82,11 +82,11 @@ def test_private_document_request_approval_and_revoke_lifecycle(client):
     login_as(client, "aliff.firdaus@glenmarieproperties.com", "Admin@12345")
     assert client.post("/api/auth/reauth", json={"password": "Admin@12345"}).status_code == 200
 
-    secret_bytes = b"Glenmarie Quantum Chiller Override Code: GM-PRIV-8842 is RM 12,500.00 reserve."
+    secret_bytes = b"PAC Quantum Chiller Override Code: GM-PRIV-8842 is RM 12,500.00 reserve."
     up = client.post(
         "/api/documents",
         data={"access_tier": "admin_confidential", "department": "management", "doc_type": "policy"},
-        files={"file": ("Glenmarie_Private_Chiller_Override.md", secret_bytes, "text/markdown")},
+        files={"file": ("PAC_Private_Chiller_Override.md", secret_bytes, "text/markdown")},
     )
     assert up.status_code == 201, up.text
     doc_id = up.json()["document"]["id"]
@@ -162,7 +162,7 @@ def test_private_document_request_approval_and_revoke_lifecycle(client):
     assert "GM-PRIV-8842" in ra_body["content"]
     assert ra_body["grounded_policy"] is True
     assert ra_body["sources"] == []
-    assert "Glenmarie_Private_Chiller_Override.md" not in ra_body["content"]
+    assert "PAC_Private_Chiller_Override.md" not in ra_body["content"]
 
     # 6. Admin revokes grant -> test@ loses access immediately
     login_as(client, "aliff.firdaus@glenmarieproperties.com", "Admin@12345")

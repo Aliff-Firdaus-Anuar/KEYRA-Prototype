@@ -59,7 +59,7 @@ def test_login_lockout_after_five_failures(client: TestClient):
     # Even the right password is blocked during lockout.
     r_valid = client.post(
         "/api/auth/login",
-        json={"email": "pmo@glenmarieproperties.com", "password": "Glenmarie#2026"},
+        json={"email": "pmo@glenmarieproperties.com", "password": "PAC#2026"},
     )
     assert r_valid.status_code == 429
 
@@ -94,7 +94,7 @@ def test_stepup_required_and_disable_revokes_session(client: TestClient):
         assert no_step.json()["detail"]["code"] == "STEPUP_REQUIRED"
 
         # Step-up reauth
-        reauth = client.post("/api/auth/reauth", json={"password": "Glenmarie#2026"})
+        reauth = client.post("/api/auth/reauth", json={"password": "PAC#2026"})
         assert reauth.status_code == 200
 
         disabled = client.patch(f"/api/admin/users/{desk['id']}/status", json={"status": "disabled"})
