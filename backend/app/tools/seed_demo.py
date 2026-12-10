@@ -473,40 +473,6 @@ Any goodwill fee or late-interest waiver exceeding RM 5,000.00 requires Managing
     return True
 
 
-def seed_sample_data_vault_if_missing() -> bool:
-    """Ingest canonical Glenmarie dummy SOPs (.docx, .xlsx, .pdf, .md) into Markdown Vault idempotently."""
-    sample_dir = Path(__file__).resolve().parents[3] / "sample_data"
-    if not sample_dir.is_dir():
-        return False
-    specs = (
-        ("Glenmarie_Facility_Booking_And_Security_SOP_DUMMY.docx", "pmo", "general", "sample_template"),
-        ("Glenmarie_Contractor_And_Vendor_Directory_DUMMY.xlsx", "maintenance", "general", "sample_template"),
-        ("Glenmarie_Renovation_FitOut_Guidelines_DUMMY.pdf", "project", "general", "sample_template"),
-        ("Glenmarie_Emergency_And_Fire_Evacuation_Guide_DUMMY.md", "general", "general", "sample_template"),
-    )
-    with session() as con:
-        existing = {r["filename"] for r in con.execute("SELECT filename FROM documents WHERE status = 'indexed'").fetchall()}
-        admin = con.execute("SELECT id, email, role, department FROM users WHERE role = 'super_admin' ORDER BY id ASC LIMIT 1").fetchone()
-    actor = dict(admin) if admin else {"id": None, "email": "system@glenmarieproperties.com", "role": "super_admin", "department": "management"}
-
-    added = False
-    for fname, dept, tier, dtype in specs:
-        fpath = sample_dir / fname
-        if fname in existing or not fpath.is_file():
-            continue
-        rag_service.ingest_document_bytes(
-            filename=fname,
-            content=fpath.read_bytes(),
-            access_tier=tier,
-            department=dept,
-            property_id=None,
-            doc_type=dtype,
-            actor=actor,
-        )
-        added = True
-    return added
-
-
 def seed_if_empty() -> bool:
     init_db()
     with session() as con:
@@ -515,14 +481,13 @@ def seed_if_empty() -> bool:
             p2 = seed_phase2_if_empty()
             p3 = seed_phase3_if_empty()
             p4 = seed_phase4_if_empty()
-            sd = seed_sample_data_vault_if_missing()
-            return p2 or p3 or p4 or sd
+            return p2 or p3 or p4
 
     pw_hash = security.hash_password(DEMO_PASSWORD)
     today = date.today()
 
     with session(write=True) as con:
-        # 1. Six active role accounts + 1 pending access request
+        # 1. Six active role accounts
         admin_id = users_repo.create_user(
             con,
             email="admin@glenmarieproperties.com",
@@ -588,17 +553,6 @@ def seed_if_empty() -> bool:
             job_title="Concierge & Operations",
             approved_by=admin_id,
         )
-        users_repo.create_user(
-            con,
-            email="newstaff@glenmarieproperties.com",
-            name="Amirul Hakim (New Joiner)",
-            password_hash=pw_hash,
-            role="front_desk",
-            department="front_desk",
-            status="pending",
-            job_title="Junior Executive",
-        )
-
         # 2. Two Glenmarie properties
         tower_id = portfolio_repo.create_property(
             con,
@@ -787,7 +741,6 @@ def seed_if_empty() -> bool:
     seed_phase2_if_empty()
     seed_phase3_if_empty()
     seed_phase4_if_empty()
-    seed_sample_data_vault_if_missing()
     ensure_primary_admin()
     ensure_test_user()
     return True
@@ -822,7 +775,9 @@ def ensure_primary_admin() -> dict:
 
 
 def ensure_test_user() -> dict:
-    """Idempotently ensure test@glenmarieproperties.com exists as active front_desk user with Test@12345."""
+    """Opt-in QA account for automated tests and pentest runs (never created on a normal demo host)."""
+    if os.environ.get("KEYRA_ENABLE_TEST_USER", "0").strip() != "1":
+        return {"email": "test@glenmarieproperties.com", "created": False, "skipped": True}
     email = "test@glenmarieproperties.com"
     pw = config.get_test_user_password()
     with session(write=True) as con:
@@ -831,12 +786,12 @@ def ensure_test_user() -> dict:
             uid = users_repo.create_user(
                 con,
                 email=email,
-                name="Test Staff",
+                name="QA Operations",
                 password_hash=security.hash_password(pw),
                 role="front_desk",
                 department="front_desk",
                 status="active",
-                job_title="Operations Test User",
+                job_title="Quality Assurance",
             )
             return {"email": email, "created": True, "user_id": uid}
         if existing["role"] != "front_desk" or existing["department"] != "front_desk":

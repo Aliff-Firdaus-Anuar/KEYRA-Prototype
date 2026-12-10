@@ -1,21 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, Lock, MapPin, UserCheck } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Lock, MapPin, UserCheck } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 import { useAuth } from "./AuthContext";
 
 const COMPANY_DOMAIN = "@glenmarieproperties.com";
-
-const DEMO_ACCOUNTS = [
-  { role: "Admin (Aliff)", username: "aliff.firdaus" },
-  { role: "Admin (Demo)", username: "admin" },
-  { role: "Test Staff (Normal)", username: "test" },
-  { role: "PMO Manager", username: "pmo" },
-  { role: "Leasing Officer", username: "leasing" },
-  { role: "Maintenance Tech", username: "maint" },
-  { role: "Finance Officer", username: "finance" },
-  { role: "Front Desk", username: "desk" },
-];
 
 export function LoginPage() {
   const { user, login } = useAuth();
@@ -29,7 +18,6 @@ export function LoginPage() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
-  const [demoOpen, setDemoOpen] = useState(false);
   const [ssoStatus, setSsoStatus] = useState<{ configured: boolean; app_mode?: string; login_url?: string } | null>(null);
   const [error, setError] = useState(() => {
     const ssoErr = searchParams.get("sso_error");
@@ -281,7 +269,7 @@ export function LoginPage() {
                   className="input"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Nurul Huda"
+                  placeholder="Your full name"
                   required
                 />
               </div>
@@ -305,7 +293,7 @@ export function LoginPage() {
                   autoComplete="username"
                   value={username}
                   onChange={(e) => handleUsernameChange(e.target.value)}
-                  placeholder="e.g. admin or nurul.huda"
+                  placeholder="Your company username"
                   required
                   style={{
                     flex: 1,
@@ -455,39 +443,10 @@ export function LoginPage() {
             )}
           </form>
 
-          {ssoStatus?.app_mode !== "production" && (
-            <div className="demo-drawer">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ width: "100%", justifyContent: "space-between", padding: "0 0.25rem" }}
-                onClick={() => setDemoOpen((v) => !v)}
-                aria-expanded={demoOpen}
-              >
-                <span>Quick Demo Role Fill (@glenmarieproperties.com)</span>
-                {demoOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              </button>
-
-              {demoOpen && (
-                <div className="demo-role-grid">
-                  {DEMO_ACCOUNTS.map((acc) => (
-                    <button
-                      key={acc.username}
-                      type="button"
-                      className="btn btn-sm"
-                      style={{ justifyContent: "flex-start" }}
-                      onClick={() => {
-                        setMode("signin");
-                        setUsername(acc.username);
-                      }}
-                    >
-                      {acc.role}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          <p style={{ marginTop: "0.85rem", fontSize: "0.78rem", color: "var(--muted)", lineHeight: 1.5 }}>
+            No PAC account yet? Use <strong>Request Access</strong> above with your real company details — an Admin
+            verifies and activates every account before sign-in is enabled.
+          </p>
         </section>
       </main>
     </div>

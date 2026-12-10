@@ -98,8 +98,7 @@ KEYRA V3/
 │       ├── features/                # dashboard, analytics, workspaces, tasks, vault, warroom, training, systemops, profile, admin, copilot, intro
 │       └── types/                   # Shared TypeScript interfaces matching Pydantic schemas
 ├── .agents/skills/                  # 20 installed governance, audit, bug-hunter, export & department skills
-├── golden/                          # Bilingual EN/BM RAG & SQL-tool golden benchmark dataset
-└── sample_data/                     # Synthetic Glenmarie SOPs (.docx, .xlsx, .pdf, .md) auto-indexed as Markdown
+└── golden/                          # Bilingual EN/BM RAG & SQL-tool golden benchmark dataset
 ```
 
 ---

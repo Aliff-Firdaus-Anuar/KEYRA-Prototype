@@ -160,7 +160,7 @@ def _probe_code_quality() -> dict:
 
 
 def _probe_ai_engineer() -> dict:
-    """Inspect RAG Markdown Vault depth, dummy sample ingestion, Golden Eval set, and Ollama link."""
+    """Inspect RAG Markdown Vault depth, template ingestion, Golden Eval set, and Ollama link."""
     rag = audit_repo.get_rag_inventory_stats()
     sample_count = audit_repo.count_sample_template_docs()
     eval_path = config.REPO_ROOT / "golden" / "eval_cases.json"
@@ -175,7 +175,7 @@ def _probe_ai_engineer() -> dict:
 
     status = "pass" if (docs_total >= 4 and eval_cases >= 18) else "warn"
     findings = [
-        f"Vault holds {docs_total} indexed documents ({chunks_total} Markdown chunks; {sample_count} Glenmarie sample templates).",
+        f"Vault holds {docs_total} indexed documents ({chunks_total} Markdown chunks; {sample_count} template documents).",
         f"Golden RAG Eval suite: {eval_cases} regression cases in golden/eval_cases.json.",
         f"Local Ollama ({ollama_client.chat_model()}): {'online' if ollama_online else 'offline — deterministic grounded fallback active'}.",
     ]

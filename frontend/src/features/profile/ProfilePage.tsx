@@ -72,6 +72,14 @@ const ROLE_LABELS: Record<string, string> = {
 
 const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_AVATAR_MB = 4;
+const OFFICE_LOCATIONS = [
+  "Wisma DRB-Hicom - Level 1",
+  "Wisma DRB-Hicom - Level 2",
+  "Wisma DRB-Hicom - Level 3",
+  "Wisma DRB-Hicom - Level 4",
+  "Wisma DRB-Hicom - Level 5",
+  "Wisma DRB-Hicom - Level 6",
+];
 
 function departmentLabel(value?: string | null): string {
   return DEPARTMENT_LABELS[value || ""] || "Not set";
@@ -92,7 +100,8 @@ function formatDate(value?: number | null): string {
 
 export function ProfilePage() {
   const qc = useQueryClient();
-  const { refreshMe } = useAuth();
+  const { user, refreshMe } = useAuth();
+  const isSuperAdmin = user?.role === "super_admin";
 
   const profQ = useQuery({
     queryKey: ["my-identity-profile"],
@@ -255,32 +264,40 @@ export function ProfilePage() {
             avatarUpdatedAt={p?.avatar_updated_at}
             size={112}
           />
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={avatarBusy}
-          >
-            <Camera size={13} /> {avatarBusy ? "Uploading..." : p?.avatar_updated_at ? "Change photo" : "Add photo"}
-          </button>
-          {p?.avatar_updated_at && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm profile-photo-remove"
-              onClick={() => void handleRemoveAvatar()}
-              disabled={avatarBusy}
-            >
-              <Trash2 size={12} /> Remove
-            </button>
+          {isSuperAdmin && (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={avatarBusy}
+              >
+                <Camera size={13} /> {avatarBusy ? "Uploading..." : p?.avatar_updated_at ? "Change photo" : "Add photo"}
+              </button>
+              {p?.avatar_updated_at && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm profile-photo-remove"
+                  onClick={() => void handleRemoveAvatar()}
+                  disabled={avatarBusy}
+                >
+                  <Trash2 size={12} /> Remove
+                </button>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                hidden
+                onChange={(e) => void handleAvatarFile(e.target.files?.[0])}
+              />
+            </>
           )}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            hidden
-            onChange={(e) => void handleAvatarFile(e.target.files?.[0])}
-          />
-          <p className="profile-photo-hint">Use a clear, professional photo · JPEG, PNG or WebP · 4 MB max</p>
+          <p className="profile-photo-hint">
+            {isSuperAdmin
+              ? "Use a clear, professional photo · JPEG, PNG or WebP · 4 MB max"
+              : "Photo changes are managed by the Super Admin."}
+          </p>
           {avatarError && <p className="profile-photo-error" role="alert">{avatarError}</p>}
         </div>
 
@@ -358,7 +375,15 @@ export function ProfilePage() {
             </label>
             <label className="field" style={{ margin: 0 }}>
               <span className="field-label">Office location</span>
-              <input type="text" value={officeLoc} onChange={(e) => setOfficeLoc(e.target.value)} placeholder="e.g. Glenmarie HQ · Level 8" />
+              <select value={officeLoc} onChange={(e) => setOfficeLoc(e.target.value)}>
+                <option value="">Select your floor</option>
+                {officeLoc && !OFFICE_LOCATIONS.includes(officeLoc) && (
+                  <option value={officeLoc}>{officeLoc} (current)</option>
+                )}
+                {OFFICE_LOCATIONS.map((loc) => (
+                  <option key={loc} value={loc}>{loc}</option>
+                ))}
+              </select>
             </label>
             <label className="field" style={{ margin: 0 }}>
               <span className="field-label">Direct extension / phone</span>

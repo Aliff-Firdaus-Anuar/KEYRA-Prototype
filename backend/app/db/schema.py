@@ -714,13 +714,22 @@ CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, due_date);
 
 
 _DEFAULT_OFFICES = {
-    "management": "Glenmarie HQ - Level 14 Executive Suite",
-    "pmo": "Glenmarie HQ - Level 8 PMO Wing",
-    "leasing": "Ground Floor Leasing Gallery",
-    "maintenance": "Basement B1 Facilities Control",
-    "finance": "Glenmarie HQ - Level 12 Finance Suite",
-    "front_desk": "Main Lobby Concierge Desk",
+    "management": "Wisma DRB-Hicom - Level 6",
+    "pmo": "Wisma DRB-Hicom - Level 5",
+    "finance": "Wisma DRB-Hicom - Level 4",
+    "hr": "Wisma DRB-Hicom - Level 3",
+    "it": "Wisma DRB-Hicom - Level 3",
+    "leasing": "Wisma DRB-Hicom - Level 2",
+    "sales": "Wisma DRB-Hicom - Level 2",
+    "project": "Wisma DRB-Hicom - Level 2",
+    "maintenance": "Wisma DRB-Hicom - Level 1",
+    "front_desk": "Wisma DRB-Hicom - Level 1",
+    "general": "Wisma DRB-Hicom - Level 1",
 }
+
+_OFFICE_LOCATIONS = tuple(
+    f"Wisma DRB-Hicom - Level {level}" for level in range(1, 7)
+)
 
 # Rebuild target for pre-v6 databases whose users.department CHECK only allowed six values.
 # Child tables keep their `REFERENCES users(id)` clauses because the table is dropped and the new
@@ -792,10 +801,12 @@ def init_db() -> None:
         pair_cols = {row["name"] for row in con.execute("PRAGMA table_info(training_pairs)").fetchall()}
         if "source_document_id" not in pair_cols:
             con.execute("ALTER TABLE training_pairs ADD COLUMN source_document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL")
+        office_marks = ", ".join("?" for _ in _OFFICE_LOCATIONS)
         for dept, loc in _DEFAULT_OFFICES.items():
             con.execute(
-                "UPDATE users SET office_location = ? WHERE department = ? AND (office_location IS NULL OR office_location = '')",
-                (loc, dept),
+                f"UPDATE users SET office_location = ? WHERE department = ? "
+                f"AND (office_location IS NULL OR office_location NOT IN ({office_marks}))",
+                (loc, dept, *_OFFICE_LOCATIONS),
             )
         con.execute(
             "INSERT OR REPLACE INTO schema_version(version, applied_at) VALUES (?, ?)",

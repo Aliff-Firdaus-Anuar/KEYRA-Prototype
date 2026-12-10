@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 from pathlib import Path
 
 import config
@@ -271,8 +272,25 @@ def _assert_doc_in_scope(doc_id: int, actor: dict) -> dict:
     return doc
 
 
+def _assert_confidential_stepup(doc: dict, actor: dict) -> None:
+    """Opening a Private (admin_confidential) file always needs a fresh password confirmation.
+
+    Applies to the Super Admin opening it directly and to staff holding an approved grant:
+    account access alone is not enough to open confidential content (15-minute step-up window).
+    """
+    if doc.get("access_tier") != "admin_confidential":
+        return
+    from services import auth_service
+
+    last_reauth = actor.get("last_reauth_at")
+    fresh = last_reauth is not None and (time.time() - float(last_reauth)) <= auth_service.REAUTH_TTL_SECONDS
+    if not fresh:
+        raise AppError(403, "Password confirmation required before opening a private document.", "STEPUP_REQUIRED")
+
+
 def get_document_markdown(doc_id: int, actor: dict) -> dict:
     doc = _assert_doc_in_scope(doc_id, actor)
+    _assert_confidential_stepup(doc, actor)
     vault_dir = (config.get_data_root() / "vault").resolve()
     rel = doc.get("storage_relpath") or ""
     candidate = (vault_dir / rel).resolve()
@@ -298,6 +316,7 @@ def get_document_markdown(doc_id: int, actor: dict) -> dict:
 
 def get_document_file(doc_id: int, actor: dict) -> tuple[bytes, str, str]:
     doc = _assert_doc_in_scope(doc_id, actor)
+    _assert_confidential_stepup(doc, actor)
     vault_dir = (config.get_data_root() / "vault").resolve()
     rel = doc.get("storage_relpath") or ""
     candidate = (vault_dir / rel).resolve()

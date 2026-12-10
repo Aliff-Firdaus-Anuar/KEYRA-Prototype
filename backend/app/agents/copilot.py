@@ -119,7 +119,6 @@ def get_copilot_capabilities(actor: dict) -> dict:
         "chunks_total": metrics["chunks_total"],
         "approved_training_pairs": approved_pairs,
         "voice_tts_engine": voice_service.get_tts_engine_name(),
-        "personas": list(humanizer.PERSONAS),
         "mcp_tools": visible_tools,
         "slash_commands": visible_cmds,
     }
@@ -145,7 +144,7 @@ def get_conversation_detail(conv_id: int, actor: dict) -> dict:
         stats = json.loads(m.pop("stats_json", "{}") or "{}")
         for k in (
             "rag_engine", "contextualized", "agent_steps", "follow_ups", "cache_hit",
-            "abstained", "normalization", "persona", "speech_text", "model_used",
+            "abstained", "normalization", "speech_text", "model_used",
             "grounded_policy", "sources_visible",
         ):
             if k in stats:
@@ -326,7 +325,6 @@ def _build_agent_steps(
     sources_count: int,
     abstained: bool,
     mode: str,
-    persona: str = "executive",
 ) -> list[dict]:
     steps = [{"step": "Guardrails & PDPA Redaction", "tool": "guardrails", "status": "ok", "detail": "Prompt-injection clear; NRIC/bank PII masked."}]
     if normalization and normalization.get("changed"):
@@ -346,7 +344,7 @@ def _build_agent_steps(
             "status": "abstained" if abstained else "ok",
             "detail": f"Retrieved {sources_count} diversified SOP passage(s)." if sources_count else "No matching SOP clauses cleared threshold.",
         })
-    steps.append({"step": f"Humanized Synthesis ({persona})", "tool": "humanizer", "status": "ok", "detail": "Verified citations & zero-hallucination output check."})
+    steps.append({"step": "Grounded Synthesis", "tool": "humanizer", "status": "ok", "detail": "Verified citations & zero-hallucination output check."})
     return steps
 
 
@@ -412,7 +410,6 @@ def handle_chat(
     conversation_id: int | None = None,
     context_unit_id: int | None = None,
     mode: str = "auto",
-    persona: str = "executive",
     model: str | None = None,
     attachments: list[dict] | None = None,
     ip: str = "",
@@ -425,7 +422,6 @@ def handle_chat(
     guardrails.check_prompt_injection(clean_q, actor, ip=ip)
     safe_q = guardrails.redact_pii_for_llm(clean_q)
     norm = query_normalizer.normalize_query(safe_q)
-    safe_persona = persona if persona in humanizer.PERSONAS else "executive"
     clean_attachments = [a for a in (attachments or []) if isinstance(a, dict) and a.get("filename")]
 
     history: list[dict] = []
@@ -484,7 +480,6 @@ def handle_chat(
             cards,
             sources,
             llm_hist=llm_hist,
-            persona=safe_persona,
             llm_model=llm_model,
             attachments=clean_attachments,
             include_source_names=show_sources,
@@ -495,7 +490,6 @@ def handle_chat(
     answer = humanizer.humanize_response(
         raw_answer,
         lang=lang,
-        persona=safe_persona,
         abstained=abstained,
         has_cards=bool(cards),
         has_attachments=bool(clean_attachments),
@@ -517,7 +511,6 @@ def handle_chat(
         sources_count=len(sources),
         abstained=abstained,
         mode=mode,
-        persona=safe_persona,
     )
     follow_ups = _build_follow_ups(intent, lang, unit_code)
     stats_payload = {
@@ -531,7 +524,6 @@ def handle_chat(
         "agent_steps": agent_steps,
         "follow_ups": follow_ups,
         "normalization": norm,
-        "persona": safe_persona,
         "model_used": model_used,
         "speech_text": speech_text,
     }
@@ -553,7 +545,7 @@ def handle_chat(
         abstained=abstained,
         ip=ip,
     )
-    event_bus.publish("copilot_query", {"intent": intent, "latency_ms": latency_ms, "persona": safe_persona, "model": model_used})
+    event_bus.publish("copilot_query", {"intent": intent, "latency_ms": latency_ms, "model": model_used})
     return {
         "conversation_id": cid,
         "message_id": mid,
@@ -569,7 +561,6 @@ def handle_chat(
         "agent_steps": agent_steps,
         "follow_ups": follow_ups,
         "normalization": norm,
-        "persona": safe_persona,
         "model_used": model_used,
         "speech_text": speech_text,
         "lang": lang,
@@ -585,7 +576,6 @@ def stream_chat(
     conversation_id: int | None = None,
     context_unit_id: int | None = None,
     mode: str = "auto",
-    persona: str = "executive",
     model: str | None = None,
     attachments: list[dict] | None = None,
     ip: str = "",
@@ -597,7 +587,6 @@ def stream_chat(
         conversation_id=conversation_id,
         context_unit_id=context_unit_id,
         mode=mode,
-        persona=persona,
         model=model,
         attachments=attachments,
         ip=ip,
@@ -670,7 +659,6 @@ def _synthesize_answer(
     sources: list[dict],
     *,
     llm_hist: list[dict] | None = None,
-    persona: str = "executive",
     llm_model: str | None = None,
     attachments: list[dict] | None = None,
     include_source_names: bool = True,
@@ -688,7 +676,7 @@ def _synthesize_answer(
             for s in sources[:4]
         )
         cards_ctx = json.dumps(cards, ensure_ascii=False)[:1500] if cards else "None"
-        sys_prompt = humanizer.build_system_prompt(lang, persona)
+        sys_prompt = humanizer.build_system_prompt(lang)
         if not include_source_names:
             sys_prompt += " Never reveal internal document filenames or file extensions in your reply."
         msgs = [{"role": "system", "content": sys_prompt}]

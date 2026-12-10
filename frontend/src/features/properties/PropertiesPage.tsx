@@ -12,6 +12,7 @@ export function PropertiesPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const canEdit = ["super_admin", "pmo_manager", "leasing_officer"].includes(user?.role ?? "");
+  const canImport = user?.role === "super_admin";
 
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("");
@@ -119,9 +120,11 @@ export function PropertiesPage() {
         </div>
         {canEdit && (
           <div className="row-actions">
-            <button type="button" className="btn" onClick={() => setShowImport(true)}>
-              <Upload size={15} /> Import Rent Roll
-            </button>
+            {canImport && (
+              <button type="button" className="btn" onClick={() => setShowImport(true)}>
+                <Upload size={15} /> Import Rent Roll
+              </button>
+            )}
             <button
               type="button"
               className="btn"

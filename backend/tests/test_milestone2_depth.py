@@ -145,7 +145,7 @@ def test_microsoft_sso_status_pkce_and_mocked_callback(client, monkeypatch):
                     "displayName": "PMO Manager",
                     "mail": "pmo@glenmarieproperties.com",
                     "jobTitle": "Senior PMO Manager (Synced)",
-                    "officeLocation": "Glenmarie HQ Level 8 Suite B",
+                    "officeLocation": "Wisma DRB-Hicom - Level 5",
                     "businessPhones": ["03-5569 8800"],
                 },
             )

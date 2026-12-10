@@ -1,4 +1,4 @@
-"""Tests for Manglish/typo normalization, Humanizer/J.A.R.V.I.S. personas, universal chat uploads, SSE streaming & TTS."""
+"""Tests for Manglish/typo normalization, accurate grounded replies, universal chat uploads, SSE streaming & TTS."""
 from __future__ import annotations
 
 import io
@@ -24,7 +24,7 @@ def _make_zip_bytes(entries: dict[str, bytes]) -> bytes:
     return buf.getvalue()
 
 
-def test_manglish_typo_normalization_and_personas(client, monkeypatch):
+def test_manglish_typo_normalization_and_grounded_reply(client, monkeypatch):
     monkeypatch.setenv("KEYRA_DISABLE_OLLAMA", "1")
     login_as(client, "admin@glenmarieproperties.com")
 
@@ -33,7 +33,6 @@ def test_manglish_typo_normalization_and_personas(client, monkeypatch):
         "/api/copilot/chat",
         json={
             "question": "eh bro unit a0802 punye depo bape lg? tgkkan jap ada tunggakan x",
-            "persona": "jarvis",
         },
     )
     assert r1.status_code == 200, r1.text
@@ -41,14 +40,14 @@ def test_manglish_typo_normalization_and_personas(client, monkeypatch):
     assert b1["normalization"]["changed"] is True
     assert "A-08-02" in b1["normalization"]["normalized"]
     assert any(c["type"] == "DepositRefundCard" and c["unit_code"] == "A-08-02" for c in b1["cards"])
-    assert b1["persona"] == "jarvis"
-    assert "At a glance" in b1["content"] or "Berikut" in b1["content"]
+    assert "persona" not in b1
+    assert "At a glance" not in b1["content"]
     assert "ringgit" in b1["speech_text"].lower()
 
     # 2. Typo resilience -> finds renovation SOP without abstaining
     r2 = client.post(
         "/api/copilot/chat",
-        json={"question": "renovatn hcking hrs", "persona": "friendly_my"},
+        json={"question": "renovatn hcking hrs"},
     )
     assert r2.status_code == 200, r2.text
     b2 = r2.json()
@@ -56,11 +55,11 @@ def test_manglish_typo_normalization_and_personas(client, monkeypatch):
     assert b2["normalization"]["changed"] is True
     assert len(b2["sources"]) >= 1
 
-    # 3. Conversation persistence retains normalization/persona/speech_text
+    # 3. Conversation persistence retains normalization/speech_text (no persona field)
     det = client.get(f"/api/copilot/conversations/{b1['conversation_id']}")
     assert det.status_code == 200
     assistant_msgs = [m for m in det.json()["messages"] if m["role"] == "assistant"]
-    assert assistant_msgs and assistant_msgs[0]["persona"] == "jarvis"
+    assert assistant_msgs and "persona" not in assistant_msgs[0]
     assert assistant_msgs[0]["normalization"]["changed"] is True
 
 
@@ -114,7 +113,6 @@ def test_universal_chat_file_upload_security_and_grounding(client, monkeypatch):
         "/api/copilot/chat",
         json={
             "question": "Summarize the attached chiller log reading",
-            "persona": "executive",
             "attachments": [att_json],
         },
     )
@@ -131,7 +129,7 @@ def test_sse_streaming_and_offline_voice_tts(client, monkeypatch):
     monkeypatch.setenv("KEYRA_DISABLE_TTS", "1")
     login_as(client, "admin@glenmarieproperties.com")
 
-    with client.stream("POST", "/api/copilot/chat/stream", json={"question": "/kpi", "persona": "jarvis"}) as resp:
+    with client.stream("POST", "/api/copilot/chat/stream", json={"question": "/kpi"}) as resp:
         assert resp.status_code == 200
         raw = "".join(resp.iter_text())
 
@@ -141,11 +139,11 @@ def test_sse_streaming_and_offline_voice_tts(client, monkeypatch):
     done_line = [ln for ln in raw.splitlines() if ln.startswith("data:")][-1]
     done_payload = json.loads(done_line[5:].strip())
     assert any(c["type"] == "PortfolioKpiCard" for c in done_payload["cards"])
-    assert done_payload["persona"] == "jarvis"
+    assert "persona" not in done_payload
 
     tts = client.post(
         "/api/copilot/voice-speak",
-        json={"text": "**Portfolio KPIs**: Rent roll **RM 38,350.00/mo** [1].", "persona": "jarvis", "lang": "en"},
+        json={"text": "**Portfolio KPIs**: Rent roll **RM 38,350.00/mo** [1].", "lang": "en"},
     )
     assert tts.status_code == 200, tts.text
     tb = tts.json()
@@ -176,7 +174,7 @@ def test_copilot_3_model_capabilities_and_offline_rag_selection(client, monkeypa
 
     chat = client.post(
         "/api/copilot/chat",
-        json={"question": "/kpi", "model": "offline_rag", "persona": "executive"},
+        json={"question": "/kpi", "model": "offline_rag"},
     )
     assert chat.status_code == 200, chat.text
     body = chat.json()

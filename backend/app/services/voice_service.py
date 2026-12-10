@@ -1,4 +1,4 @@
-"""Local offline voice transcription (faster-whisper) & J.A.R.V.I.S. speech synthesis helpers."""
+"""Local offline voice transcription (faster-whisper) & speech synthesis helpers."""
 from __future__ import annotations
 
 import base64
@@ -33,7 +33,7 @@ def get_tts_engine_name() -> str:
     return "browser_web_speech"
 
 
-def synthesize_speech_wav(text: str, *, persona: str = "jarvis", lang: str = "en") -> dict:
+def synthesize_speech_wav(text: str, *, lang: str = "en") -> dict:
     """Synthesize offline speech WAV (SAPI5/Piper when available) or return tuned browser Web Speech hints."""
     speech_text = _clean_for_speech(text)
     if not speech_text:
@@ -41,24 +41,27 @@ def synthesize_speech_wav(text: str, *, persona: str = "jarvis", lang: str = "en
 
     voice_hint = {
         "lang": "ms-MY" if lang == "ms" else "en-GB",
-        "rate": 1.02 if persona == "jarvis" else 1.0,
-        "pitch": 0.90 if persona == "jarvis" else 1.0,
+        "rate": 1.0,
+        "pitch": 1.0,
     }
     if os.environ.get("KEYRA_DISABLE_TTS", "0") == "1":
         return {"engine": "browser_web_speech", "audio_b64": None, "mime": None, "speech_text": speech_text, "voice_hint": voice_hint}
 
     engine_name = get_tts_engine_name()
     if engine_name == "windows_sapi5":
-        fd, wav_path = tempfile.mkstemp(prefix="keyra_jarvis_", suffix=".wav")
+        fd, wav_path = tempfile.mkstemp(prefix="keyra_speech_", suffix=".wav")
         os.close(fd)
         try:
             import pyttsx3  # type: ignore
 
             eng = pyttsx3.init()
-            eng.setProperty("rate", 178 if persona == "jarvis" else 170)
+            eng.setProperty("rate", 170)
             for v in eng.getProperty("voices") or []:
                 vname = f"{getattr(v, 'name', '')} {getattr(v, 'id', '')}".lower()
-                if persona == "jarvis" and any(k in vname for k in ("george", "daniel", "ryan", "david", "en-gb")):
+                if lang == "ms" and any(k in vname for k in ("zaiton", "ms-my", "malay")):
+                    eng.setProperty("voice", v.id)
+                    break
+                if lang != "ms" and any(k in vname for k in ("george", "daniel", "ryan", "david", "en-gb")):
                     eng.setProperty("voice", v.id)
                     break
             eng.save_to_file(speech_text, wav_path)

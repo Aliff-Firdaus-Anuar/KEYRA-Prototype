@@ -23,8 +23,8 @@
 | `get_unit_360` | Low | Auto (Level 3) | All roles (masked) | Uses read-only DB view; NRIC/SSM/bank accounts always masked |
 | `query_lease_expiries` | Low | Auto (Level 3) | Admin, PMO, Leasing, Finance | Read-only SQL template; no arbitrary SQL execution |
 | `query_sla_status` | Low | Auto (Level 3) | Admin, PMO, Maint, Front Desk | Read-only; calculates live remaining SLA hours |
-| `extract_lease_pdf` | Medium | Draft (Level 2) | Admin, PMO, Leasing | Outputs strict Pydantic JSON; cannot commit `leases` row without staff confirmation |
-| `triage_defect_photo` | Medium | Draft (Level 2) | Admin, PMO, Maint, Front Desk | VLM classifies trade & severity; cites Maintenance SOP liability rule; staff confirms work order |
+| `extract_lease_pdf` | Medium | Draft (Level 2) | Super Admin (upload gate) | Upload is admin-only; outputs strict Pydantic JSON and cannot commit a `leases` row without staff confirmation |
+| `triage_defect_photo` | Medium | Draft (Level 2) | Super Admin (upload gate) | Upload is admin-only; VLM classifies trade & severity, cites the Maintenance SOP liability rule, and staff confirm the work order |
 | `draft_bilingual_notice` | Medium | Draft (Level 2) | Admin, PMO, Leasing, Finance | Generates EN/BM draft only; never sends email/WhatsApp directly |
 | `propose_work_order` | Medium | Draft / Rule-Gated | Admin, PMO, Maint, Front Desk | Estimated cost `<= RM500` can queue for PMO/Maint; `> RM500` forces `approval_requests` |
 | `propose_deposit_refund` | **Highest** | **Approval Required** | Admin, PMO, Finance | Creates `approval_requests` row; payout requires Finance/Admin step-up password re-auth |

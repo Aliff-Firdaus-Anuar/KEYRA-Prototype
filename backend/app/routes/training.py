@@ -9,6 +9,7 @@ from services import training_service
 
 router = APIRouter(prefix="/api/training", tags=["training"])
 _REVIEWERS = ("super_admin", "pmo_manager")
+_UPLOAD_ADMINS = ("super_admin",)
 
 
 class TrainingPairIn(BaseModel):
@@ -100,7 +101,7 @@ async def learn_policy(
     auto_approve: bool = Form(default=True),
     supersede_previous: bool = Form(default=True),
     max_pairs_per_doc: int = Form(default=16),
-    actor: dict = Depends(require_roles(*_REVIEWERS)),
+    actor: dict = Depends(require_roles(*_UPLOAD_ADMINS)),
 ) -> dict:
     if access_tier == "admin_confidential":
         require_stepup(request, actor)

@@ -8,18 +8,12 @@ import {
   Settings, Shield, SquarePen, Sun, Trash2, Upload, User as UserIcon, Users, Wrench,
 } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
-import type { AiCard, ConversationSummary, CopilotPersona, KnowledgeDoc } from "../../types";
+import type { AiCard, ConversationSummary, KnowledgeDoc } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
 import { InteractiveAiCards } from "../../components/InteractiveAiCards";
 import { UserAvatar } from "../../components/UserAvatar";
 import { CopilotPanel, type ChatTurn } from "./CopilotPanel";
-
-const PERSONA_HELP: Record<CopilotPersona, string> = {
-  executive: "Direct answer first, short executive highlights, no filler.",
-  jarvis: "Calm, precise and polished — a crisp chief-of-staff briefing.",
-  friendly_my: "Warm Malaysian office tone in English or Bahasa Melayu.",
-};
 
 const AGENT_MODE_HELP: Record<"auto" | "sop_only" | "data_tools", string> = {
   auto: "Searches approved policies and checks live property records, then answers from whichever is relevant.",
@@ -31,7 +25,8 @@ export function CopilotPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const isDocManager = ["super_admin", "pmo_manager"].includes(user?.role ?? "");
+  // Vault uploads and file-lab uploads are Super Admin only; PMO keeps read-only observability.
+  const isDocManager = user?.role === "super_admin";
   const canSeeAdminOps = user?.role === "super_admin" || user?.role === "pmo_manager";
   const canSeeFinance = user?.role !== "maintenance_tech";
 
@@ -46,7 +41,6 @@ export function CopilotPage() {
   const [panelKey, setPanelKey] = useState(0);
   const [error, setError] = useState("");
 
-  const [persona, setPersona] = useState<CopilotPersona>("executive");
   const [agentMode, setAgentMode] = useState<"auto" | "sop_only" | "data_tools">("auto");
   const [selectedModel, setSelectedModel] = useState<string>("");
   const [voiceLang, setVoiceLang] = useState<"en-MY" | "ms-MY">("en-MY");
@@ -246,14 +240,16 @@ export function CopilotPage() {
               </span>
               <span className="badge badge-info tabular">{docsQ.data?.documents.length ?? 0}</span>
             </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${tab === "tools" ? "btn-secondary" : "btn-ghost"}`}
-              style={{ justifyContent: "flex-start" }}
-              onClick={() => setTab("tools")}
-            >
-              <FileSearch size={14} /> Lease &amp; Photo Lab
-            </button>
+            {isDocManager && (
+              <button
+                type="button"
+                className={`btn btn-sm ${tab === "tools" ? "btn-secondary" : "btn-ghost"}`}
+                style={{ justifyContent: "flex-start" }}
+                onClick={() => setTab("tools")}
+              >
+                <FileSearch size={14} /> Lease &amp; Photo Lab
+              </button>
+            )}
             <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/tasks")}>
               <CheckSquare size={14} /> Tasks
             </button>
@@ -468,24 +464,8 @@ export function CopilotPage() {
                   <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--primary)", letterSpacing: "0.04em", textTransform: "uppercase" }}>
                     Copilot Preferences
                   </div>
-                  <p className="copilot-setting-note">Choose how KEYRA answers. Changes apply to new replies in this session.</p>
+                  <p className="copilot-setting-note">Answers are direct and evidence-based in every reply. Changes apply to new replies in this session.</p>
                 </div>
-                <label className="copilot-setting-field">
-                  <span className="copilot-setting-label">Reply style (persona)</span>
-                  <select
-                    className="select"
-                    value={persona}
-                    onChange={(e) => setPersona(e.target.value as CopilotPersona)}
-                    aria-describedby="copilot-persona-help"
-                  >
-                    <option value="executive">Executive Advisor</option>
-                    <option value="jarvis">J.A.R.V.I.S.</option>
-                    <option value="friendly_my">Friendly MY (EN/BM)</option>
-                  </select>
-                  <span id="copilot-persona-help" className="copilot-setting-help">
-                    {PERSONA_HELP[persona]}
-                  </span>
-                </label>
                 <label className="copilot-setting-field">
                   <span className="copilot-setting-label">Answer source (agent mode)</span>
                   <select
@@ -588,15 +568,13 @@ export function CopilotPage() {
               fullscreenHero
               conversationId={selectedConvId}
               initialTurns={selectedConvId !== null ? convDetailQ.data?.messages : undefined}
-              persona={persona}
-              onPersonaChange={setPersona}
               agentMode={agentMode}
               onAgentModeChange={setAgentMode}
               selectedModel={selectedModel}
               onModelChange={setSelectedModel}
               voiceLang={voiceLang}
               onVoiceLangChange={setVoiceLang}
-              onOpenToolsTab={() => setTab("tools")}
+              onOpenToolsTab={isDocManager ? () => setTab("tools") : undefined}
               onOpenKbTab={() => setTab("kb")}
               onConversationCreated={(cid) => {
                 setSelectedConvId(cid);

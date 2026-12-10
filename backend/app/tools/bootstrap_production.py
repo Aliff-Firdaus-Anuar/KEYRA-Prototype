@@ -80,7 +80,7 @@ def bootstrap_production(
             department="management",
             status="active",
             job_title="System Administrator",
-            office_location="Glenmarie HQ - Executive Suite",
+            office_location="Wisma DRB-Hicom - Level 6",
         )
         audit_repo.record_audit(
             con,

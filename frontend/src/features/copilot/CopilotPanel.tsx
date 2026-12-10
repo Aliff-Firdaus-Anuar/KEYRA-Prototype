@@ -8,7 +8,7 @@ import {
 import { apiFetch, ApiError, getCsrfToken } from "../../api/client";
 import type {
   AgentStep, AiCard, ChatAttachment, CopilotChatResponse, CopilotModelOption,
-  CopilotPersona, QueryNormalization, RagSource,
+  QueryNormalization, RagSource,
 } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { InteractiveAiCards } from "../../components/InteractiveAiCards";
@@ -32,7 +32,6 @@ export interface ChatTurn {
   agent_steps?: AgentStep[];
   follow_ups?: string[];
   normalization?: QueryNormalization;
-  persona?: CopilotPersona;
   speech_text?: string;
   streaming?: boolean;
 }
@@ -46,7 +45,6 @@ interface CapabilitiesResponse {
   chunks_total: number;
   approved_training_pairs: number;
   voice_tts_engine?: string;
-  personas?: CopilotPersona[];
   mcp_tools: Array<{ name: string; scope: string; description: string; sample_prompt: string }>;
   slash_commands: Array<{ cmd: string; label: string; example: string }>;
 }
@@ -117,8 +115,6 @@ export function CopilotPanel({
   onConversationCreated,
   initialTurns,
   fullscreenHero = false,
-  persona: controlledPersona,
-  onPersonaChange,
   agentMode: controlledAgentMode,
   onAgentModeChange,
   selectedModel: controlledModel,
@@ -132,8 +128,6 @@ export function CopilotPanel({
   onConversationCreated?: (id: number) => void;
   initialTurns?: ChatTurn[];
   fullscreenHero?: boolean;
-  persona?: CopilotPersona;
-  onPersonaChange?: (next: CopilotPersona) => void;
   agentMode?: "auto" | "sop_only" | "data_tools";
   onAgentModeChange?: (next: "auto" | "sop_only" | "data_tools") => void;
   selectedModel?: string;
@@ -144,19 +138,17 @@ export function CopilotPanel({
   onOpenKbTab?: () => void;
 }) {
   const { user } = useAuth();
+  const canUpload = user?.role === "super_admin";
   const canAutoTrain = user?.role === "super_admin" || user?.role === "pmo_manager";
 
   const [turns, setTurns] = useState<ChatTurn[]>(initialTurns ?? []);
   const [activeConvId, setActiveConvId] = useState<number | null>(conversationId);
   const [localAgentMode, setLocalAgentMode] = useState<"auto" | "sop_only" | "data_tools">("auto");
-  const [localPersona, setLocalPersona] = useState<CopilotPersona>("executive");
   const [localModel, setLocalModel] = useState<string>("");
   const [localVoiceLang, setLocalVoiceLang] = useState<"en-MY" | "ms-MY">("en-MY");
 
   const agentMode = controlledAgentMode ?? localAgentMode;
   const setAgentMode = onAgentModeChange ?? setLocalAgentMode;
-  const persona = controlledPersona ?? localPersona;
-  const setPersona = onPersonaChange ?? setLocalPersona;
   const selectedModel = controlledModel ?? localModel;
   const setSelectedModel = onModelChange ?? setLocalModel;
   const voiceLang = controlledVoiceLang ?? localVoiceLang;
@@ -290,7 +282,7 @@ export function CopilotPanel({
         voice_hint: { lang: string; rate: number; pitch: number };
       }>("/api/copilot/voice-speak", {
         method: "POST",
-        body: JSON.stringify({ text: rawText.slice(0, 1150), persona, lang }),
+        body: JSON.stringify({ text: rawText.slice(0, 1150), lang }),
       });
 
       if (res.audio_b64 && res.mime) {
@@ -305,12 +297,9 @@ export function CopilotPanel({
       if ("speechSynthesis" in window) {
         const utter = new SpeechSynthesisUtterance(res.speech_text);
         const voices = window.speechSynthesis.getVoices();
-        const preferred =
-          voices.find((v) =>
-            persona === "jarvis"
-              ? /en[-_]gb/i.test(v.lang) && /(george|daniel|ryan|arthur|libby|male)/i.test(v.name)
-              : v.lang.toLowerCase().startsWith(res.voice_hint.lang.slice(0, 2).toLowerCase()),
-          ) || voices.find((v) => v.lang.toLowerCase().startsWith(res.voice_hint.lang.slice(0, 2).toLowerCase()));
+        const preferred = voices.find((v) =>
+          v.lang.toLowerCase().startsWith(res.voice_hint.lang.slice(0, 2).toLowerCase()),
+        );
         if (preferred) utter.voice = preferred;
         utter.lang = res.voice_hint.lang;
         utter.rate = res.voice_hint.rate;
@@ -327,6 +316,10 @@ export function CopilotPanel({
   }
 
   async function handleFilesUpload(fileList: FileList | null) {
+    if (!canUpload) {
+      setError("File uploads are restricted to the Super Admin.");
+      return;
+    }
     if (!fileList || fileList.length === 0) return;
     setError("");
     setUploadingFile(true);
@@ -375,7 +368,7 @@ export function CopilotPanel({
 
   async function sendQuestion(
     qText: string,
-    options?: { speakAfter?: boolean; overridePersona?: CopilotPersona; overrideMode?: AgentModeKey },
+    options?: { speakAfter?: boolean; overrideMode?: AgentModeKey },
   ) {
     const q = qText.trim();
     if (!q || busy) return;
@@ -386,7 +379,6 @@ export function CopilotPanel({
     setError("");
     setBusy(true);
 
-    const activePersona = options?.overridePersona ?? persona;
     const activeMode = options?.overrideMode ?? agentMode;
     const activeAttachments = [...attachments];
     setAttachments([]);
@@ -395,7 +387,7 @@ export function CopilotPanel({
     setTurns((prev) => [
       ...prev,
       { role: "user", content: q },
-      { role: "assistant", content: "", agent_steps: [], persona: activePersona, model_used: activeModel, streaming: true },
+      { role: "assistant", content: "", agent_steps: [], model_used: activeModel, streaming: true },
     ]);
     setInput("");
 
@@ -416,7 +408,6 @@ export function CopilotPanel({
           question: q,
           conversation_id: activeConvId,
           mode: activeMode,
-          persona: activePersona,
           model: activeModel,
           attachments: activeAttachments,
         }),
@@ -486,7 +477,6 @@ export function CopilotPanel({
                   agent_steps: doneRes.agent_steps,
                   follow_ups: doneRes.follow_ups,
                   normalization: doneRes.normalization,
-                  persona: doneRes.persona,
                   speech_text: doneRes.speech_text,
                   streaming: false,
                 }
@@ -681,17 +671,19 @@ export function CopilotPanel({
                 gap: "0.25rem",
               }}
             >
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ justifyContent: "flex-start" }}
-                onClick={() => {
-                  setPlusOpen(false);
-                  fileInputRef.current?.click();
-                }}
-              >
-                <Upload size={14} /> Upload Any File (PDF, Office, ZIP, Audio, Image)
-              </button>
+              {canUpload && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ justifyContent: "flex-start" }}
+                  onClick={() => {
+                    setPlusOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <Upload size={14} /> Upload Any File (PDF, Office, ZIP, Audio, Image)
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -1003,6 +995,7 @@ export function CopilotPanel({
       }}
       onDragOver={(e: DragEvent<HTMLDivElement>) => {
         e.preventDefault();
+        if (!canUpload) return;
         setDragOver(true);
       }}
       onDragLeave={() => setDragOver(false)}
@@ -1319,7 +1312,7 @@ export function CopilotPanel({
                           <button
                             type="button"
                             className={`btn btn-ghost btn-sm ${speakingIdx === i ? "btn-primary" : ""}`}
-                            onClick={() => void speakReply(t.speech_text || t.content, t.persona === "friendly_my" && voiceLang === "ms-MY" ? "ms" : "en", i)}
+                            onClick={() => void speakReply(t.speech_text || t.content, voiceLang === "ms-MY" ? "ms" : "en", i)}
                           >
                             {speakingIdx === i ? <Square size={12} /> : <Volume2 size={13} />} {speakingIdx === i ? "Stop Voice" : "Speak"}
                           </button>
@@ -1445,13 +1438,12 @@ export function CopilotPanel({
                 content: lastAssistant.content,
                 speech_text: lastAssistant.speech_text,
                 normalization: lastAssistant.normalization,
-                lang: lastAssistant.persona === "friendly_my" && voiceLang === "ms-MY" ? "ms" : "en",
+                lang: voiceLang === "ms-MY" ? "ms" : "en",
               }
             : null
         }
         onSubmitTranscript={async (text) => {
-          setPersona("jarvis");
-          await sendQuestion(text, { speakAfter: true, overridePersona: "jarvis" });
+          await sendQuestion(text, { speakAfter: true });
         }}
         onSpeakText={async (text, lang) => speakReply(text, lang, Math.max(0, turns.length - 1))}
         isSpeaking={speakingIdx !== null}

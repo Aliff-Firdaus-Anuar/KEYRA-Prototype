@@ -16,7 +16,7 @@ def test_directory_preview_auto_detect(client):
     assert prof["email"] == "pmo@glenmarieproperties.com"
     assert prof["department"] == "pmo"
     assert prof["job_title"]
-    assert "Glenmarie" in prof["office_location"]
+    assert "Wisma DRB-Hicom" in prof["office_location"]
 
     # Unknown or external domain must return detected=False without leaking data
     miss = client.get("/api/identity/directory-preview?username=unknown.person")
@@ -38,12 +38,24 @@ def test_staff_profile_update_and_personal_activity_log(client):
         "/api/identity/me",
         json={
             "job_title": "Lead Commercial Leasing",
-            "office_location": "Glenmarie Tower A - Level 3 Suite",
+            "office_location": "Wisma DRB-Hicom - Level 3",
             "phone": "03-5569 1122",
         },
     )
     assert upd.status_code == 200
-    assert upd.json()["profile"]["office_location"] == "Glenmarie Tower A - Level 3 Suite"
+    assert upd.json()["profile"]["office_location"] == "Wisma DRB-Hicom - Level 3"
+
+    # Office locations outside the Wisma DRB-Hicom Level 1-6 list are rejected
+    bad_loc = client.patch(
+        "/api/identity/me",
+        json={
+            "job_title": "Lead Commercial Leasing",
+            "office_location": "Wisma DRB-Hicom - Level 9",
+            "phone": "03-5569 1122",
+        },
+    )
+    assert bad_loc.status_code == 422
+    assert bad_loc.json()["code"] == "INVALID_OFFICE_LOCATION"
 
     me2 = client.get("/api/identity/me")
     assert any(ev["action"] == "profile_updated" for ev in me2.json()["activity"])
@@ -106,18 +118,17 @@ def test_task_delete_idor_blocked(client):
     assert ok.status_code == 200
 
 
-def test_sample_data_dummy_docs_indexed_as_markdown(client):
+def test_seeded_sop_docs_indexed_as_markdown(client):
     login_as(client, "admin@glenmarieproperties.com")
     docs = client.get("/api/documents").json()["documents"]
     by_name = {d["filename"]: d for d in docs}
     expected = (
-        "Glenmarie_Facility_Booking_And_Security_SOP_DUMMY.docx",
-        "Glenmarie_Contractor_And_Vendor_Directory_DUMMY.xlsx",
-        "Glenmarie_Renovation_FitOut_Guidelines_DUMMY.pdf",
-        "Glenmarie_Emergency_And_Fire_Evacuation_Guide_DUMMY.md",
+        "Glenmarie_Tenancy_FAQ_SOP.md",
+        "Glenmarie_Maintenance_SLA_SOP.md",
+        "Glenmarie_Facility_Booking_Visitor_Security_SOP.md",
     )
     for name in expected:
-        assert name in by_name, f"Missing sample SOP {name}"
+        assert name in by_name, f"Missing seeded SOP {name}"
         md = client.get(f"/api/documents/{by_name[name]['id']}/markdown")
         assert md.status_code == 200
         assert len(md.json()["document"]["markdown"]) > 50

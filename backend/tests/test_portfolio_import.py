@@ -27,7 +27,16 @@ def test_unit_360_and_masked_owner(client: TestClient):
 
 
 def test_xlsx_rent_roll_import_dry_run_commit_and_formula_sanitization(client: TestClient):
+    # Rent-roll ingestion is an upload path and is restricted to the Super Admin.
     login_as(client, "pmo@glenmarieproperties.com")
+    denied = client.post(
+        "/api/properties/import",
+        files={"file": ("rentroll.csv", b"property_code,unit_code\nGPG-X,X-01-01\n", "text/csv")},
+        data={"dry_run": "true"},
+    )
+    assert denied.status_code == 403
+
+    login_as(client, "admin@glenmarieproperties.com")
 
     # 1. CSV import tests literal formula-injection sanitization
     csv_payload = (

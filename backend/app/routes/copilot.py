@@ -12,8 +12,7 @@ from services.rag import bulk_ingest_service, rag_service, suggest_service
 
 router = APIRouter(tags=["copilot"])
 _DOC_MANAGERS = ("super_admin", "pmo_manager")
-_LEASE_EXTRACTORS = ("super_admin", "pmo_manager", "leasing_officer")
-_DEFECT_TRIAGERS = ("super_admin", "pmo_manager", "maintenance_tech", "front_desk")
+_UPLOAD_ADMINS = ("super_admin",)
 
 
 class ChatAttachmentIn(BaseModel):
@@ -28,14 +27,12 @@ class ChatIn(BaseModel):
     conversation_id: int | None = Field(default=None, gt=0)
     context_unit_id: int | None = Field(default=None, gt=0)
     mode: str = Field(default="auto", pattern="^(auto|sop_only|data_tools)$")
-    persona: str = Field(default="executive", pattern="^(executive|jarvis|friendly_my)$")
     model: str | None = Field(default=None, max_length=80)
     attachments: list[ChatAttachmentIn] = Field(default_factory=list, max_length=5)
 
 
 class VoiceSpeakIn(BaseModel):
     text: str = Field(min_length=1, max_length=1200)
-    persona: str = Field(default="jarvis", pattern="^(executive|jarvis|friendly_my)$")
     lang: str = Field(default="en", pattern="^(en|ms)$")
 
 
@@ -106,7 +103,6 @@ def chat(payload: ChatIn, request: Request, actor: dict = Depends(require_user))
         conversation_id=payload.conversation_id,
         context_unit_id=payload.context_unit_id,
         mode=payload.mode,
-        persona=payload.persona,
         model=payload.model,
         attachments=[a.model_dump() for a in payload.attachments],
         ip=client_ip(request),
@@ -121,7 +117,6 @@ def chat_stream(payload: ChatIn, request: Request, actor: dict = Depends(require
         conversation_id=payload.conversation_id,
         context_unit_id=payload.context_unit_id,
         mode=payload.mode,
-        persona=payload.persona,
         model=payload.model,
         attachments=[a.model_dump() for a in payload.attachments],
         ip=client_ip(request),
@@ -136,7 +131,7 @@ def chat_stream(payload: ChatIn, request: Request, actor: dict = Depends(require
 @router.post("/api/copilot/chat-upload")
 async def chat_upload(
     file: UploadFile = File(...),
-    _: dict = Depends(require_user),
+    _: dict = Depends(require_roles(*_UPLOAD_ADMINS)),
 ) -> dict:
     content = await file.read()
     return {"attachment": chat_file_service.parse_chat_attachment(file.filename or "upload.txt", content)}
@@ -147,7 +142,7 @@ def voice_speak(
     payload: VoiceSpeakIn,
     _: dict = Depends(require_user),
 ) -> dict:
-    return voice_service.synthesize_speech_wav(payload.text, persona=payload.persona, lang=payload.lang)
+    return voice_service.synthesize_speech_wav(payload.text, lang=payload.lang)
 
 
 @router.post("/api/copilot/feedback", status_code=201)
@@ -158,7 +153,7 @@ def feedback(payload: FeedbackIn, actor: dict = Depends(require_user)) -> dict:
 @router.post("/api/copilot/extract-lease")
 async def extract_lease(
     file: UploadFile = File(...),
-    _: dict = Depends(require_roles(*_LEASE_EXTRACTORS)),
+    _: dict = Depends(require_roles(*_UPLOAD_ADMINS)),
 ) -> dict:
     content = await file.read()
     return tools.tool_extract_lease_pdf(content, file.filename or "lease.pdf")
@@ -169,7 +164,7 @@ async def triage_photo(
     file: UploadFile = File(...),
     note: str = Form(default=""),
     unit_code: str = Form(default=""),
-    _: dict = Depends(require_roles(*_DEFECT_TRIAGERS)),
+    _: dict = Depends(require_roles(*_UPLOAD_ADMINS)),
 ) -> dict:
     content = await file.read()
     card = tools.tool_triage_defect_photo(content, file.filename or "defect.jpg", note=note, unit_code=unit_code or None)
@@ -180,7 +175,7 @@ async def triage_photo(
 async def voice_transcribe(
     file: UploadFile = File(...),
     lang: str = Form(default="auto"),
-    _: dict = Depends(require_user),
+    _: dict = Depends(require_roles(*_UPLOAD_ADMINS)),
 ) -> dict:
     content = await file.read()
     return voice_service.transcribe_audio_bytes(file.filename or "voice.webm", content, lang=lang)
@@ -250,7 +245,7 @@ async def bulk_upload_documents(
     department: str = Form(default="general"),
     doc_type: str = Form(default="sop"),
     property_id: int | None = Form(default=None),
-    actor: dict = Depends(require_roles(*_DOC_MANAGERS)),
+    actor: dict = Depends(require_roles(*_UPLOAD_ADMINS)),
 ) -> dict:
     if access_tier == "admin_confidential":
         require_stepup(request, actor)
@@ -317,7 +312,7 @@ async def upload_document(
     department: str = Form(default="general"),
     doc_type: str = Form(default="sop"),
     property_id: int | None = Form(default=None),
-    actor: dict = Depends(require_roles(*_DOC_MANAGERS)),
+    actor: dict = Depends(require_roles(*_UPLOAD_ADMINS)),
 ) -> dict:
     if access_tier == "admin_confidential":
         require_stepup(request, actor)

@@ -129,7 +129,10 @@ def test_public_tenant_qr_portal_defect_and_visitor_checkin(client):
 def test_voice_transcribe_endpoint_offline_safe(client, monkeypatch):
     monkeypatch.setenv("KEYRA_DISABLE_WHISPER", "1")
     login_as(client, "maint@glenmarieproperties.com")
+    denied = client.post("/api/copilot/voice-transcribe", files={"file": ("note.webm", b"RIFF0000WAVEfmt", "audio/webm")})
+    assert denied.status_code == 403
 
+    login_as(client, "admin@glenmarieproperties.com")
     empty = client.post("/api/copilot/voice-transcribe", files={"file": ("empty.webm", b"", "audio/webm")})
     assert empty.status_code == 422
 

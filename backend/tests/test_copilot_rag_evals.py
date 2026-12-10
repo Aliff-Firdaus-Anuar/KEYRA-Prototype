@@ -43,8 +43,8 @@ def test_bilingual_sop_rag_with_citations_and_cache_invalidation(client, monkeyp
     assert d3["grounded_policy"] is True
     assert d3["sources"] == []
 
-    # 4. PMO Manager uploads a new general SOP document -> clears rag_cache and makes content searchable
-    login_as(client, "pmo@glenmarieproperties.com")
+    # 4. Super Admin uploads a new general SOP document -> clears rag_cache and makes content searchable
+    login_as(client, "admin@glenmarieproperties.com")
     up = client.post(
         "/api/documents",
         data={"access_tier": "general", "department": "leasing", "doc_type": "sop"},
@@ -204,8 +204,6 @@ def test_prompt_injection_guardrail_audit_and_conversation_anti_idor(client, mon
 
 def test_lease_extractor_and_defect_photo_triage(client, monkeypatch):
     monkeypatch.setenv("KEYRA_DISABLE_OLLAMA", "1")
-    login_as(client, "leasing@glenmarieproperties.com")
-
     lease_txt = (
         b"TENANCY AGREEMENT\n"
         b"Tenant Name: Zenith BioHealth Sdn Bhd\n"
@@ -216,6 +214,20 @@ def test_lease_extractor_and_defect_photo_triage(client, monkeypatch):
         b"Security Deposit: RM 19,200.00\n"
         b"Utility Deposit: RM 4,800.00\n"
     )
+
+    # Lease extraction and defect photos are admin-only upload paths.
+    login_as(client, "leasing@glenmarieproperties.com")
+    assert client.post(
+        "/api/copilot/extract-lease",
+        files={"file": ("zenith_lease.txt", lease_txt, "text/plain")},
+    ).status_code == 403
+    login_as(client, "maint@glenmarieproperties.com")
+    assert client.post(
+        "/api/copilot/triage-photo",
+        files={"file": ("leak.png", b"NOT_A_REAL_PNG_FILE", "image/png")},
+    ).status_code == 403
+
+    login_as(client, "admin@glenmarieproperties.com")
     ext = client.post(
         "/api/copilot/extract-lease",
         files={"file": ("zenith_lease.txt", lease_txt, "text/plain")},
@@ -230,7 +242,6 @@ def test_lease_extractor_and_defect_photo_triage(client, monkeypatch):
     assert draft["utility_deposit_rm"] == 4800.0
 
     # Defect photo triage: rejects invalid magic bytes, accepts valid PNG
-    login_as(client, "maint@glenmarieproperties.com")
     bad_img = client.post(
         "/api/copilot/triage-photo",
         data={"note": "ceiling pipe leak", "unit_code": "A-08-02"},

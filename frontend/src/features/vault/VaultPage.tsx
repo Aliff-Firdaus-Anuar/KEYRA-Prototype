@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Clock, Copy, Download, Eye, FileText, FolderOpen, Lock, Search, ShieldCheck, Trash2, Upload, X } from "lucide-react";
@@ -100,7 +100,8 @@ export function VaultPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const isSuperAdmin = user?.role === "super_admin";
-  const canManageDocs = isSuperAdmin || user?.role === "pmo_manager";
+  // Uploads and document removal are reserved for the Super Admin on PAC production hosts.
+  const canManageDocs = isSuperAdmin;
   const canExportBoard = user?.role !== "maintenance_tech";
 
   const [deptFilter, setDeptFilter] = useState("");
@@ -162,6 +163,57 @@ export function VaultPage() {
     queryFn: () => apiFetch<{ document: MarkdownDocDetail }>(`/api/documents/${previewDocId}/markdown`),
     enabled: previewDocId !== null,
   });
+
+  // Private files need a fresh password before they open: prompt once per document.
+  const stepUpPromptedForRef = useRef<string>("");
+  useEffect(() => {
+    if (mdQ.data) {
+      stepUpPromptedForRef.current = "";
+      return;
+    }
+    if (previewDocId === null) return;
+    if (!(mdQ.error instanceof ApiError) || mdQ.error.code !== "STEPUP_REQUIRED") return;
+    const promptKey = `preview-${previewDocId}`;
+    if (stepUpPromptedForRef.current === promptKey) return;
+    stepUpPromptedForRef.current = promptKey;
+    const doc = (docsQ.data?.documents ?? []).find((d) => d.id === previewDocId);
+    setPendingStepUp({
+      label: `Open private file "${doc?.filename ?? "document"}"`,
+      run: async () => {
+        await mdQ.refetch();
+      },
+    });
+  }, [mdQ.error, mdQ.data, previewDocId, docsQ.data]);
+
+  async function downloadOriginal(doc: VaultDoc) {
+    setErrorMsg("");
+    setStatusMsg("");
+    try {
+      const res = await fetch(`/api/documents/${doc.id}/download`, { credentials: "same-origin" });
+      if (!res.ok) {
+        let code = "";
+        try {
+          code = String(((await res.json()) as { code?: string }).code || "");
+        } catch {
+          code = "";
+        }
+        if (code === "STEPUP_REQUIRED") {
+          setPendingStepUp({ label: `Download private file "${doc.filename}"`, run: () => downloadOriginal(doc) });
+          return;
+        }
+        throw new Error("Download failed. Please try again.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = doc.filename;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Download failed.");
+    }
+  }
 
   async function updateVisibility(doc: VaultDoc, nextTier: "general" | "department" | "admin_confidential") {
     setErrorMsg("");
@@ -599,14 +651,25 @@ export function VaultPage() {
                       >
                         <Eye size={13} /> Markdown
                       </button>
-                      <a
-                        className="btn btn-ghost"
-                        style={{ padding: "0.3rem 0.6rem", fontSize: "0.78rem" }}
-                        href={`/api/documents/${doc.id}/download`}
-                        download
-                      >
-                        <Download size={13} /> Original
-                      </a>
+                      {doc.access_tier === "admin_confidential" ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ padding: "0.3rem 0.6rem", fontSize: "0.78rem" }}
+                          onClick={() => void downloadOriginal(doc)}
+                        >
+                          <Download size={13} /> Original
+                        </button>
+                      ) : (
+                        <a
+                          className="btn btn-ghost"
+                          style={{ padding: "0.3rem 0.6rem", fontSize: "0.78rem" }}
+                          href={`/api/documents/${doc.id}/download`}
+                          download
+                        >
+                          <Download size={13} /> Original
+                        </a>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -839,7 +902,13 @@ export function VaultPage() {
 
             <div className="drawer-body">
               {mdQ.isLoading && <p style={{ color: "var(--muted)" }}>Extracting clean Markdown...</p>}
-              {mdQ.isError && <p style={{ color: "var(--danger)" }}>Unable to preview this document.</p>}
+              {mdQ.isError && (
+                <p style={{ color: "var(--danger)" }}>
+                  {mdQ.error instanceof ApiError && mdQ.error.code === "STEPUP_REQUIRED"
+                    ? "Password confirmation required before this private file can open."
+                    : "Unable to preview this document."}
+                </p>
+              )}
               {mdQ.data && (
                 <pre
                   style={{

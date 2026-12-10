@@ -116,7 +116,7 @@ async def import_rent_roll(
     request: Request,
     file: UploadFile = File(...),
     dry_run: bool = Form(default=True),
-    actor: dict = Depends(require_roles(*_PORTFOLIO_EDITORS)),
+    actor: dict = Depends(require_roles("super_admin")),
 ) -> dict:
     content = await file.read()
     return portfolio_service.import_rent_roll(

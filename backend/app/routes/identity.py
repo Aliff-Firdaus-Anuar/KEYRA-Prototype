@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from routes.deps import client_ip, require_user
+from routes.deps import client_ip, require_roles, require_user
 from services import avatar_service, event_bus, identity_service, microsoft_sso_service
 
 router = APIRouter(tags=["identity"])
@@ -70,7 +70,7 @@ def get_avatar(user_id: int, _: dict = Depends(require_user)) -> FileResponse:
 async def update_my_avatar(
     request: Request,
     file: UploadFile = File(...),
-    actor: dict = Depends(require_user),
+    actor: dict = Depends(require_roles("super_admin")),
 ) -> dict:
     content = await file.read(avatar_service.MAX_AVATAR_BYTES + 1)
     # Pillow decoding and LANCZOS re-encoding are CPU-bound; keep them off the event loop.
@@ -80,7 +80,7 @@ async def update_my_avatar(
 
 
 @router.delete("/api/identity/me/avatar")
-def remove_my_avatar(request: Request, actor: dict = Depends(require_user)) -> dict:
+def remove_my_avatar(request: Request, actor: dict = Depends(require_roles("super_admin"))) -> dict:
     return identity_service.remove_my_avatar(actor, ip=client_ip(request))
 
 

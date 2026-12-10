@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, RotateCcw, Send, Sparkles, Square, Volume2, X } from "lucide-react";
 import { apiFetch, ApiError } from "../api/client";
+import { useAuth } from "../features/auth/AuthContext";
 import type { QueryNormalization } from "../types";
 import { KeyraRunningLoader } from "./KeyraRunningLoader";
 import { RichMarkdown } from "./RichMarkdown";
@@ -51,6 +52,8 @@ export function JarvisSiriPopup({
   isSpeaking: boolean;
   onStopSpeaking: () => void;
 }) {
+  const { user } = useAuth();
+  const canUploadVoice = user?.role === "super_admin";
   const [listening, setListening] = useState(false);
   const [recordingWhisper, setRecordingWhisper] = useState(false);
   const [autoSendOnPause, setAutoSendOnPause] = useState(true);
@@ -169,7 +172,11 @@ export function JarvisSiriPopup({
     };
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRec) {
-      setStatusNote("Live Web Speech is unavailable here — tap Offline Whisper Clip or type below.");
+      setStatusNote(
+        canUploadVoice
+          ? "Live Web Speech is unavailable here — tap Offline Whisper Clip or type below."
+          : "Live Web Speech is unavailable here — type your instruction below.",
+      );
       return;
     }
 
@@ -203,7 +210,9 @@ export function JarvisSiriPopup({
       setStatusNote(
         ev?.error === "not-allowed"
           ? "Microphone permission denied — allow mic access in browser bar or type below."
-          : "No clear speech detected — tap Speak Again or Offline Whisper Clip.",
+          : canUploadVoice
+            ? "No clear speech detected — tap Speak Again or Offline Whisper Clip."
+            : "No clear speech detected — tap Speak Again or type below.",
       );
     };
     rec.onend = () => {
@@ -219,11 +228,19 @@ export function JarvisSiriPopup({
       rec.start();
     } catch {
       setListening(false);
-      setStatusNote("Could not open live Speech Recognition — tap Offline Whisper Clip.");
+      setStatusNote(
+        canUploadVoice
+          ? "Could not open live Speech Recognition — tap Offline Whisper Clip or type below."
+          : "Could not open live Speech Recognition — type your instruction below.",
+      );
     }
   }
 
   async function toggleWhisperClip() {
+    if (!canUploadVoice) {
+      setStatusNote("Voice clip uploads are restricted to the Super Admin.");
+      return;
+    }
     if (recordingWhisper && mediaRecRef.current) {
       mediaRecRef.current.stop();
       setRecordingWhisper(false);
@@ -395,14 +412,16 @@ export function JarvisSiriPopup({
               >
                 {listening ? <MicOff size={13} /> : <RotateCcw size={13} />} {listening ? "Stop Mic" : "Listen Again"}
               </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${recordingWhisper ? "btn-danger" : "btn-ghost"}`}
-                disabled={busy}
-                onClick={() => void toggleWhisperClip()}
-              >
-                {recordingWhisper ? <Square size={12} /> : <Mic size={13} />} {recordingWhisper ? "Stop Clip" : "Whisper Clip"}
-              </button>
+              {canUploadVoice && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${recordingWhisper ? "btn-danger" : "btn-ghost"}`}
+                  disabled={busy}
+                  onClick={() => void toggleWhisperClip()}
+                >
+                  {recordingWhisper ? <Square size={12} /> : <Mic size={13} />} {recordingWhisper ? "Stop Clip" : "Whisper Clip"}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-primary btn-sm"

@@ -36,7 +36,7 @@ def test_department_update_rejects_unknown_values(client):
 
 
 def test_avatar_upload_is_reencoded_and_served(client):
-    user = login_as(client, "leasing@glenmarieproperties.com")
+    user = login_as(client, "admin@glenmarieproperties.com")
 
     upload = client.post(
         "/api/identity/me/avatar",
@@ -71,7 +71,7 @@ def test_avatar_upload_is_reencoded_and_served(client):
     ],
 )
 def test_avatar_rejects_unsafe_or_unusable_images(client, payload, expected_code):
-    login_as(client, "leasing@glenmarieproperties.com")
+    login_as(client, "admin@glenmarieproperties.com")
     res = client.post(
         "/api/identity/me/avatar",
         files={"file": ("avatar.bin", payload, "application/octet-stream")},
@@ -84,8 +84,18 @@ def test_avatar_requires_authentication(client):
     assert client.get("/api/identity/avatar/1").status_code == 401
 
 
+def test_avatar_upload_and_removal_are_super_admin_only(client):
+    login_as(client, "leasing@glenmarieproperties.com")
+    upload = client.post(
+        "/api/identity/me/avatar",
+        files={"file": ("portrait.png", _image_bytes(), "image/png")},
+    )
+    assert upload.status_code == 403
+    assert client.delete("/api/identity/me/avatar").status_code == 403
+
+
 def test_avatar_can_be_removed(client):
-    user = login_as(client, "leasing@glenmarieproperties.com")
+    user = login_as(client, "admin@glenmarieproperties.com")
     assert client.post(
         "/api/identity/me/avatar",
         files={"file": ("me.png", _image_bytes(), "image/png")},

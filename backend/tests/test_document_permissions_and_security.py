@@ -141,8 +141,13 @@ def test_private_document_request_approval_and_revoke_lifecycle(client):
     assert grants[0]["user_email"] == "test@glenmarieproperties.com"
 
     # 5. test@ can now view markdown, download, AND query it in RAG (still without seeing filenames!)
+    # Opening a Private file still needs a fresh password confirmation (step-up), even with a grant.
     login_as(client, "test@glenmarieproperties.com", "Test@12345")
     assert any(d["id"] == doc_id for d in client.get("/api/documents").json()["documents"])
+    md_blocked = client.get(f"/api/documents/{doc_id}/markdown")
+    assert md_blocked.status_code == 403
+    assert md_blocked.json()["code"] == "STEPUP_REQUIRED"
+    assert client.post("/api/auth/reauth", json={"password": "Test@12345"}).status_code == 200
     md = client.get(f"/api/documents/{doc_id}/markdown")
     assert md.status_code == 200
     assert "GM-PRIV-8842" in md.json()["document"]["markdown"]

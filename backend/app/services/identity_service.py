@@ -82,6 +82,12 @@ def update_my_profile(
         raise AppError(422, "Invalid department selection.", "INVALID_DEPARTMENT")
     clean_title = security.sanitize_cell(job_title).strip()[:80]
     clean_office = security.sanitize_cell(office_location).strip()[:120]
+    if clean_office and clean_office not in users_repo.OFFICE_LOCATIONS:
+        raise AppError(
+            422,
+            "Office location must be one of Wisma DRB-Hicom - Level 1 to Level 6.",
+            "INVALID_OFFICE_LOCATION",
+        )
     clean_phone = security.sanitize_cell(phone).strip()[:40]
     with session(write=True) as con:
         users_repo.update_user_profile(

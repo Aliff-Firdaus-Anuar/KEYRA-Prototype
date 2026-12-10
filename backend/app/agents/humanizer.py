@@ -1,9 +1,7 @@
-"""Natural executive, J.A.R.V.I.S., & Malaysian office humanizer + speech formatter for KEYRA V3."""
+"""Grounded answer formatter for KEYRA V3: accurate feedback only, no reply-style personas."""
 from __future__ import annotations
 
 import re
-
-PERSONAS = ("executive", "jarvis", "friendly_my")
 
 _SLOP_OPENERS = (
     re.compile(r"^(?:certainly|sure|of course|absolutely|definitely)[!,.:\s]+", re.I),
@@ -21,61 +19,29 @@ def strip_ai_slop(text: str) -> str:
     return out
 
 
-def build_system_prompt(lang: str, persona: str = "executive") -> str:
-    """Return grounded, zero-hallucination system instructions tailored to the selected persona."""
+def build_system_prompt(lang: str) -> str:
+    """Return grounded, zero-hallucination system instructions with one accurate reply style."""
     base_lang = "Bahasa Melayu" if lang == "ms" else "English"
-    tone_guide = {
-        "jarvis": (
-            "Adopt J.A.R.V.I.S.-style poise: calm, crisp, refined executive clarity, direct answer in the first sentence, "
-            "concise formatting, and a focused next-step offer only when genuinely useful."
-        ),
-        "friendly_my": (
-            "Adopt a warm, helpful Malaysian Glenmarie office tone: approachable, clear, and practical in EN/BM."
-        ),
-        "executive": (
-            "Adopt an executive advisor tone: direct answer first, crisp Markdown highlights, zero fluff or generic AI filler."
-        ),
-    }.get(persona, "Adopt an executive advisor tone: direct answer first, zero filler.")
-
     return (
         f"You are KEYRA V3, Glenmarie Properties' offline operational assistant. Reply in {base_lang}. "
-        f"{tone_guide} "
+        "Give accurate feedback only: answer directly, state the facts, and stop. "
         "Never use filler openings like 'Certainly!' or 'Here is a comprehensive overview'. "
-        "Use ONLY the provided live database cards, uploaded attachments, and SOP excerpts. Cite SOP passages as [1], [2]. Never invent RM numbers."
+        "Use ONLY the provided live database cards, uploaded attachments, and SOP excerpts. Cite SOP passages as [1], [2]. Never invent RM numbers. "
+        "If the evidence is insufficient to answer, say so plainly instead of guessing."
     )
 
 
 def humanize_response(
     answer: str,
     *,
-    lang: str,
-    persona: str = "executive",
+    lang: str = "en",
     abstained: bool = False,
     has_cards: bool = False,
     has_attachments: bool = False,
 ) -> str:
-    """Polish offline/LLM replies for natural cadence while keeping numbers, unit codes, and citations exact."""
+    """Strip AI-slop openers while keeping numbers, unit codes, and citations exact. No persona prefixes."""
     clean = strip_ai_slop(answer)
-    if not clean:
-        return answer
-    if abstained:
-        return clean
-
-    if persona == "jarvis":
-        if lang == "ms":
-            prefix = "Berikut ialah semakan terkini — " if (has_cards or has_attachments) else ""
-            if prefix and not clean.startswith(("Berikut", "At a glance", "Right away")):
-                clean = f"{prefix}{clean}"
-        else:
-            if (has_cards or has_attachments) and not clean.startswith(("At a glance", "Right away", "Here is")):
-                clean = f"At a glance — {clean}"
-    elif persona == "friendly_my":
-        if lang == "ms" and not clean.startswith(("Baik,", "Berikut", "Untuk")):
-            clean = f"Baik, ini semakan penuhnya:\n\n{clean}"
-        elif lang != "ms" and (has_cards or has_attachments) and not clean.startswith(("Here's", "Good news", "Checked")):
-            clean = f"Checked for you:\n\n{clean}"
-
-    return clean
+    return clean or answer
 
 
 def _rm_to_spoken(m: re.Match[str]) -> str:

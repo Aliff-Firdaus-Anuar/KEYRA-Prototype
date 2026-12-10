@@ -113,6 +113,7 @@ export function TrainingStudioPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const canReview = user?.role === "super_admin" || user?.role === "pmo_manager";
+  const canUploadPolicy = user?.role === "super_admin";
   const formRef = useRef<HTMLElement | null>(null);
 
   const [question, setQuestion] = useState("");
@@ -366,7 +367,7 @@ export function TrainingStudioPage() {
         </div>
       )}
 
-      {canReview && (
+      {canUploadPolicy && (
         <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="Official Policy Learning Studio">
           <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.85rem" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>

@@ -183,6 +183,8 @@ def complete_oauth_callback(code: str, state: str, *, ip: str = "", user_agent: 
     display_name = security.sanitize_cell(str(graph_me.get("displayName") or clean_email.split("@")[0])).strip()[:100]
     job_title = security.sanitize_cell(str(graph_me.get("jobTitle") or "")).strip()[:80]
     office_location = security.sanitize_cell(str(graph_me.get("officeLocation") or "")).strip()[:120]
+    if office_location not in users_repo.OFFICE_LOCATIONS:
+        office_location = ""
     phones = graph_me.get("businessPhones") or []
     phone = security.sanitize_cell(str(phones[0] if isinstance(phones, list) and phones else "")).strip()[:40]
 

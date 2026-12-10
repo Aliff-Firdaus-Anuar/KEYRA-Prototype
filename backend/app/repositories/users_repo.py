@@ -82,13 +82,27 @@ def list_users() -> list[dict]:
     return [dict(r) for r in rows]
 
 
+OFFICE_LOCATIONS = (
+    "Wisma DRB-Hicom - Level 1",
+    "Wisma DRB-Hicom - Level 2",
+    "Wisma DRB-Hicom - Level 3",
+    "Wisma DRB-Hicom - Level 4",
+    "Wisma DRB-Hicom - Level 5",
+    "Wisma DRB-Hicom - Level 6",
+)
+
 _DEFAULT_OFFICES = {
-    "management": "Glenmarie HQ - Level 14 Executive Suite",
-    "pmo": "Glenmarie HQ - Level 8 PMO Wing",
-    "leasing": "Ground Floor Leasing Gallery",
-    "maintenance": "Basement B1 Facilities Control",
-    "finance": "Glenmarie HQ - Level 12 Finance Suite",
-    "front_desk": "Main Lobby Concierge Desk",
+    "management": "Wisma DRB-Hicom - Level 6",
+    "pmo": "Wisma DRB-Hicom - Level 5",
+    "finance": "Wisma DRB-Hicom - Level 4",
+    "hr": "Wisma DRB-Hicom - Level 3",
+    "it": "Wisma DRB-Hicom - Level 3",
+    "leasing": "Wisma DRB-Hicom - Level 2",
+    "sales": "Wisma DRB-Hicom - Level 2",
+    "project": "Wisma DRB-Hicom - Level 2",
+    "maintenance": "Wisma DRB-Hicom - Level 1",
+    "front_desk": "Wisma DRB-Hicom - Level 1",
+    "general": "Wisma DRB-Hicom - Level 1",
 }
 
 
@@ -108,7 +122,7 @@ def create_user(
 ) -> int:
     now = time.time()
     approved_at = now if status == "active" else None
-    resolved_office = (office_location or _DEFAULT_OFFICES.get(department, "Glenmarie HQ")).strip()
+    resolved_office = (office_location or _DEFAULT_OFFICES.get(department, OFFICE_LOCATIONS[0])).strip()
     cur = con.execute(
         """
         INSERT INTO users(
