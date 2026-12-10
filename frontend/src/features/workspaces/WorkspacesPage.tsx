@@ -260,7 +260,7 @@ export function WorkspacesPage() {
                     }}
                   >
                     <label className="field" style={{ margin: 0 }}>
-                      <span className="field-label">Glenmarie Colleague Username</span>
+                      <span className="field-label">PAC Colleague Username</span>
                       <div
                         style={{
                           display: "flex",

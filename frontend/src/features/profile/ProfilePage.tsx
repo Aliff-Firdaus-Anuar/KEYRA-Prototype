@@ -165,7 +165,7 @@ export function ProfilePage() {
               <div className="kv-label">Office Location</div>
               <div className="kv-val" style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
                 <MapPin size={13} style={{ color: "var(--primary)" }} />
-                {p?.office_location || "Glenmarie HQ"}
+                {p?.office_location || "PAC HQ"}
               </div>
             </div>
           </div>
@@ -272,7 +272,7 @@ export function ProfilePage() {
                   {ev.start || "Scheduled"}
                 </div>
                 <div style={{ fontSize: "0.75rem", color: "var(--muted)", marginTop: "0.18rem" }}>
-                  {ev.location || (ev.is_online ? "Microsoft Teams" : "Glenmarie HQ")}
+                  {ev.location || (ev.is_online ? "Microsoft Teams" : "PAC HQ")}
                 </div>
               </div>
             ))}

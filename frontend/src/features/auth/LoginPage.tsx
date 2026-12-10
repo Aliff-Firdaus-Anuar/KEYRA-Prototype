@@ -33,7 +33,7 @@ export function LoginPage() {
   const [ssoStatus, setSsoStatus] = useState<{ configured: boolean; app_mode?: string; login_url?: string } | null>(null);
   const [error, setError] = useState(() => {
     const ssoErr = searchParams.get("sso_error");
-    if (ssoErr === "account_disabled") return "Your Glenmarie account is currently disabled.";
+    if (ssoErr === "account_disabled") return "Your PAC account is currently disabled.";
     if (ssoErr === "provider_cancelled") return "Microsoft 365 sign-in was cancelled or denied.";
     return ssoErr ? "Microsoft 365 SSO verification failed." : "";
   });
@@ -127,7 +127,7 @@ export function LoginPage() {
     setNotice("");
     const finalEmail = resolvedEmail();
     if (!finalEmail) {
-      setError("Enter your Glenmarie username.");
+      setError("Enter your PAC username.");
       return;
     }
     if (mode === "signup") {
@@ -184,7 +184,7 @@ export function LoginPage() {
             className="auth-wordmark"
           />
           <div>
-            <div className="page-kicker">PAC · PropOS</div>
+            <div className="page-kicker">PAC · KEYRA</div>
             <h1 className="auth-headline">Property Intelligence, Crafted for PAC.</h1>
           </div>
           <p className="auth-lede">
@@ -198,16 +198,16 @@ export function LoginPage() {
               <span className="brand-eyebrow">KEYRA Assistant</span>
               <strong style={{ fontSize: "1.02rem", color: "var(--text-strong)" }}>
                 {mode === "signup"
-                  ? "Request Glenmarie Staff Access"
+                  ? "Request PAC Staff Access"
                   : detectedStaff
                     ? `Welcome back, ${detectedStaff.name}`
-                    : "Ready to assist, Glenmarie Team"}
+                    : "Ready to assist, PAC Team"}
               </strong>
               <span style={{ fontSize: "0.85rem", color: "var(--muted)", lineHeight: 1.5 }}>
                 {mode === "signup"
                   ? "Enter your @glenmarieproperties.com username and full name. Admin will verify and activate your department role."
                   : detectedStaff
-                    ? `Detected ${detectedStaff.job_title || "Glenmarie Staff"} · ${detectedStaff.office_location || "Glenmarie HQ"}.`
+                    ? `Detected ${detectedStaff.job_title || "PAC Staff"} · ${detectedStaff.office_location || "PAC HQ"}.`
                     : "Type your @glenmarieproperties.com username on the right to verify your position and enter your workspace."}
               </span>
             </div>
@@ -354,7 +354,7 @@ export function LoginPage() {
                     <span className="mono">({detectedStaff.department})</span>
                   </div>
                   <div style={{ color: "var(--text)", display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
-                    <span>{detectedStaff.job_title || "Glenmarie Staff"}</span>
+                    <span>{detectedStaff.job_title || "PAC Staff"}</span>
                     {detectedStaff.office_location && (
                       <span style={{ color: "var(--muted)", display: "inline-flex", alignItems: "center", gap: "0.2rem" }}>
                         <MapPin size={11} /> {detectedStaff.office_location}

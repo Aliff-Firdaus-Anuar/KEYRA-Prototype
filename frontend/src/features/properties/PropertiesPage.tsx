@@ -113,9 +113,9 @@ export function PropertiesPage() {
     <div>
       <div className="page-header">
         <div>
-          <div className="page-kicker">Portfolio & Assets · Glenmarie</div>
+          <div className="page-kicker">Portfolio & Assets · PAC</div>
           <h1 className="page-title">Portfolio & Unit 360° Registry</h1>
-          <p className="page-subtitle">Buildings, units, ownership, and live tenancy occupancy across Glenmarie</p>
+          <p className="page-subtitle">Buildings, units, ownership, and live tenancy occupancy across PAC</p>
         </div>
         {canEdit && (
           <div className="row-actions">

@@ -62,7 +62,7 @@ export function DashboardPage() {
     <div>
       <div className="page-header">
         <div>
-          <div className="page-kicker">Glenmarie Property Group · Executive Command</div>
+          <div className="page-kicker">PAC · Executive Command</div>
           <h1 className="page-title">Portfolio Overview</h1>
           <p className="page-subtitle">
             Real-time occupancy, escrow deposit liability, arrears aging, and human-in-the-loop governance
@@ -201,7 +201,7 @@ export function DashboardPage() {
             <div>
               <div className="kpi-label">Grounded Executive Briefing</div>
               <h2 className="modal-title" style={{ marginTop: "0.18rem" }}>
-                {briefQ.data?.title ?? "Glenmarie Portfolio Summary"}
+                {briefQ.data?.title ?? "PAC Portfolio Summary"}
               </h2>
             </div>
             <div className="segmented">

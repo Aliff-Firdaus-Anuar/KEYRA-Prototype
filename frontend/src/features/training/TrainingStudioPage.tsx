@@ -378,7 +378,7 @@ export function TrainingStudioPage() {
           </div>
 
           <p className="kpi-sub" style={{ marginTop: 0, marginBottom: "0.85rem" }}>
-            Upload only official Glenmarie policies and SOPs here. Each file is indexed as an authoritative policy source, its clauses
+            Upload only official PAC policies and SOPs here. Each file is indexed as an authoritative policy source, its clauses
             and RM/SLA tables are distilled into verified Q&amp;A rules, older versions of the same policy are superseded, and KEYRA
             immediately self-tests its mastery of the new policy.
           </p>

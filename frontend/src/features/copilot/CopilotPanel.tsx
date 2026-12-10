@@ -56,7 +56,7 @@ type AgentModeKey = "auto" | "data_tools" | "sop_only";
 const MODE_META: Record<AgentModeKey, { label: string; short: string }> = {
   auto: {
     label: "Chat",
-    short: "All-in-one — blends live Glenmarie property records with verified SOPs.",
+    short: "All-in-one — blends live PAC property records with verified SOPs.",
   },
   data_tools: {
     label: "Task",
@@ -64,7 +64,7 @@ const MODE_META: Record<AgentModeKey, { label: string; short: string }> = {
   },
   sop_only: {
     label: "SOP",
-    short: "Policy only — searches approved Glenmarie SOP manuals via offline RAG.",
+    short: "Policy only — searches approved PAC SOP manuals offline.",
   },
 };
 
@@ -1385,7 +1385,7 @@ export function CopilotPanel({
                             rows={3}
                             value={teachAnswer}
                             onChange={(e) => setTeachAnswer(e.target.value)}
-                            placeholder="Enter the exact verified Glenmarie policy answer..."
+                            placeholder="Enter the exact verified PAC policy answer..."
                           />
                           <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.45rem" }}>
                             <select

@@ -534,7 +534,7 @@ export function CopilotPage() {
               style={{ borderRadius: "999px" }}
               onClick={() => navigate("/dashboard")}
             >
-              <LayoutDashboard size={13} /> Full PropOS
+              <LayoutDashboard size={13} /> Full Workspace
             </button>
             <button
               type="button"

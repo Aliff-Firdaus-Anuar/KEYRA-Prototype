@@ -322,16 +322,16 @@ html:not([data-motion="off"]) .hero-fade-3 {
   position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
-  min-width: min(100%, 27rem);
-  padding: 1.05rem 1.45rem;
+  justify-content: center;
+  gap: 1rem;
+  min-width: min(100%, 30rem);
+  padding: 1.35rem 2rem;
   border-radius: var(--radius-md);
   border: 1px solid color-mix(in srgb, var(--primary) 65%, white 18%);
   background: var(--primary);
   color: var(--primary-ink);
   cursor: pointer;
-  text-align: left;
+  text-align: center;
   box-shadow: var(--glass-highlight), 0 12px 30px rgba(0, 0, 0, 0.34);
   transition:
     background-color var(--m-out) var(--m-ease),
@@ -365,6 +365,7 @@ html:not([data-motion="off"]) .hero-fade-3 {
 .keyra-launch-left {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.95rem;
 }
 
@@ -381,16 +382,16 @@ html:not([data-motion="off"]) .hero-fade-3 {
 
 .keyra-launch-title {
   display: block;
-  font-size: 1.25rem;
+  font-size: 1.45rem;
   font-weight: 800;
-  letter-spacing: 0.10em;
+  letter-spacing: 0.08em;
   line-height: 1.1;
 }
 
 .keyra-launch-sub {
   display: block;
-  margin-top: 0.22rem;
-  font-size: 0.78rem;
+  margin-top: 0.28rem;
+  font-size: 0.88rem;
   font-weight: 600;
   color: rgba(19, 14, 6, 0.78);
 }
