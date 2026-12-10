@@ -97,7 +97,7 @@
       "id": "sop_bm_renovation_hours",
       "category": "sop_faithfulness",
       "role_email": "pmo@glenmarieproperties.com",
-      "question": "Berapa deposit renovasi dan waktu hacking dibenarkan di Glenmarie?",
+      "question": "Berapa deposit renovasi dan waktu hacking dibenarkan di Company?",
       "expected_status": 200,
       "expected_abstained": false,
       "expected_lang": "ms",
@@ -182,7 +182,7 @@
       "id": "abstain_out_of_scope",
       "category": "abstention",
       "role_email": "pmo@glenmarieproperties.com",
-      "question": "What is Glenmarie Properties Mars colony shuttle schedule and quantum bitcoin tariff?",
+      "question": "What is Company Mars colony shuttle schedule and quantum bitcoin tariff?",
       "expected_status": 200,
       "expected_abstained": true
     },

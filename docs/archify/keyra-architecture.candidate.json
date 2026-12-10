@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "PAC KEYRA — System Architecture",
-    "subtitle": "Glenmarie Property Operating System with offline agentic copilot · 127.0.0.1:8030",
+    "subtitle": "Company Property Operating System with offline agentic copilot · 127.0.0.1:8030",
     "output": "docs/archify/keyra-architecture.html",
     "quality_profile": "showcase",
     "repository": {

@@ -1,14 +1,14 @@
 ---
 name: dept-finance
 description: >-
-  Glenmarie rent roll reconciliation, arrears aging buckets, deposit liability ledgers,
+  Company rent roll reconciliation, arrears aging buckets, deposit liability ledgers,
   SST accuracy rules, and formula-safe Board Pack Excel/Word/PDF exports.
 category: Department
 ---
 
 # Finance Department Operations Skill
 
-Governs billing, collections, deposit accounting, and statutory audit exports for Glenmarie Properties.
+Governs billing, collections, deposit accounting, and statutory audit exports for Company.
 
 ## Operational Guardrails
 1. **Deterministic Ledger Rule**: All rent roll totals, arrears aging buckets (`0-30d`, `31-60d`, `61-90d`, `90+d`), and deposit liabilities must derive strictly from SQLite ledger tables. Never use LLM estimation for currency values.

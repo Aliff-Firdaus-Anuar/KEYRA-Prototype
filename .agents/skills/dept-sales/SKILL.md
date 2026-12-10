@@ -2,13 +2,13 @@
 name: dept-sales
 description: >-
   Commercial leasing pipeline, tenant retention tracking, yield comparison,
-  and Glenmarie tenancy renewal proposal generation.
+  and Company tenancy renewal proposal generation.
 category: Department
 ---
 
 # Sales & Commercial Leasing Department Skill
 
-Optimizes commercial occupancy, tenant mix, and renewal velocity across Glenmarie Commercial Centre.
+Optimizes commercial occupancy, tenant mix, and renewal velocity across Company Commercial Centre.
 
 ## Operational Guardrails
 1. **Renewal Radar**: Surface leases expiring within 90 days alongside historical collection punctuality before drafting renewal terms.

@@ -2,7 +2,7 @@
 name: dept-hr
 description: >-
   Staff onboarding, RBAC department provisioning, shift/roster guidelines, and
-  strict PDPA redaction for Glenmarie employee records.
+  strict PDPA redaction for Company employee records.
 category: Department
 ---
 

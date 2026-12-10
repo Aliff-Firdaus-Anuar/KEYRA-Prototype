@@ -8,7 +8,7 @@ description: >-
 
 # KEYRA Hourly Backup Guardian Skill
 
-Protects `GlenmarieAIData` (SQLite database, uploaded SOP documents across all access levels, and `search_index/index.json`) with **automatic 1-hour snapshots**, **SHA-256 integrity checks**, and **Grandfather-Father-Son (GFS) retention**.
+Protects `CompanyAIData` (SQLite database, uploaded SOP documents across all access levels, and `search_index/index.json`) with **automatic 1-hour snapshots**, **SHA-256 integrity checks**, and **Grandfather-Father-Son (GFS) retention**.
 
 ## 1. Built-In Hourly Scheduler (Active Whenever KEYRA Runs)
 - Configured in [settings.json](../../../app/config/settings.json) under `"backup"`:
