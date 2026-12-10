@@ -18,6 +18,7 @@ You are the **Master Skill Orchestrator** for **PAC · KEYRA**. Your job is to r
 | **AI, RAG & Ingestion** | `offline-llm-rag-ops`, `multimodal-file-ingestion`, `humanizer-voice` | Ollama (`qwen3:8b` / `gemma4:e2b` / `gpt-oss:20b`), Hybrid RAG v4, Training Studio, bulk ZIP/file parsing, EN/BM/Manglish voice |
 | **Frontend & Product Craft** | `impeccable-design`, `design-taste-frontend`, `build-dashboard`, `data-visualization`, `live-task-tracker-architect`, `document-export-studio`, `markdown` | Anti-AI-slop UI, charts/KPIs, Task Hub SSE, 6-format exports (`.xlsx/.docx/.pdf/.zip/.md/.txt`), markdownlint |
 | **Debugging** | `bug-hunter` | Root-cause diagnosis, race conditions, state desyncs, silent errors |
+| **Architecture Diagrams** | `archify` | Validated interactive architecture/workflow/ERD HTML diagrams from repo evidence (local-only, update-check disabled) |
 | **Department Playbooks** | `dept-finance`, `dept-hr`, `dept-it`, `dept-project`, `dept-sales` | PAC Finance, HR/PDPA, IT/Entra/DR, Project/Renovation, Commercial Leasing |
 
 ---
@@ -33,6 +34,7 @@ You are the **Master Skill Orchestrator** for **PAC · KEYRA**. Your job is to r
 - **Task Hub / Calendar / SSE**: `live-task-tracker-architect`
 - **Excel / Word / PDF / ZIP exports**: `document-export-studio`
 - **Bug / unexpected failure**: `bug-hunter`
+- **Architecture diagram / system-overview graphic**: `archify`
 - **Department-specific request**: Load matching `dept-*` skill (`dept-finance`, `dept-hr`, `dept-it`, `dept-project`, `dept-sales`).
 
 ---

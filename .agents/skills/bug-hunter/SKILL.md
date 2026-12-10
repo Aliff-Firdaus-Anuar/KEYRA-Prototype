@@ -23,9 +23,12 @@ Adopt an adversarial, evidence-driven debugging mindset: never guess, never patc
    - **Input & Boundaries**: Empty strings, unicode/Malay text, huge payloads (`413`), path traversal, `innerHTML` XSS, CSV/SQL injection.
    - **Silent Failures**: Swallowed `except Exception`, unchecked `res.ok`, missing cleanup in `finally`.
 4. **Cross-AI Verification**:
-   - After finding or fixing a tricky bug, run the independent local AI reviewer to verify no new loophole was introduced:
+   - After finding or fixing a tricky bug, re-run the independent checks (the original
+     `ai-second-opinion` script this skill referenced was never shipped in this repo —
+     see `docs/SKILL_AUDIT.md`). Substitute with the full gate:
      ```bash
-     python .agents/skills/ai-second-opinion/scripts/second_opinion.py --diff
+     python -m pytest backend/tests -q
+     python backend/app/tools/run_pentest_audit.py
      ```
 5. **Lock In Regression Tests**:
    - Add a focused test in `app/tests/` proving the exact bug fails before the fix and passes after.

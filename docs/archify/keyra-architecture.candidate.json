@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "PAC KEYRA — System Architecture",
+    "subtitle": "Glenmarie Property Operating System with offline agentic copilot · 127.0.0.1:8030",
+    "output": "docs/archify/keyra-architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Aliff-Firdaus-Anuar/KEYRA-Prototype",
+      "provider": "github",
+      "revision": "855b2519e93e21cc3e4d99f899e4b3a8813b9017"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    {
+      "id": "staff",
+      "type": "external",
+      "label": "Staff & Management",
+      "sublabel": "6 RBAC roles · browser",
+      "explanation": "Internal users (super_admin, pmo_manager, leasing_officer, maintenance_tech, finance_officer, front_desk) sign in with company accounts verified by an admin."
+    },
+    {
+      "id": "tenants",
+      "type": "external",
+      "label": "Tenants & Visitors",
+      "sublabel": "public QR portal",
+      "explanation": "Unauthenticated public portal at /portal for defect reports with photos and visitor pre-registration. The only public write surface."
+    },
+    {
+      "id": "spa",
+      "type": "frontend",
+      "label": "React SPA",
+      "sublabel": "Command · Portfolio · Operations · Intelligence",
+      "tag": "Vite + TanStack Query",
+      "sources": [{ "path": "frontend/src/App.tsx", "label": "Route map" }],
+      "explanation": "Four module groups: Command (Dashboard, BI Analytics), Portfolio & Leasing (Properties, Tenancies, Finance), Operations & Governance (Workspaces, Tasks, Maintenance, Operations Desk, Approvals, Vault), Intelligence (Copilot, Training Studio, War Room, System Ops, Admin)."
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "FastAPI :8030",
+      "sublabel": "routes → services → repositories",
+      "sources": [{ "path": "backend/app/main.py", "label": "App + lifespan" }],
+      "explanation": "One-directional layering: HTTP routes validate and enforce RBAC (zero SQL), services hold business rules, repositories own typed queries and audit logging."
+    },
+    {
+      "id": "copilot",
+      "type": "backend",
+      "label": "Agentic Copilot",
+      "sublabel": "tool router · RAG · HITL drafts",
+      "tag": "abstains when ungrounded",
+      "sources": [{ "path": "backend/app/agents/copilot.py", "label": "Copilot agent" }],
+      "explanation": "Deterministic tool router (Unit 360, KPI, lease radar, SLA, deposits) plus grounded RAG synthesis with citations. Money/legal actions stop at human approval gates; the copilot never executes them autonomously."
+    },
+    {
+      "id": "sse",
+      "type": "messagebus",
+      "label": "SSE Alert Stream",
+      "sublabel": "/api/events/stream",
+      "explanation": "Server-sent events push proactive alerts (SLA breaches, arrears, expiring leases) into the Alert Center the moment the 15-minute automation cycle recomputes them."
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "SQLite",
+      "sublabel": "30+ tables · audit log",
+      "tag": "parameterized SQL only",
+      "sources": [{ "path": "backend/app/db/schema.py", "label": "Schema + migrations" }],
+      "explanation": "Single-file SQLite on the host data root (outside the repo), secure_delete ON, additive migrations, repository abstraction kept ready for PostgreSQL migration."
+    },
+    {
+      "id": "vault",
+      "type": "database",
+      "label": "Document Vault",
+      "sublabel": "Markdown chunks · quarantine intake",
+      "sources": [{ "path": "backend/app/services/rag/rag_service.py", "label": "RAG service" }],
+      "explanation": "Admin-only intake: uploads stage in quarantine, magic bytes and ZIP safety are checked, documents convert to Markdown chunks for RAG. Private files require a fresh password step-up before preview or download."
+    },
+    {
+      "id": "localai",
+      "type": "external",
+      "label": "Local AI — Ollama + Whisper",
+      "sublabel": "localhost only · RM0 cloud",
+      "sources": [
+        { "path": "backend/app/services/rag/ollama_client.py", "label": "Ollama client" },
+        { "path": "backend/app/services/voice_service.py", "label": "Voice service" }
+      ],
+      "explanation": "All inference stays on the host: Ollama LLMs/embeddings and faster-whisper transcription. No external LLM APIs, no cloud egress — PDPA-safe by construction."
+    },
+    {
+      "id": "schedulers",
+      "type": "backend",
+      "label": "24/7 Schedulers",
+      "sublabel": "hourly backup · 15-min automation",
+      "sources": [{ "path": "backend/app/main.py", "label": "Lifespan schedulers" }],
+      "explanation": "Hourly online SQLite backups with SHA-256 verification and GFS retention, plus a 15-minute automation cycle that recomputes SLA timers, arrears aging, and lease alerts around the clock."
+    },
+    {
+      "id": "security",
+      "type": "security",
+      "label": "Security Gate",
+      "sublabel": "RBAC · CSRF · step-up · rate-limit",
+      "sources": [{ "path": "backend/app/routes/deps.py", "label": "Auth dependencies" }],
+      "explanation": "Every non-public route requires authentication plus role/department checks (anti-IDOR). CSRF tokens on state changes, login lockout, sliding-window rate limits, and password step-up for confidential files, backups, and exports."
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "On-premise host — zero cloud egress",
+      "wraps": ["api", "copilot", "sse", "db", "vault", "localai", "schedulers", "security"]
+    },
+    {
+      "kind": "security-group",
+      "label": "RBAC + confidential step-up gate",
+      "wraps": ["api", "copilot"]
+    }
+  ],
+  "connections": [
+    { "id": "staff-spa", "from": "staff", "to": "spa", "label": "HTTPS · session cookie", "variant": "emphasis" },
+    { "id": "tenant-api", "from": "tenants", "to": "api", "label": "public defect / visitor forms", "variant": "dashed" },
+    { "id": "spa-api", "from": "spa", "to": "api", "label": "REST + CSRF token", "variant": "emphasis" },
+    { "id": "spa-copilot", "from": "spa", "to": "copilot", "label": "chat · action cards · SSE tokens", "variant": "emphasis" },
+    { "id": "api-db", "from": "api", "to": "db", "label": "parameterized SQL" },
+    { "id": "copilot-db", "from": "copilot", "to": "db", "label": "deterministic tool queries" },
+    { "id": "vault-copilot", "from": "vault", "to": "copilot", "label": "grounded SOP excerpts [n]" },
+    { "id": "copilot-ai", "from": "copilot", "to": "localai", "label": "embeddings · LLM (localhost)" },
+    { "id": "api-sse", "from": "api", "to": "sse", "label": "live alert events" },
+    { "id": "sse-spa", "from": "sse", "to": "spa", "label": "alert invalidation", "variant": "dashed" },
+    { "id": "sched-db", "from": "schedulers", "to": "db", "label": "backup · SLA/arrears cycles", "variant": "dashed" },
+    { "id": "security-api", "from": "security", "to": "api", "label": "auth on every route", "variant": "security" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Four module groups, one shell",
+      "items": [
+        "Command — dashboard KPIs and BI analytics studio",
+        "Portfolio & Leasing — properties, units, tenancies, finance",
+        "Operations & Governance — tasks, SLA board, approvals, vault",
+        "Intelligence — copilot, training studio, war room, system ops"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Offline by design",
+      "items": [
+        "Ollama + Whisper run on localhost — RM0 cloud, zero data leakage",
+        "SQLite lives outside the repo with hourly SHA-256 backups",
+        "Demo data never seeds by default; modules fill with real records"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Safety invariants",
+      "items": [
+        "Admin-only uploads; confidential files need a password step-up to open",
+        "Human-in-the-loop for refunds, waivers, payouts, terminations",
+        "PII masked before any prompt; content-free audit logging"
+      ]
+    }
+  ]
+}

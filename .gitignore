@@ -58,3 +58,6 @@ desktop.ini
 .vscode/settings.json
 .idea/
 .omx/
+
+# Archify working folders (permanent artifacts live in docs/archify/)
+.archify/

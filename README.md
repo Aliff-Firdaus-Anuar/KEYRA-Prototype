@@ -2,9 +2,30 @@
 
 > **Status:** `On-Premise Internal AI Assistant · Ready for Pilot`
 
-**PAC · KEYRA Prototype** is PAC's private, on-premise AI workplace assistant with an embedded **Bilingual EN/BM Agentic Copilot**, **Offline Hybrid RAG v4**, and a complete internal operations & task hub.
+**PAC · KEYRA** is Glenmarie Property Group's private, **on-premise Property Operating System (PropOS)** with an embedded offline agentic copilot. One shell covers four module groups — **Command** (dashboard KPIs, BI analytics), **Portfolio & Leasing** (properties, units, tenancies, finance/arrears), **Operations & Governance** (task hub, maintenance SLAs, operations desk, approvals, document vault), and **Intelligence** (bilingual EN/BM copilot with grounded RAG, training studio, AI war room, security ops) — running 24/7 with hourly verified backups, a 15-minute automation cycle, and live SSE alerts.
 
-All business data, documents, SQLite (`secure_delete=ON`, WAL) storage, FTS5 + local vector search, Ollama inference, and brand assets stay **100% on-premise** (zero external cloud data leakage).
+All business data, documents, SQLite (`secure_delete=ON`, WAL) storage, FTS5 + local vector search, Ollama inference, and Whisper transcription stay **100% on-premise** (zero external cloud data leakage, RM0 cloud cost). Modules start empty — no dummy business data is seeded by default; every screen fills only with real records staff create.
+
+## System Architecture
+
+Generated and validated with the **Archify** skill (`.agents/skills/archify/`). Interactive diagram: [`docs/archify/keyra-architecture.html`](docs/archify/keyra-architecture.html) — open locally in a browser (source candidate: [`docs/archify/keyra-architecture.candidate.json`](docs/archify/keyra-architecture.candidate.json)).
+
+```mermaid
+flowchart LR
+  Staff["Staff · 6 RBAC roles"] --> SPA["React SPA — Command / Portfolio / Operations / Intelligence"]
+  Tenants["Tenants & visitors · public QR portal"] --> API
+  SPA -->|"REST + CSRF · SSE chat"| API["FastAPI :8030 — routes / services / repositories"]
+  SPA --> Copilot["Agentic Copilot — tool router · RAG · HITL drafts"]
+  Copilot -->|"tool queries"| DB[("SQLite — 30+ tables · audit log")]
+  API -->|"parameterized SQL"| DB
+  Vault["Document Vault — quarantine to Markdown chunks"] --> Copilot
+  Copilot -->|"localhost only"| AI["Ollama + Whisper — RM0 cloud"]
+  Sched["24/7 schedulers — hourly backup · 15-min automation"] --> DB
+  Sched -.->|"SSE alerts"| SPA
+  Gate["Security gate — RBAC · CSRF · step-up · rate limits"] --> API
+```
+
+Layering is strictly one-directional (`routes → services → repositories → db`); the copilot proposes and humans approve every money/legal action.
 
 ---
 
