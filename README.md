@@ -1,10 +1,10 @@
-# KEYRA V3 — Glenmarie Property Operating System (PropOS)
+# PAC · KEYRA Prototype
 
-> **Status:** `Phases 1–4 Complete · Architectural Luxury v3 UI & Local AI PropOS Ready`
+> **Status:** `On-Premise Internal AI Assistant · Ready for Pilot`
 
-**KEYRA V3** evolves Glenmarie Property Group's private local AI assistant into a **complete, on-premise Property Management Operating System** with an embedded **Level 2/3 Bilingual EN/BM Agentic Copilot**, **Hybrid RAG v3**, and an **Architectural Luxury v3** executive interface.
+**PAC · KEYRA Prototype** is PAC's private, on-premise AI workplace assistant with an embedded **Bilingual EN/BM Agentic Copilot**, **Offline Hybrid RAG v4**, and a complete internal operations & task hub.
 
-All business data, documents, SQLite (`secure_delete=ON`, WAL) storage, FTS5 + local vector search, Ollama inference, and brand assets stay **100% on-premise** (`RM 0/month` cloud AI cost, zero external data leakage).
+All business data, documents, SQLite (`secure_delete=ON`, WAL) storage, FTS5 + local vector search, Ollama inference, and brand assets stay **100% on-premise** (zero external cloud data leakage).
 
 ---
 
@@ -12,7 +12,7 @@ All business data, documents, SQLite (`secure_delete=ON`, WAL) storage, FTS5 + l
 
 ```powershell
 # 1. Start backend API + built React SPA on http://127.0.0.1:8030
-.\START_KEYRA_V3.bat
+.\START_KEYRA_PROTOTYPE.bat
 ```
 
 Or run backend & frontend manually:
