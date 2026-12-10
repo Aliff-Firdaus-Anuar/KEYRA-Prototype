@@ -1,4 +1,9 @@
-"""Idempotent synthetic Glenmarie demo data seeder for local development & smoke testing."""
+"""Idempotent synthetic Glenmarie demo data seeder — TEST/LOCAL-EVALUATION ONLY.
+
+Never invoked on a normal deployed host: app startup seeds demo business data only when
+KEYRA_AUTO_SEED=1 is set explicitly (pytest fixtures do this). Production and default
+demo boots start with no business data; staff create real records through the UI/APIs.
+"""
 from __future__ import annotations
 
 import json

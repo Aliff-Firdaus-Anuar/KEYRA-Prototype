@@ -397,7 +397,7 @@ export function WorkspacesPage() {
                       type="text"
                       value={postTitle}
                       onChange={(e) => setPostTitle(e.target.value)}
-                      placeholder="Headline (e.g. Q4 Arrears Escalation Review for Tower A)"
+                      placeholder="Headline (e.g. Monthly Arrears Escalation Review)"
                       required
                     />
                     <textarea

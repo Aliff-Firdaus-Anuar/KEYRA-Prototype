@@ -18,15 +18,20 @@ All business data, documents, SQLite (`secure_delete=ON`, WAL) storage, FTS5 + l
 Or run backend & frontend manually:
 
 ```powershell
-# Backend (FastAPI on :8030 with auto-seeded demo data)
-$env:KEYRA_AUTO_SEED="1"
+# Backend (FastAPI on :8030 — starts clean with NO demo business data; primary admin only)
+$env:KEYRA_AUTO_SEED="0"
 python -m uvicorn main:app --app-dir backend\app --host 127.0.0.1 --port 8030
 
 # Frontend build (production bundle served automatically by FastAPI)
 cd frontend; npm install; npm run build
 ```
 
-### Demo Staff Accounts (`Glenmarie#2026`)
+> **No dummy data by default.** Command, Portfolio & Leasing, Operations & Governance, and Intelligence all start empty and fill only with records staff create. The synthetic evaluation dataset is seeded **only** when `KEYRA_AUTO_SEED=1` is set explicitly (used by the pytest suite on throwaway databases).
+
+### Primary Admin (clean boot)
+- `aliff.firdaus@glenmarieproperties.com` (`super_admin`, password `Admin@12345` — change it immediately after first sign-in)
+
+### Demo Staff Accounts (`Glenmarie#2026`) — only exist when `KEYRA_AUTO_SEED=1`
 - `admin@glenmarieproperties.com` (`super_admin`)
 - `pmo@glenmarieproperties.com` (`pmo_manager`)
 - `leasing@glenmarieproperties.com` (`leasing_officer`)

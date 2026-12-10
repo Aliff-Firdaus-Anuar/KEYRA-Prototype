@@ -74,9 +74,9 @@ const STARTER_CARDS: Array<{
 }> = [
   {
     mode: "auto",
-    title: "Unit A-08-02 Deposit & Arrears",
-    hint: "Check held deposits & arrears",
-    prompt: "Unit A-08-02 deposit refund & arrears",
+    title: "Unit Deposit & Arrears Check",
+    hint: "Type a unit code to check held deposits",
+    prompt: "How is a unit deposit refund calculated after deducting arrears?",
   },
   {
     mode: "data_tools",
@@ -100,7 +100,7 @@ const STARTER_CARDS: Array<{
     mode: "data_tools",
     title: "Draft Maintenance Task",
     hint: "Create a Task Hub card via /task",
-    prompt: "/task Inspect Tower A chiller SLA #maintenance !high @tomorrow",
+    prompt: "/task Inspect chiller plant SLA #maintenance !high @tomorrow",
   },
   {
     mode: "sop_only",

@@ -86,8 +86,11 @@ async def lifespan(_: FastAPI):
     _enforce_strict_startup(_preflight(force=True))
     if config.is_production_mode():
         bootstrap_production.bootstrap_production()
-    elif os.environ.get("KEYRA_AUTO_SEED", "1") == "1":
-        seed_demo.seed_if_empty()
+    else:
+        # Demo/local mode: the primary admin always bootstraps so a clean DB is sign-in ready.
+        # Demo business data is seeded ONLY on explicit opt-in (KEYRA_AUTO_SEED=1: tests/local evaluation).
+        if os.environ.get("KEYRA_AUTO_SEED", "0").strip() == "1":
+            seed_demo.seed_if_empty()
         seed_demo.ensure_primary_admin()
         seed_demo.ensure_test_user()
     backup_service.start_hourly_scheduler()

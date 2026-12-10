@@ -22,7 +22,7 @@ interface VisitorReceipt {
 export function TenantPortalPage() {
   const { unitCode: routeUnit } = useParams<{ unitCode?: string }>();
   const [tab, setTab] = useState<"defect" | "visitor">("defect");
-  const [unitCode, setUnitCode] = useState((routeUnit || "A-08-02").toUpperCase());
+  const [unitCode, setUnitCode] = useState((routeUnit || "").toUpperCase());
 
   // Defect state
   const [category, setCategory] = useState("plumbing");
@@ -169,7 +169,7 @@ export function TenantPortalPage() {
               className="input mono"
               value={unitCode}
               onChange={(e) => setUnitCode(e.target.value.toUpperCase())}
-              placeholder="e.g. A-08-02"
+              placeholder="Unit code from your tenancy agreement"
               required
             />
           </div>

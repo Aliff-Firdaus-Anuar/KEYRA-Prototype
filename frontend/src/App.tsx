@@ -23,6 +23,7 @@ const WarRoomPage = lazy(() => import("./features/warroom/WarRoomPage").then((m)
 const TrainingStudioPage = lazy(() => import("./features/training/TrainingStudioPage").then((m) => ({ default: m.TrainingStudioPage })));
 const TasksPage = lazy(() => import("./features/tasks/TasksPage").then((m) => ({ default: m.TasksPage })));
 const ProfilePage = lazy(() => import("./features/profile/ProfilePage").then((m) => ({ default: m.ProfilePage })));
+const TenantPortalPage = lazy(() => import("./features/portal/TenantPortalPage").then((m) => ({ default: m.TenantPortalPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -92,6 +93,16 @@ function AppRoutes() {
       <Route path="/intro" element={<IntroPage />} />
       <Route path="/launch" element={<Navigate to="/copilot" replace />} />
       <Route path="/login" element={<LoginPage />} />
+
+      {/* Public tenant QR portal: defect reports + visitor pre-registration (no staff login) */}
+      <Route
+        path="/portal/:unitCode?"
+        element={
+          <Suspense fallback={<div style={{ padding: "2rem", color: "var(--muted)" }}>Loading tenant portal...</div>}>
+            <TenantPortalPage />
+          </Suspense>
+        }
+      />
 
       {/* Protected Operational Workspaces */}
       <Route path="/dashboard" element={<ProtectedApp><DashboardPage /></ProtectedApp>} />
