@@ -635,7 +635,7 @@ export function VaultPage() {
               <div>
                 <h2 style={{ margin: 0, fontSize: "1rem" }}>Private Documents (Admin Permission Required)</h2>
                 <span className="kpi-sub">
-                  Private files stay hidden from your Vault and Copilot RAG until a Super Admin approves your access request.
+                  Private files stay hidden from your Vault and Copilot RAG until an Admin approves your access request.
                 </span>
               </div>
             </div>

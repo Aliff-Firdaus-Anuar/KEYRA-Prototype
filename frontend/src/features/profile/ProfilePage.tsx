@@ -102,7 +102,7 @@ export function ProfilePage() {
     <div>
       <div className="page-header">
         <div>
-          <div className="page-kicker">Glenmarie Corporate Directory · Auto-Detected Profile & Log</div>
+          <div className="page-kicker">PAC Corporate Directory · Auto-Detected Profile & Log</div>
           <h1 className="page-title">Staff Identity & Activity Profile</h1>
           <p className="page-subtitle">
             Verified @glenmarieproperties.com position, office location, Outlook/Teams sync readiness, and your personal

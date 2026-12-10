@@ -129,7 +129,7 @@ export function AdminPage() {
     const emailInput = appointEmail.trim();
     if (!emailInput) return;
     setAdminMsg("");
-    await runWithStepUp(`Appoint Super Admin (${emailInput})`, async () => {
+    await runWithStepUp(`Appoint Admin (${emailInput})`, async () => {
       const res = await apiFetch<{ user: User; created: boolean }>("/api/admin/appoint-admin", {
         method: "POST",
         body: JSON.stringify({
@@ -152,7 +152,7 @@ export function AdminPage() {
 
   async function promoteRowToAdmin(target: User) {
     setAdminMsg("");
-    await runWithStepUp(`Appoint ${target.email} as Super Admin`, async () => {
+    await runWithStepUp(`Appoint ${target.email} as Admin`, async () => {
       const res = await apiFetch<{ user: User }>("/api/admin/appoint-admin", {
         method: "POST",
         body: JSON.stringify({

@@ -140,7 +140,7 @@ export function WarRoomPage() {
     try {
       const res = await apiFetch<{ dispatch: { status_note: string } }>("/api/war-room/telegram/test", {
         method: "POST",
-        body: JSON.stringify({ message: "Admin verification ping from KEYRA V3 War Room (IC 900101-14-5566 redacted)." }),
+        body: JSON.stringify({ message: "Admin verification ping from PAC · KEYRA War Room (IC 900101-14-5566 redacted)." }),
       });
       setNotice(res.dispatch.status_note);
       await qc.invalidateQueries({ queryKey: ["war-room-telegram"] });
