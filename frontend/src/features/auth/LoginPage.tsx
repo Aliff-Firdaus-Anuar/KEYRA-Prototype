@@ -175,7 +175,7 @@ export function LoginPage() {
         <section className="auth-showcase">
           <div>
             <Link to="/intro" className="btn btn-sm btn-ghost" style={{ paddingLeft: 0 }}>
-              <ArrowLeft size={14} /> Back to KEYRA Animated Showcase
+              <ArrowLeft size={14} /> Back to Home
             </Link>
           </div>
           <img
@@ -185,11 +185,11 @@ export function LoginPage() {
           />
           <div>
             <div className="page-kicker">PAC · KEYRA</div>
-            <h1 className="auth-headline">Property Intelligence, Crafted for PAC.</h1>
+            <h1 className="auth-headline">Welcome to PAC · KEYRA.</h1>
           </div>
           <p className="auth-lede">
-            An on-premise operational cockpit uniting commercial & residential leasing, escrow deposit ledgers,
-            weekend-aware SLA dispatch, and a grounded EN/BM AI Copilot.
+            Your private PAC workplace assistant for finding company policies, checking live unit updates, and organizing
+            daily team tasks — all inside our own office network.
           </p>
 
           <div className="auth-robot-stage">
@@ -198,17 +198,17 @@ export function LoginPage() {
               <span className="brand-eyebrow">KEYRA Assistant</span>
               <strong style={{ fontSize: "1.02rem", color: "var(--text-strong)" }}>
                 {mode === "signup"
-                  ? "Request PAC Staff Access"
+                  ? "New to KEYRA?"
                   : detectedStaff
                     ? `Welcome back, ${detectedStaff.name}`
-                    : "Ready to assist, PAC Team"}
+                    : "Ready when you are, PAC Team"}
               </strong>
               <span style={{ fontSize: "0.85rem", color: "var(--muted)", lineHeight: 1.5 }}>
                 {mode === "signup"
-                  ? "Enter your @glenmarieproperties.com username and full name. Admin will verify and activate your department role."
+                  ? "Fill in your full name, company username, and a strong password. Once submitted, an Admin will verify and activate your account."
                   : detectedStaff
                     ? `Detected ${detectedStaff.job_title || "PAC Staff"} · ${detectedStaff.office_location || "PAC HQ"}.`
-                    : "Type your @glenmarieproperties.com username on the right to verify your position and enter your workspace."}
+                    : "Enter your company username on the right to jump straight into your workspace."}
               </span>
             </div>
           </div>
@@ -216,15 +216,15 @@ export function LoginPage() {
           <div className="auth-pillars">
             <div className="auth-pillar">
               <span className="auth-pillar-tag">01</span>
-              <span>Server-Computed Escrow Deposits, 90-Day Expiry Radar & Arrears Aging</span>
+              <span>Instant answers from approved PAC policies &amp; handbooks</span>
             </div>
             <div className="auth-pillar">
               <span className="auth-pillar-tag">02</span>
-              <span>Human-in-the-Loop Financial Approvals with Step-Up Re-Authentication</span>
+              <span>Live unit, tenancy &amp; team task tracking in one workspace</span>
             </div>
             <div className="auth-pillar">
               <span className="auth-pillar-tag">03</span>
-              <span>Bilingual EN/BM Hybrid RAG v3 with Strict RBAC Chunk Isolation</span>
+              <span>100% private inside PAC — English &amp; Bahasa Melayu ready</span>
             </div>
           </div>
         </section>
@@ -232,10 +232,15 @@ export function LoginPage() {
         <section className="auth-card" aria-label="Staff Authentication">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
             <div>
-              <div className="brand-eyebrow">Staff Workspace</div>
+              <div className="brand-eyebrow">PAC Staff Access</div>
               <h2 className="modal-title" style={{ marginTop: "0.2rem" }}>
-                {mode === "signin" ? "Sign In to Operations" : "Request Staff Access"}
+                {mode === "signin" ? "Welcome Back" : "Request Staff Access"}
               </h2>
+              <p style={{ margin: "0.25rem 0 0", fontSize: "0.82rem", color: "var(--muted)" }}>
+                {mode === "signin"
+                  ? "Sign in with your company username and password to continue."
+                  : "Submit your details below. An Admin will approve your access shortly."}
+              </p>
             </div>
             <img src="/brand/keyra-small.webp" alt="KEYRA Mascot" className="auth-card-mascot" />
           </div>
@@ -428,7 +433,7 @@ export function LoginPage() {
 
             <button type="submit" className="btn btn-primary" disabled={busy}>
               <Lock size={14} aria-hidden="true" />
-              {busy ? "Verifying..." : mode === "signin" ? "Sign In to Workspace" : "Submit Access Request"}
+              {busy ? "Verifying..." : mode === "signin" ? "Sign In" : "Submit Access Request"}
             </button>
 
             {ssoStatus?.configured ? (
@@ -448,7 +453,7 @@ export function LoginPage() {
                   paddingTop: "0.15rem",
                 }}
               >
-                Microsoft 365 Entra SSO ready — awaiting IT App Registration
+                Private PAC sign-in · Microsoft 365 SSO available when enabled by IT
               </div>
             )}
           </form>
