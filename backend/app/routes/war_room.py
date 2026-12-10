@@ -21,10 +21,6 @@ class MissionDecisionIn(BaseModel):
     note: str = Field(default="", max_length=1000)
 
 
-class TelegramTestIn(BaseModel):
-    message: str = Field(default="KEYRA V3 24h Security & Ops test ping.", min_length=3, max_length=500)
-
-
 @router.get("/diagnostics")
 def get_diagnostics(_: dict = Depends(require_roles(*_WAR_ROOM_ROLES))) -> dict:
     return war_room_service.get_live_diagnostics()
@@ -62,11 +58,3 @@ def decide_mission(
 @router.get("/telegram")
 def list_telegram(_: dict = Depends(require_roles(*_WAR_ROOM_ROLES))) -> dict:
     return telegram_service.list_dispatches()
-
-
-@router.post("/telegram/test")
-def send_telegram_test(
-    payload: TelegramTestIn,
-    _: dict = Depends(require_roles("super_admin")),
-) -> dict:
-    return {"dispatch": telegram_service.notify_admins("manual_test", "info", payload.message)}

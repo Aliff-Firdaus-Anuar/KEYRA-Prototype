@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Bot, CheckCircle2, RefreshCw, Send, ShieldAlert, XCircle } from "lucide-react";
+import { Activity, Bot, CheckCircle2, RefreshCw, ShieldAlert, XCircle } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
-import { useAuth } from "../auth/AuthContext";
 
 interface DiagnosticProbe {
   specialist_role: string;
@@ -55,9 +54,7 @@ interface TelegramFeed {
 }
 
 export function WarRoomPage() {
-  const { user } = useAuth();
   const qc = useQueryClient();
-  const isSuper = user?.role === "super_admin";
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [title, setTitle] = useState("");
@@ -134,21 +131,6 @@ export function WarRoomPage() {
     }
   }
 
-  async function sendTelegramTest() {
-    setNotice("");
-    setError("");
-    try {
-      const res = await apiFetch<{ dispatch: { status_note: string } }>("/api/war-room/telegram/test", {
-        method: "POST",
-        body: JSON.stringify({ message: "Admin verification ping from PAC · KEYRA War Room (IC 900101-14-5566 redacted)." }),
-      });
-      setNotice(res.dispatch.status_note);
-      await qc.invalidateQueries({ queryKey: ["war-room-telegram"] });
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Telegram test dispatch failed.");
-    }
-  }
-
   const activeMission = detailQ.data?.mission;
   const messages = detailQ.data?.messages ?? [];
   const diag = diagQ.data;
@@ -164,18 +146,13 @@ export function WarRoomPage() {
     <div>
       <div className="page-header">
         <div>
-          <div className="page-kicker">6-Specialist AI Engineering Team · HITL Gate & Telegram Dispatch</div>
+          <div className="page-kicker">6-Specialist AI Engineering Team · HITL Gate</div>
           <h1 className="page-title">AI Engineering War Room</h1>
           <p className="page-subtitle">
             Assign work to KEYRA&apos;s Solution Architect, Developer, AI Engineer, QA Tester, Debugger, and
             Cybersecurity Auditor on one page with mandatory Admin sign-off.
           </p>
         </div>
-        {isSuper && (
-          <button type="button" className="btn btn-secondary" onClick={sendTelegramTest}>
-            <Send size={14} /> Test Telegram Admin Feed
-          </button>
-        )}
       </div>
 
       {notice && (

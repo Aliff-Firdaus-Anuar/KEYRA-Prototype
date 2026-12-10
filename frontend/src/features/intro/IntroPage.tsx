@@ -161,9 +161,6 @@ export function IntroPage() {
             >
               {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
             </button>
-            <Link to={user ? "/dashboard" : "/login"} className="btn btn-secondary">
-              {user ? "Dashboard" : "Staff Sign In"}
-            </Link>
           </div>
         </div>
       </header>
@@ -215,13 +212,6 @@ export function IntroPage() {
                   <ArrowRight size={17} />
                 </span>
               </button>
-
-              <div className="intro-secondary-links">
-                <Link to={user ? "/copilot" : "/login?next=/copilot"} className="intro-text-link">
-                  <MessageSquare size={14} />
-                  <span>Open Copilot Chat</span>
-                </Link>
-              </div>
             </div>
           </div>
 
