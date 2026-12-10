@@ -44,7 +44,7 @@ def _setup_sheet_banner(ws, title: str, subtitle: str, headers: list[str], width
     ws.row_dimensions[1].height = 28
 
     c2 = ws["A2"]
-    c2.value = f"{subtitle} | Generated {datetime.now().strftime('%Y-%m-%d %H:%M')}"
+    c2.value = f"{subtitle} | Generated {datetime.now().strftime('%d/%m/%Y %H:%M')}"
     c2.data_type = "s"
     c2.fill = _NAVY_FILL
     c2.font = _SUB_FONT

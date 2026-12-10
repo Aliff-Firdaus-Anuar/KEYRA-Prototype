@@ -21,6 +21,41 @@ class PostIn(BaseModel):
     body: str = Field(default="", max_length=2500)
 
 
+class CreateWorkspaceIn(BaseModel):
+    name: str = Field(min_length=3, max_length=120)
+    department_code: str = Field(min_length=1, max_length=32)
+    description: str = Field(default="", max_length=500)
+    visibility: str = Field(default="department", pattern="^(department|open)$")
+
+
+@router.get("/department-options")
+def department_options(actor: dict = Depends(require_user)) -> dict:
+    return {"departments": workspaces_service.department_options()}
+
+
+@router.get("/colleagues")
+def list_colleagues(q: str = "", actor: dict = Depends(require_user)) -> dict:
+    return {"colleagues": workspaces_service.list_colleagues(actor, q)}
+
+
+@router.post("", status_code=201)
+def create_workspace(
+    payload: CreateWorkspaceIn,
+    request: Request,
+    actor: dict = Depends(require_user),
+) -> dict:
+    return {
+        "workspace": workspaces_service.create_workspace(
+            payload.name,
+            payload.department_code,
+            payload.description,
+            payload.visibility,
+            actor,
+            ip=client_ip(request),
+        )
+    }
+
+
 @router.get("")
 def list_workspaces(actor: dict = Depends(require_user)) -> dict:
     return {"workspaces": workspaces_service.list_workspaces_for_actor(actor)}

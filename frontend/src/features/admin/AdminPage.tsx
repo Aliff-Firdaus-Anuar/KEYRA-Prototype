@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, UserPlus } from "lucide-react";
-import { apiFetch, ApiError } from "../../api/client";
+import { apiFetch, ApiError, formatDateTimeDMY } from "../../api/client";
 import type { AuditEvent, BackupEntry, Role, User } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -432,7 +432,7 @@ export function AdminPage() {
                     <tr key={b.filename}>
                       <td className="mono">{b.filename}</td>
                       <td className="tabular">{(b.zip_size_bytes / 1024).toFixed(1)} KB</td>
-                      <td className="tabular">{new Date(b.created_at * 1000).toLocaleString()}</td>
+                      <td className="tabular">{formatDateTimeDMY(b.created_at)}</td>
                       <td>
                         <button type="button" className="btn btn-sm" onClick={() => void verifyBackup(b.filename)}>
                           Verify SHA-256
@@ -460,7 +460,7 @@ export function AdminPage() {
               <tbody>
                 {auditQ.data?.events.map((ev) => (
                   <tr key={ev.id}>
-                    <td className="tabular">{new Date(ev.ts * 1000).toLocaleString()}</td>
+                    <td className="tabular">{formatDateTimeDMY(ev.ts)}</td>
                     <td className="mono">{ev.actor_email || "—"}</td>
                     <td className="mono">{ev.action}</td>
                     <td className="mono">{ev.resource_type} {ev.resource_id}</td>

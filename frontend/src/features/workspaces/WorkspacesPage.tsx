@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { FolderOpen, Send, Share2, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
-import { apiFetch, ApiError } from "../../api/client";
+import { FolderOpen, Plus, Send, Share2, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
+import { apiFetch, ApiError, formatDateTimeDMY } from "../../api/client";
 import { useAuth } from "../auth/AuthContext";
 
 interface WorkspaceSummary {
@@ -50,6 +50,34 @@ interface WorkspaceDetailResponse {
   vault_doc_count: number;
 }
 
+interface Colleague {
+  id: number;
+  email: string;
+  name: string;
+  role: string;
+  department: string;
+  job_title: string | null;
+}
+
+interface DepartmentOption {
+  code: string;
+  label: string;
+}
+
+const FALLBACK_DEPARTMENTS: DepartmentOption[] = [
+  { code: "general", label: "General" },
+  { code: "management", label: "Management" },
+  { code: "pmo", label: "PMO" },
+  { code: "leasing", label: "Leasing" },
+  { code: "maintenance", label: "Maintenance" },
+  { code: "finance", label: "Finance" },
+  { code: "front_desk", label: "Front Desk" },
+  { code: "hr", label: "Human Resources" },
+  { code: "sales", label: "Sales" },
+  { code: "it", label: "Information Technology" },
+  { code: "project", label: "Project" },
+];
+
 export function WorkspacesPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -63,11 +91,33 @@ export function WorkspacesPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [newWsName, setNewWsName] = useState("");
+  const [newWsDept, setNewWsDept] = useState("");
+  const [newWsDesc, setNewWsDesc] = useState("");
+  const [newWsVisibility, setNewWsVisibility] = useState<"department" | "open">("department");
 
   const listQ = useQuery({
     queryKey: ["workspaces-list"],
     queryFn: () => apiFetch<{ workspaces: WorkspaceSummary[] }>("/api/workspaces"),
   });
+
+  const deptOptionsQ = useQuery({
+    queryKey: ["workspace-department-options"],
+    queryFn: () => apiFetch<{ departments: DepartmentOption[] }>("/api/workspaces/department-options"),
+  });
+  const deptOptions = deptOptionsQ.data?.departments?.length ? deptOptionsQ.data.departments : FALLBACK_DEPARTMENTS;
+  const effectiveDept = deptOptions.some((d) => d.code === newWsDept)
+    ? newWsDept
+    : deptOptions.some((d) => d.code === (user?.department ?? ""))
+      ? (user?.department as string)
+      : (deptOptions[0]?.code ?? "general");
+
+  const colleaguesQ = useQuery({
+    queryKey: ["workspace-colleagues"],
+    queryFn: () => apiFetch<{ colleagues: Colleague[] }>("/api/workspaces/colleagues"),
+    enabled: Boolean(user),
+  });
+  const colleagues = colleaguesQ.data?.colleagues ?? [];
 
   const workspaces = listQ.data?.workspaces ?? [];
   const activeId = selectedId ?? workspaces[0]?.id ?? null;
@@ -77,6 +127,34 @@ export function WorkspacesPage() {
     queryFn: () => apiFetch<WorkspaceDetailResponse>(`/api/workspaces/${activeId}`),
     enabled: activeId !== null,
   });
+
+  async function handleCreateWorkspace(e: FormEvent) {
+    e.preventDefault();
+    if (!newWsName.trim()) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await apiFetch<{ workspace: WorkspaceSummary }>("/api/workspaces", {
+        method: "POST",
+        body: JSON.stringify({
+          name: newWsName.trim(),
+          department_code: effectiveDept,
+          description: newWsDesc.trim(),
+          visibility: newWsVisibility,
+        }),
+      });
+      setSelectedId(res.workspace.id);
+      setNewWsName("");
+      setNewWsDesc("");
+      setNotice(`Workspace “${res.workspace.name}” created — your department can access it now.`);
+      await qc.invalidateQueries({ queryKey: ["workspaces-list"] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to create workspace.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleInvite(e: FormEvent) {
     e.preventDefault();
@@ -215,6 +293,56 @@ export function WorkspacesPage() {
               );
             })}
           </div>
+
+          <div style={{ borderTop: "1px solid var(--border)", marginTop: "1rem", paddingTop: "0.85rem" }}>
+            <div className="kpi-label" style={{ marginBottom: "0.6rem" }}>
+              Create Your Workspace
+            </div>
+            <form onSubmit={handleCreateWorkspace} style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+              <label className="field" style={{ margin: 0 }}>
+                <span className="field-label">Workspace Name</span>
+                <input
+                  type="text"
+                  value={newWsName}
+                  onChange={(e) => setNewWsName(e.target.value)}
+                  required
+                  maxLength={120}
+                />
+              </label>
+              <label className="field" style={{ margin: 0 }}>
+                <span className="field-label">Department</span>
+                <select value={effectiveDept} onChange={(e) => setNewWsDept(e.target.value)}>
+                  {deptOptions.map((d) => (
+                    <option key={d.code} value={d.code}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field" style={{ margin: 0 }}>
+                <span className="field-label">Who can access</span>
+                <select
+                  value={newWsVisibility}
+                  onChange={(e) => setNewWsVisibility(e.target.value as "department" | "open")}
+                >
+                  <option value="department">My department only</option>
+                  <option value="open">All staff (open)</option>
+                </select>
+              </label>
+              <label className="field" style={{ margin: 0 }}>
+                <span className="field-label">Purpose</span>
+                <textarea
+                  value={newWsDesc}
+                  onChange={(e) => setNewWsDesc(e.target.value)}
+                  rows={2}
+                  maxLength={500}
+                />
+              </label>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                <Plus size={15} /> Create Workspace
+              </button>
+            </form>
+          </div>
         </aside>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
@@ -260,46 +388,22 @@ export function WorkspacesPage() {
                     }}
                   >
                     <label className="field" style={{ margin: 0 }}>
-                      <span className="field-label">PAC Colleague Username</span>
-                      <div
-                        style={{
-                          display: "flex",
-                          borderRadius: "var(--radius-sm)",
-                          border: "1px solid var(--border-strong)",
-                          background: "var(--surface-solid)",
-                          overflow: "hidden",
-                        }}
-                      >
-                        <input
-                          type="text"
-                          value={inviteUser}
-                          onChange={(e) => setInviteUser(e.target.value.replace(/@glenmarieproperties\.com$/i, ""))}
-                          placeholder="e.g. finance or maint"
-                          required
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            border: 0,
-                            background: "transparent",
-                            padding: "0.52rem 0.68rem",
-                            outline: "none",
-                          }}
-                        />
-                        <span
-                          className="mono"
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            padding: "0 0.6rem",
-                            fontSize: "0.74rem",
-                            color: "var(--primary)",
-                            background: "var(--surface-2)",
-                            borderLeft: "1px solid var(--border)",
-                          }}
-                        >
-                          @glenmarieproperties.com
-                        </span>
-                      </div>
+                      <span className="field-label">Colleague</span>
+                      <input
+                        type="text"
+                        list="workspace-colleagues"
+                        value={inviteUser}
+                        onChange={(e) => setInviteUser(e.target.value.replace(/@glenmarieproperties\.com$/i, ""))}
+                        required
+                      />
+                      <datalist id="workspace-colleagues">
+                        {colleagues.map((c) => (
+                          <option key={c.id} value={c.email.replace(/@glenmarieproperties\.com$/i, "")}>
+                            {c.name} · {c.department}
+                            {c.job_title ? ` · ${c.job_title}` : ""}
+                          </option>
+                        ))}
+                      </datalist>
                     </label>
 
                     <label className="field" style={{ margin: 0 }}>
@@ -431,8 +535,8 @@ export function WorkspacesPage() {
                           <span className="badge badge-warn">{p.kind}</span>
                           <strong>{p.title}</strong>
                         </div>
-                        <span className="mono" style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
-                          {new Date(p.created_at * 1000).toLocaleString()}
+                        <span className="mono tabular" style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
+                          {formatDateTimeDMY(p.created_at)}
                         </span>
                       </div>
                       {p.body && <p style={{ margin: "0.3rem 0", fontSize: "0.88rem" }}>{p.body}</p>}

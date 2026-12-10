@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, X } from "lucide-react";
-import { apiFetch, ApiError, formatRM } from "../../api/client";
+import { apiFetch, ApiError, formatRM, formatDateDMY } from "../../api/client";
 import type { DashboardSummary, Invoice, Unit } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { ProportionalBar } from "../../components/DataViz";
@@ -253,7 +253,7 @@ export function FinancePage() {
                       <td className="mono">{inv.property_code} · {inv.unit_code}</td>
                       <td>{inv.tenant_company || inv.tenant_name || "—"}</td>
                       <td style={{ textTransform: "capitalize" }}>{inv.charge_type.replace("_", " ")}</td>
-                      <td className="tabular">{inv.due_date}</td>
+                      <td className="tabular">{formatDateDMY(inv.due_date)}</td>
                       <td className="tabular">{formatRM(inv.total_rm)}</td>
                       <td className="tabular">{formatRM(inv.paid_rm)}</td>
                       <td className="tabular" style={{ fontWeight: 600 }}>{formatRM(inv.balance_rm ?? 0)}</td>
@@ -301,7 +301,7 @@ export function FinancePage() {
                     <td className="mono">{inv.invoice_no}</td>
                     <td className="mono">{inv.property_code} · {inv.unit_code}</td>
                     <td>{inv.tenant_company || inv.tenant_name || "—"}</td>
-                    <td className="tabular">{inv.due_date}</td>
+                    <td className="tabular">{formatDateDMY(inv.due_date)}</td>
                     <td className="tabular">{inv.days_overdue}d</td>
                     <td>
                       <span className={`badge ${(inv.days_overdue ?? 0) > 60 ? "badge-danger" : "badge-warn"}`}>

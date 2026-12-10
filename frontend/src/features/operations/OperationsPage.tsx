@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Plus, X } from "lucide-react";
-import { apiFetch, ApiError, formatRM } from "../../api/client";
+import { apiFetch, ApiError, formatRM, formatDateDMY } from "../../api/client";
 import type { Facility, FacilityBooking, ParkingPass, Property, RenovationPermit, Unit } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -271,7 +271,7 @@ export function OperationsPage() {
                         <div style={{ fontWeight: 500 }}>{p.contractor_name}</div>
                         <div style={{ fontSize: 11, color: "var(--muted)" }}>{p.scope_summary}</div>
                       </td>
-                      <td className="tabular">{p.start_date} → {p.end_date}</td>
+                      <td className="tabular">{formatDateDMY(p.start_date)} → {formatDateDMY(p.end_date)}</td>
                       <td className="tabular">
                         {formatRM(p.deposit_rm)} / {formatRM(p.admin_fee_rm)} /{" "}
                         <span style={{ color: p.penalty_rm > 0 ? "var(--danger)" : "var(--muted)" }}>
@@ -372,7 +372,7 @@ export function OperationsPage() {
                       <td className="mono">{v.property_code} · {v.unit_code}</td>
                       <td>{v.visitor_name}</td>
                       <td className="mono">{v.vehicle_plate || "—"}</td>
-                      <td className="tabular">{v.visit_date}</td>
+                      <td className="tabular">{formatDateDMY(v.visit_date)}</td>
                       <td style={{ textTransform: "capitalize" }}>{v.purpose}</td>
                       <td><StatusBadge status={v.status} /></td>
                       <td>

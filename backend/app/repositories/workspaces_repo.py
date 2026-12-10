@@ -91,6 +91,55 @@ def get_workspace(workspace_id: int) -> dict | None:
     return dict(row) if row else None
 
 
+def get_workspace_by_slug_in(con: sqlite3.Connection, slug: str) -> dict | None:
+    row = con.execute("SELECT * FROM workspaces WHERE slug = ?", (slug,)).fetchone()
+    return dict(row) if row else None
+
+
+def create_workspace(
+    con: sqlite3.Connection,
+    *,
+    slug: str,
+    name: str,
+    department_code: str,
+    description: str,
+    skill_slug: str,
+    visibility: str,
+) -> int:
+    cur = con.execute(
+        """
+        INSERT INTO workspaces(slug, name, department_code, description, skill_slug, visibility, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (slug, name, department_code, description, skill_slug, visibility, time.time()),
+    )
+    return int(cur.lastrowid)
+
+
+def search_colleagues(query: str, *, exclude_user_id: int, limit: int = 100) -> list[dict]:
+    safe_limit = max(1, min(int(limit), 200))
+    clauses = ["status = 'active'", "id != ?"]
+    params: list = [exclude_user_id]
+    cleaned = (query or "").strip()
+    if cleaned:
+        like = f"%{cleaned}%"
+        clauses.append("(lower(name) LIKE lower(?) OR lower(email) LIKE lower(?) OR lower(department) LIKE lower(?) OR lower(job_title) LIKE lower(?))")
+        params.extend([like, like, like, like])
+    where = "WHERE " + " AND ".join(clauses)
+    with session() as con:
+        rows = con.execute(
+            f"""
+            SELECT id, email, name, role, department, job_title
+            FROM users
+            {where}
+            ORDER BY name ASC
+            LIMIT ?
+            """,
+            [*params, safe_limit],
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def get_membership(workspace_id: int, user_id: int) -> dict | None:
     with session() as con:
         row = con.execute(

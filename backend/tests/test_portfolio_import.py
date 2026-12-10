@@ -153,3 +153,50 @@ def test_admin_can_add_and_delete_property_and_unit(client: TestClient):
     assert "TEST-DEL2" not in codes
     gone = client.delete(f"/api/properties/{prop2['id']}")
     assert gone.status_code == 404
+
+
+def test_deleted_property_and_unit_vanish_from_bi_slicers(client: TestClient):
+    """Regression: delete property (units still attached) -> gone from registry AND BI slicers/drilldown."""
+    login_as(client, "pmo@glenmarieproperties.com")
+    prop = client.post("/api/properties", json={"code": "GG", "name": "gg tower"}).json()["property"]
+    unit = client.post(
+        "/api/units",
+        json={"property_id": prop["id"], "unit_code": "gg", "sqft": 500, "base_rent_rm": 1000},
+    ).json()["unit"]
+
+    login_as(client, "aliff.firdaus@glenmarieproperties.com", "Admin@12345")
+    assert client.post("/api/auth/reauth", json={"password": "Admin@12345"}).status_code == 200
+
+    # Sanity: GG:gg visible everywhere before delete
+    bi_before = client.get("/api/analytics/bi-dataset").json()
+    assert "GG" in [p["code"] for p in bi_before["slicers"]["properties"]]
+
+    # One-shot property delete (service removes attached units itself)
+    res = client.delete(f"/api/properties/{prop['id']}")
+    assert res.status_code == 200, res.text
+    assert res.json()["deleted"]["units_deleted"] >= 1
+
+    codes = [p["code"] for p in client.get("/api/properties").json()["properties"]]
+    assert "GG" not in codes
+    assert client.get(f"/api/units/{unit['id']}").status_code == 404
+
+    bi = client.get("/api/analytics/bi-dataset").json()
+    assert "GG" not in [p["code"] for p in bi["slicers"]["properties"]]
+    assert "GG" not in [p["property_code"] for p in bi["by_property"]]
+    assert all(
+        not (row["property_code"] == "GG" and row["unit_code"] == "gg")
+        for row in bi["unit_drilldown"]
+    )
+
+    # Deleting only the last unit leaves an empty property shell in the registry,
+    # but it must still disappear from BI slicers/charts (no live units = no BI presence).
+    prop2 = client.post("/api/properties", json={"code": "GG2", "name": "shell tower"}).json()["property"]
+    unit2 = client.post(
+        "/api/units",
+        json={"property_id": prop2["id"], "unit_code": "gg2", "sqft": 500, "base_rent_rm": 1000},
+    ).json()["unit"]
+    assert client.delete(f"/api/units/{unit2['id']}").status_code == 200
+    assert "GG2" in [p["code"] for p in client.get("/api/properties").json()["properties"]]
+    bi2 = client.get("/api/analytics/bi-dataset").json()
+    assert "GG2" not in [p["code"] for p in bi2["slicers"]["properties"]]
+    assert "GG2" not in [p["property_code"] for p in bi2["by_property"]]

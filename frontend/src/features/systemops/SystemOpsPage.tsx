@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Bot, CheckCircle2, Cpu, DatabaseBackup, FilterX, Play, Radio, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
-import { apiFetch, ApiError } from "../../api/client";
+import { apiFetch, ApiError, formatDateTimeDMY } from "../../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { ClusteredColumnChart, InteractiveDonutChart, LiveAreaTimelineChart } from "../../components/DataViz";
 import type { AuditEvent } from "../../types";
@@ -210,7 +210,7 @@ export function SystemOpsPage() {
     (ev) => !actionFilter || ev.action === actionFilter,
   );
   const syncedTime = overviewQ.dataUpdatedAt
-    ? new Date(overviewQ.dataUpdatedAt).toLocaleTimeString()
+    ? formatDateTimeDMY(overviewQ.dataUpdatedAt)
     : "Connecting...";
   const donutPalette = ["var(--primary)", "var(--accent)", "var(--ok)", "var(--warn)", "var(--danger)", "var(--muted)"];
   const hourly = tel?.hourly ?? [];
@@ -453,7 +453,7 @@ export function SystemOpsPage() {
             <tbody>
               {filteredEvents.slice(0, 18).map((ev) => (
                 <tr key={ev.id}>
-                  <td className="mono tabular">{new Date(ev.ts * 1000).toLocaleString()}</td>
+                  <td className="mono tabular">{formatDateTimeDMY(ev.ts)}</td>
                   <td>{ev.actor_email || "system"}</td>
                   <td className="mono">{ev.action}</td>
                   <td>
@@ -506,7 +506,7 @@ export function SystemOpsPage() {
         <p className="kpi-sub" style={{ margin: 0 }}>
           Interval: every <strong>{Math.round((data?.automation?.interval_seconds ?? 900) / 60)} min</strong> · Cycles completed:{" "}
           <strong className="tabular">{data?.automation?.runs_total ?? 0}</strong> · Last run:{" "}
-          {data?.automation?.last_run_at ? new Date(data.automation.last_run_at * 1000).toLocaleTimeString() : "Pending first cycle"}
+          {data?.automation?.last_run_at ? formatDateTimeDMY(data.automation.last_run_at) : "Pending first cycle"}
           {data?.automation?.last_summary
             ? ` · Latest: ${data.automation.last_summary.sla_escalations_created} SLA + ${data.automation.last_summary.lease_tasks_created} Lease/Refund task(s), ${data.automation.last_summary.overdue_tasks} overdue open.`
             : "."}
@@ -528,7 +528,7 @@ export function SystemOpsPage() {
         <p className="kpi-sub" style={{ margin: 0 }}>
           Policy: Keep <strong>{bkp?.keep_hourly ?? 24}</strong> hourly, <strong>{bkp?.keep_daily ?? 7}</strong> daily,
           and <strong>{bkp?.keep_weekly ?? 4}</strong> weekly snapshots verified via SHA-256. Next automated snapshot:{" "}
-          {bkp?.next_run_at ? new Date(bkp.next_run_at * 1000).toLocaleTimeString() : "On active server schedule"}.
+          {bkp?.next_run_at ? formatDateTimeDMY(bkp.next_run_at) : "On active server schedule"}.
         </p>
       </section>
 
@@ -605,7 +605,7 @@ export function SystemOpsPage() {
             <tbody>
               {(data?.recent_agent_runs ?? []).map((run) => (
                 <tr key={run.id}>
-                  <td className="mono tabular">{new Date(run.created_at * 1000).toLocaleTimeString()}</td>
+                  <td className="mono tabular">{formatDateTimeDMY(run.created_at)}</td>
                   <td>{run.user_email}</td>
                   <td className="mono">{run.intent}</td>
                   <td className="mono">{run.model || "deterministic"}</td>

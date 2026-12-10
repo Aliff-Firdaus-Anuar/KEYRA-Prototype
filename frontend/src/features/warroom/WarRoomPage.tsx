@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Bot, CheckCircle2, Crosshair, Radio, RefreshCw, ShieldAlert, XCircle } from "lucide-react";
-import { apiFetch, ApiError } from "../../api/client";
+import { apiFetch, ApiError, formatDateTimeDMY } from "../../api/client";
 
 interface DiagnosticProbe {
   specialist_role: string;
@@ -450,7 +450,7 @@ export function WarRoomPage() {
             <tbody>
               {(tg?.dispatches ?? []).map((d) => (
                 <tr key={d.id}>
-                  <td className="mono tabular">{new Date(d.created_at * 1000).toLocaleString()}</td>
+                  <td className="mono tabular">{formatDateTimeDMY(d.created_at)}</td>
                   <td className="mono">{d.event_kind}</td>
                   <td>
                     <span className={d.severity === "warn" ? "badge badge-warn" : "badge badge-info"}>{d.severity}</span>

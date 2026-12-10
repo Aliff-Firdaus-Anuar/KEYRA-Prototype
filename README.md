@@ -89,7 +89,7 @@ cd frontend; npm install; npm run build
 flowchart TB
     subgraph UI["React + TypeScript SPA (Architectural Luxury UI)"]
         CMD["/dashboard · Command Center"]
-        PROP["/properties · Portfolio & Unit 360°"]
+        PROP["/properties · Portfolio & Unit Registry"]
         TEN["/tenancies · Leases & Handovers"]
         MNT["/maintenance · Work Orders & SLAs"]
         OPS["/operations · Permits, Facilities & Parking"]
@@ -125,14 +125,34 @@ flowchart TB
 | Route | Module | Primary Users |
 | :--- | :--- | :--- |
 | **`/dashboard`** | **Executive Command Center & 30-Day Pulse** | `super_admin`, `pmo_manager`, `finance_officer` |
-| **`/properties`** | **Portfolio & Unit 360° Registry** | All internal staff (scoped by role) |
+| **`/analytics`** | **Portfolio BI Analytics Studio** (Power BI-style slicers & cross-filtering) | `super_admin`, `pmo_manager`, `finance_officer` |
+| **`/properties`** | **Portfolio & Unit Registry** | All internal staff (scoped by role) |
 | **`/tenancies`** | **Tenancy, Leasing & Lifecycle Hub** | `pmo_manager`, `leasing_officer`, `finance_officer`, `front_desk` |
 | **`/maintenance`** | **Work Orders, Vendors & PM SLA Engine** | `pmo_manager`, `maintenance_tech`, `front_desk` |
 | **`/operations`** | **Renovation Permits, Facilities & Parking/Access** | `pmo_manager`, `front_desk`, `maintenance_tech` |
 | **`/finance`** | **Invoices, Payments, Arrears & Deposits** | `finance_officer`, `pmo_manager`, `super_admin` |
 | **`/approvals`** | **Human-in-the-Loop (HITL) Approval Inbox** | `super_admin`, `pmo_manager`, `finance_officer` |
+| **`/workspaces`** | **Department Workspaces** — staff create their own by choosing a department; share via searchable colleague picker | All internal staff |
+| **`/tasks`** | **Task Hub** — list triage, week calendar & SSE sync | All internal staff |
+| **`/vault`** | **Document Vault** — department-scoped SOPs & confidential step-up downloads | All internal staff (scoped by role) |
 | **`/copilot`** | **KEYRA Agentic Copilot & Live Voice** (+ global drawer) | All internal staff |
+| **`/training`** | **Training Studio** — offline SFT/LoRA curation | `super_admin`, `pmo_manager` |
+| **`/war-room`** | **AI Engineering War Room** — mission-control board for 6-specialist reviews with HITL gate | `super_admin`, `pmo_manager` |
+| **`/system-ops`** | **Security & Automation Ops** — 24/7 automation, backups & telemetry | `super_admin` |
+| **`/profile`** | **My Profile & Department Calendar** | All internal staff |
 | **`/admin`** | **Users, RBAC, Vault, Backups & Audit Console** | `super_admin` |
+| **`/portal/:unitCode?`** | **Public Tenant Portal** — defect photo intake (unauthenticated by design) | Tenants & visitors |
+
+---
+
+## Highlights & Conventions
+
+- **Dates are `DD/MM/YYYY` everywhere** in the UI (Malaysian calendar order, 24-hour timestamps) — tables, drawers, calendar headers, audit logs, and exported board-pack stamps. Machine/API values stay ISO; only display is localized.
+- **Department Workspaces are self-service:** any signed-in staff or Admin can create a workspace by picking a department (department-only or open-to-all-staff visibility) and becomes its owner; colleagues are invited through a searchable picker (type to find by name, email, department, or job title) instead of hand-typing usernames.
+- **BI Analytics runs over live ledgers:** the property slicer and per-property charts only list properties that still have units — delete a property's last unit and the empty property shell leaves the BI Studio immediately (it remains in the registry until an Admin deletes the property itself). Admins can add/delete properties and units from **Portfolio & Unit Registry** (step-up confirmed, blocked while leases depend on them).
+- **AI War Room is mission control:** live diagnostics/Telegram/awaiting-approval status chips, command KPI strip, status-railed mission board, and specialist deliberation cards with the mandatory Admin approve/reject gate.
+- **Local AI defaults:** Copilot everyday chat defaults to `qwen3:8b` (GPT-OSS 20B stays selectable per-thread); Ollama auto-starts at Windows sign-in on this workstation.
+- **Complete user manual:** [`docs/USER_MANUAL.md`](docs/USER_MANUAL.md) — sign-in, daily workflows, and every module.
 
 ---
 

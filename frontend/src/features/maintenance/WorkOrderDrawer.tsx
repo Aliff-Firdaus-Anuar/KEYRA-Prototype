@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, X } from "lucide-react";
-import { apiFetch, ApiError, formatRM } from "../../api/client";
+import { apiFetch, ApiError, formatRM, formatDateTimeDMY } from "../../api/client";
 import type { Vendor, WorkOrder, WorkOrderComment } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -233,7 +233,7 @@ export function WorkOrderDrawer({
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--muted)" }}>
                       <strong>{c.author_name}</strong>
-                      <span className="tabular">{new Date(c.created_at * 1000).toLocaleString()}</span>
+                      <span className="tabular">{formatDateTimeDMY(c.created_at)}</span>
                     </div>
                     <div style={{ marginTop: 4 }}>{c.body}</div>
                   </div>

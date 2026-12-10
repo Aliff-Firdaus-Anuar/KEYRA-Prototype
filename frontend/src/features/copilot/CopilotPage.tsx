@@ -7,7 +7,7 @@ import {
   MoreHorizontal, PanelLeftClose, PanelLeftOpen, PlayCircle, Plus, Receipt, Search,
   Settings, Shield, SquarePen, Sun, Trash2, Upload, User as UserIcon, Users, Wrench,
 } from "lucide-react";
-import { apiFetch, ApiError } from "../../api/client";
+import { apiFetch, ApiError, formatDateDMY } from "../../api/client";
 import type { AiCard, ConversationSummary, KnowledgeDoc } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -682,7 +682,7 @@ export function CopilotPage() {
                         <td><StatusBadge status={d.access_tier === "admin_confidential" ? "maintenance" : "active"} /></td>
                         <td>{d.department}</td>
                         <td className="tabular">{d.chunk_count ?? 0}</td>
-                        <td className="tabular">{new Date(d.indexed_at * 1000).toLocaleDateString()}</td>
+                        <td className="tabular">{formatDateDMY(d.indexed_at)}</td>
                       </tr>
                     ))}
                   </tbody>

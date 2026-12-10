@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Eye, X } from "lucide-react";
-import { apiFetch, ApiError, formatRM } from "../../api/client";
+import { apiFetch, ApiError, formatRM, formatDateDMY } from "../../api/client";
 import type { DepositEntry, Lease, LeaseChecklistStep, LeaseNotice } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -133,7 +133,7 @@ export function LeaseDetailDrawer({ leaseId, onClose }: { leaseId: number | null
               </div>
               <div>
                 <div className="kv-label">Term</div>
-                <div className="kv-val tabular">{d.lease.start_date} → {d.lease.end_date}</div>
+                <div className="kv-val tabular">{formatDateDMY(d.lease.start_date)} → {formatDateDMY(d.lease.end_date)}</div>
               </div>
               <div>
                 <div className="kv-label">Tenant</div>
@@ -274,7 +274,7 @@ export function LeaseDetailDrawer({ leaseId, onClose }: { leaseId: number | null
                     <div>
                       <div className="kv-label">Effective / Refund Due</div>
                       <div className="kv-val tabular">
-                        {n.effective_date} {n.refund_due_date ? `(Refund due ${n.refund_due_date})` : ""}
+                        {formatDateDMY(n.effective_date)} {n.refund_due_date ? `(Refund due ${formatDateDMY(n.refund_due_date)})` : ""}
                       </div>
                     </div>
                   </div>

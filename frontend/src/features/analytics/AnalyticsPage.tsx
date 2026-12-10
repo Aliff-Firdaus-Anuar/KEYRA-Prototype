@@ -405,7 +405,7 @@ export function AnalyticsPage() {
                   </td>
                   <td>{u.floor}</td>
                   <td>{u.category}</td>
-                  <td className="mono tabular">{u.sqft.toLocaleString()}</td>
+                  <td className="mono tabular">{u.sqft.toLocaleString("en-MY")}</td>
                   <td>
                     <StatusBadge status={u.occupancy_status} />
                   </td>

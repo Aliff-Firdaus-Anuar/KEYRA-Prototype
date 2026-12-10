@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, QrCode, X } from "lucide-react";
-import { apiFetch, formatRM } from "../../api/client";
+import { apiFetch, formatRM, formatDateDMY } from "../../api/client";
 import type { Unit360 } from "../../types";
 import { StatusBadge } from "../../components/StatusBadge";
 
@@ -103,7 +103,7 @@ export function Unit360Drawer({ unitId, onClose }: Unit360DrawerProps) {
                   </div>
                   <div>
                     <div className="kv-label">Term</div>
-                    <div className="kv-val tabular">{data.active_lease.start_date} → {data.active_lease.end_date}</div>
+                    <div className="kv-val tabular">{formatDateDMY(data.active_lease.start_date)} → {formatDateDMY(data.active_lease.end_date)}</div>
                   </div>
                   <div>
                     <div className="kv-label">Contracted Rent</div>

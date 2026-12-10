@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, ShieldAlert, UserCheck, Wrench } from "lucide-react";
+import { formatDateDMY } from "../../api/client";
 
 interface DefectReceipt {
   reference_no: string;
@@ -264,7 +265,7 @@ export function TenantPortalPage() {
                   <div className="row-actions">
                     <CheckCircle2 size={16} style={{ color: "var(--ok)" }} />
                     <strong className="mono">{visitorReceipt.reference_no}</strong>
-                    <span className="badge badge-ok">{visitorReceipt.visit_date}</span>
+                    <span className="badge badge-ok">{formatDateDMY(visitorReceipt.visit_date)}</span>
                   </div>
                   <p style={{ margin: 0, fontSize: "0.86rem" }}>{visitorReceipt.instructions}</p>
                 </div>

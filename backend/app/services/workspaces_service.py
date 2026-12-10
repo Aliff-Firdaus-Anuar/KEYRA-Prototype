@@ -1,6 +1,8 @@
 """Department Workspaces & Cross-Department Sharing/Invite service."""
 from __future__ import annotations
 
+import re
+
 from db.connection import session
 from repositories import audit_repo, users_repo, workspaces_repo
 from services import auth_service, security, system_ops_service
@@ -9,6 +11,109 @@ from services.rag import rag_service
 
 VALID_ACCESS_LEVELS = frozenset({"owner", "editor", "viewer"})
 VALID_POST_KINDS = frozenset({"brief", "decision", "task", "handoff"})
+VALID_VISIBILITIES = frozenset({"department", "open"})
+
+DEPARTMENT_LABELS = {
+    "general": "General",
+    "management": "Management",
+    "pmo": "PMO",
+    "leasing": "Leasing",
+    "maintenance": "Maintenance",
+    "finance": "Finance",
+    "front_desk": "Front Desk",
+    "hr": "Human Resources",
+    "sales": "Sales",
+    "it": "Information Technology",
+    "project": "Project",
+}
+DEPT_SKILL_SLUGS = {
+    "finance": "dept-finance",
+    "hr": "dept-hr",
+    "sales": "dept-sales",
+    "it": "dept-it",
+    "project": "dept-project",
+    "pmo": "chief-of-staff",
+}
+
+
+def department_options() -> list[dict]:
+    return [{"code": code, "label": DEPARTMENT_LABELS.get(code, code)} for code in auth_service.DEPARTMENTS]
+
+
+def list_colleagues(actor: dict, query: str = "") -> list[dict]:
+    return workspaces_repo.search_colleagues(query or "", exclude_user_id=actor["id"])
+
+
+def _slugify(name: str, department_code: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:48].strip("-")
+    return slug or department_code
+
+
+def create_workspace(
+    name: str,
+    department_code: str,
+    description: str,
+    visibility: str,
+    actor: dict,
+    ip: str = "",
+) -> dict:
+    clean_name = security.sanitize_cell(name or "").strip()
+    if len(clean_name) < 3:
+        raise AppError(422, "Workspace name must be at least 3 characters.", "INVALID_NAME")
+    dept = (department_code or "").strip().lower()
+    if dept not in auth_service.DEPARTMENTS:
+        raise AppError(422, "Invalid department selection.", "INVALID_DEPARTMENT")
+    clean_desc = security.sanitize_cell(description or "").strip()
+    if len(clean_desc) > 500:
+        raise AppError(422, "Description must be at most 500 characters.", "INVALID_DESCRIPTION")
+    clean_visibility = (visibility or "department").strip().lower()
+    if clean_visibility not in VALID_VISIBILITIES:
+        raise AppError(422, "Visibility must be 'department' or 'open'.", "INVALID_VISIBILITY")
+
+    with session(write=True) as con:
+        base_slug = _slugify(clean_name, dept)
+        slug = base_slug
+        suffix = 2
+        while workspaces_repo.get_workspace_by_slug_in(con, slug):
+            slug = f"{base_slug}-{suffix}"
+            suffix += 1
+        workspace_id = workspaces_repo.create_workspace(
+            con,
+            slug=slug,
+            name=clean_name[:120],
+            department_code=dept,
+            description=clean_desc,
+            skill_slug=DEPT_SKILL_SLUGS.get(dept, ""),
+            visibility=clean_visibility,
+        )
+        workspaces_repo.upsert_member(
+            con,
+            workspace_id=workspace_id,
+            user_id=actor["id"],
+            access_level="owner",
+            invited_by=actor["id"],
+        )
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="workspace_created",
+            resource_type="workspace",
+            resource_id=workspace_id,
+            detail_redacted=f"slug={slug} dept={dept} visibility={clean_visibility}",
+            ip=ip,
+        )
+
+    ws = workspaces_repo.get_workspace(workspace_id)
+    return {
+        **(ws or {}),
+        "member_count": 1,
+        "post_count": 0,
+        "my_access": "owner",
+        "can_manage": True,
+        "can_post": True,
+        "is_shared_invite": False,
+    }
 
 
 def _can_access_workspace(ws: dict, actor: dict, membership: dict | None) -> bool:

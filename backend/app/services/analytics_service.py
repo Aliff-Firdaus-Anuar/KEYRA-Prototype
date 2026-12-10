@@ -129,6 +129,9 @@ def get_bi_dataset(
     sev_filter = (severity or "").strip().lower() or None
 
     properties = portfolio_service.list_properties()
+    # BI runs over live ledgers: a property whose last unit was deleted (unit_count = 0)
+    # must vanish from slicers/charts, even though the empty property shell stays in the registry.
+    properties = [p for p in properties if int(p.get("unit_count") or 0) > 0]
     all_units = portfolio_service.list_units()
     all_leases = leasing_service.list_leases()
     overdue = finance_service.get_arrears_aging().get("overdue_invoices", [])

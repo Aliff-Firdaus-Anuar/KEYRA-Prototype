@@ -1,7 +1,7 @@
 import { useMemo, useState, type DragEvent, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calendar, CheckCircle2, ChevronLeft, ChevronRight, Clock, Columns3, List, Plus, Radio, Trash2 } from "lucide-react";
-import { apiFetch, ApiError } from "../../api/client";
+import { apiFetch, ApiError, formatDateDMY, formatDateTimeDMY } from "../../api/client";
 
 interface TaskItem {
   id: number;
@@ -107,7 +107,7 @@ export function TasksPage() {
       const iso = toIsoDate(d);
       return {
         iso,
-        label: d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }),
+        label: d.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }),
         isToday: iso === todayIso,
       };
     });
@@ -402,7 +402,7 @@ export function TasksPage() {
 
                         {(t.meeting_at || t.due_date) && (
                           <div className="mono tabular" style={{ fontSize: "0.73rem", color: "var(--muted)" }}>
-                            {t.meeting_at || t.due_date}
+                            {t.meeting_at ? formatDateTimeDMY(t.meeting_at) : formatDateDMY(t.due_date)}
                           </div>
                         )}
 
@@ -541,7 +541,7 @@ export function TasksPage() {
                     >
                       <div style={{ fontWeight: 600, fontSize: "0.82rem" }}>{t.title}</div>
                       <div className="mono" style={{ fontSize: "0.72rem", color: "var(--muted)" }}>
-                        {t.due_date || "Drag to a day column above"}
+                        {t.due_date ? formatDateDMY(t.due_date) : "Drag to a day column above"}
                       </div>
                     </div>
                   ))}
@@ -610,7 +610,7 @@ export function TasksPage() {
                               <Clock size={11} /> {dueBadge.text}
                             </span>
                           )}
-                          {t.meeting_at || t.due_date || "No due date"}
+                          {t.meeting_at ? formatDateTimeDMY(t.meeting_at) : t.due_date ? formatDateDMY(t.due_date) : "No due date"}
                         </td>
                         <td>
                           <select

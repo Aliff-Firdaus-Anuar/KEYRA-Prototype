@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ArrowUpRight, Download, Sparkles } from "lucide-react";
-import { apiFetch, formatRM } from "../../api/client";
+import { apiFetch, formatRM, formatDateDMY } from "../../api/client";
 import type { DashboardSummary, LifecycleAlerts, Property } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -313,7 +313,7 @@ export function DashboardPage() {
                       <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>{r.tenant_name}</div>
                     </td>
                     <td className="tabular">
-                      <div>Due {r.refund_due_date} ({r.days_remaining ?? "—"}d)</div>
+                      <div>Due {formatDateDMY(r.refund_due_date)} ({r.days_remaining ?? "—"}d)</div>
                       <div style={{ fontSize: "0.78rem", color: "var(--primary)" }}>
                         Held {formatRM(r.security_deposit_rm + r.utility_deposit_rm)}
                       </div>

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, List, Plus, Trash2, Upload, X } from "lucide-react";
-import { apiFetch, ApiError, formatRM } from "../../api/client";
+import { apiFetch, ApiError, formatRM, formatDateDMY } from "../../api/client";
 import type { Owner, Property, Unit } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -346,7 +346,7 @@ export function PropertiesPage() {
                       <td className="tabular">{u.sqft}</td>
                       <td className="tabular">{formatRM(u.active_rent_rm ?? u.base_rent_rm)}</td>
                       <td>{u.tenant_company || u.tenant_name || <span style={{ color: "var(--muted)" }}>Vacant</span>}</td>
-                      <td className="tabular">{u.lease_end_date || "—"}</td>
+                      <td className="tabular">{formatDateDMY(u.lease_end_date)}</td>
                       <td><StatusBadge status={u.occupancy_status} /></td>
                       {isAdmin && (
                         <td>

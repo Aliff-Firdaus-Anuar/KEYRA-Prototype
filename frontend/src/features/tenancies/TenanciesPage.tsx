@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
-import { apiFetch, ApiError, formatRM } from "../../api/client";
+import { apiFetch, ApiError, formatRM, formatDateDMY } from "../../api/client";
 import type { Lease, LifecycleAlerts, Owner, Tenant, Unit } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -164,7 +164,7 @@ export function TenanciesPage() {
                     <td className="mono">{l.lease_no}</td>
                     <td className="mono">{l.property_code} · {l.unit_code}</td>
                     <td>{l.tenant_company || l.tenant_name}</td>
-                    <td className="tabular">{l.start_date} → {l.end_date}</td>
+                    <td className="tabular">{formatDateDMY(l.start_date)} → {formatDateDMY(l.end_date)}</td>
                     <td className="tabular">{formatRM(l.monthly_rent_rm)}</td>
                     <td className="tabular">{l.checklist_done ?? 0} / {l.checklist_total ?? 6}</td>
                     <td><StatusBadge status={l.status} /></td>
@@ -196,7 +196,7 @@ export function TenanciesPage() {
                     <td className="mono">{a.lease_no}</td>
                     <td className="mono">{a.property_code} · {a.unit_code}</td>
                     <td>{a.tenant_company || a.tenant_name}</td>
-                    <td className="tabular">{a.end_date} ({a.days_remaining}d left)</td>
+                    <td className="tabular">{formatDateDMY(a.end_date)} ({a.days_remaining}d left)</td>
                   </tr>
                 ))}
                 {alertsQ.data?.refunds_due_30d.map((r) => (
@@ -205,7 +205,7 @@ export function TenanciesPage() {
                     <td className="mono">{r.lease_no}</td>
                     <td className="mono">{r.property_code} · {r.unit_code}</td>
                     <td>{r.tenant_name}</td>
-                    <td className="tabular">Due {r.refund_due_date} ({r.days_remaining ?? "—"}d)</td>
+                    <td className="tabular">Due {formatDateDMY(r.refund_due_date)} ({r.days_remaining ?? "—"}d)</td>
                   </tr>
                 ))}
               </tbody>

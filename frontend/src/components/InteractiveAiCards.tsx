@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { BarChart3, CalendarClock, CheckCircle2, Copy, Paperclip, PlusCircle, Send, ShieldCheck, Wrench } from "lucide-react";
-import { apiFetch, ApiError, formatRM } from "../api/client";
+import { apiFetch, ApiError, formatRM, formatDateDMY } from "../api/client";
 import type { AiCard } from "../types";
 import { StatusBadge } from "./StatusBadge";
 
@@ -178,7 +178,7 @@ export function InteractiveAiCards({ cards }: { cards: AiCard[] }) {
                 </div>
                 <div>
                   <div className="kv-label">30-Day Refund Deadline</div>
-                  <div className="kv-val tabular">{String(c.refund_due_date || "On move-out")}</div>
+                  <div className="kv-val tabular">{c.refund_due_date ? formatDateDMY(String(c.refund_due_date)) : "On move-out"}</div>
                 </div>
               </div>
               <div>
@@ -388,7 +388,7 @@ export function InteractiveAiCards({ cards }: { cards: AiCard[] }) {
               <div className="row-actions" style={{ gap: "0.4rem", flexWrap: "wrap" }}>
                 <span className="badge badge-info mono">#{String(c.category)}</span>
                 <span className="badge badge-warn">{String(c.priority)}</span>
-                {Boolean(c.due_date) && <span className="badge badge-info mono">@{String(c.due_date)}</span>}
+                {Boolean(c.due_date) && <span className="badge badge-info mono">@{formatDateDMY(String(c.due_date))}</span>}
                 {Boolean(c.unit_code) && <span className="badge badge-ok mono">unit:{String(c.unit_code)}</span>}
               </div>
               <div className="row-actions" style={{ gap: "0.45rem" }}>

@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { apiFetch, ApiError } from "../../api/client";
+import { apiFetch, ApiError, formatDateDMY, formatDateTimeDMY } from "../../api/client";
 import type { User } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { UserAvatar } from "../../components/UserAvatar";
@@ -86,11 +86,7 @@ function roleLabel(value?: string | null): string {
 
 function formatDate(value?: number | null): string {
   if (!value) return "Not recorded";
-  return new Date(value * 1000).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return formatDateDMY(value);
 }
 
 export function ProfilePage() {
@@ -447,7 +443,7 @@ export function ProfilePage() {
             {upcomingMeetings.map((ev) => (
               <div key={ev.id} className="profile-event">
                 <div className="profile-event-subject">{ev.title}</div>
-                <div className="mono tabular profile-event-time">{ev.meeting_at || "Scheduled"}</div>
+                <div className="mono tabular profile-event-time">{ev.meeting_at ? formatDateDMY(ev.meeting_at) : "Scheduled"}</div>
                 <div className="profile-event-location">{ev.meeting_link || "PAC HQ"}</div>
               </div>
             ))}
@@ -481,7 +477,7 @@ export function ProfilePage() {
             <tbody>
               {activity.map((ev) => (
                 <tr key={ev.id}>
-                  <td className="mono tabular">{new Date(ev.ts * 1000).toLocaleString()}</td>
+                  <td className="mono tabular">{formatDateTimeDMY(ev.ts)}</td>
                   <td className="mono">{ev.action.replace(/_/g, " ")}</td>
                   <td>{ev.resource_type} {ev.resource_id}</td>
                   <td style={{ color: "var(--muted)", fontSize: "0.84rem" }}>{ev.detail_redacted || "ok"}</td>

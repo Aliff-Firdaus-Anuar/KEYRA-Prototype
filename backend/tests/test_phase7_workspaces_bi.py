@@ -66,6 +66,42 @@ def test_department_workspaces_sharing_invites_and_posts(client):
     assert client.delete(f"/api/workspaces/{fin_id}/members/{maint_uid}").status_code == 200
 
 
+def test_user_creates_own_department_workspace_and_searches_colleagues(client):
+    # Any staff user can create a workspace for a department they choose
+    login_as(client, "finance@glenmarieproperties.com")
+    opts = client.get("/api/workspaces/department-options")
+    assert opts.status_code == 200
+    assert "finance" in [d["code"] for d in opts.json()["departments"]]
+
+    bad = client.post("/api/workspaces", json={"name": "Nope Desk", "department_code": "outer-space"})
+    assert bad.status_code == 422
+
+    created = client.post(
+        "/api/workspaces",
+        json={"name": "Treasury Ops", "department_code": "finance", "description": "Daily treasury checks."},
+    )
+    assert created.status_code == 201, created.text
+    ws = created.json()["workspace"]
+    assert ws["slug"] == "treasury-ops"
+    assert ws["can_manage"] is True
+
+    # Creator (owner) can share it; invited colleague gains access and can post
+    inv = client.post(
+        f"/api/workspaces/{ws['id']}/invite",
+        json={"email_or_username": "maint@glenmarieproperties.com", "access_level": "editor"},
+    )
+    assert inv.status_code == 201, inv.text
+    login_as(client, "maint@glenmarieproperties.com")
+    assert "treasury-ops" in {w["slug"] for w in client.get("/api/workspaces").json()["workspaces"]}
+
+    # Colleague search for the invite picker: finds others, excludes self
+    res = client.get("/api/workspaces/colleagues", params={"q": "finance"})
+    assert res.status_code == 200
+    emails = [c["email"] for c in res.json()["colleagues"]]
+    assert "finance@glenmarieproperties.com" in emails
+    assert "maint@glenmarieproperties.com" not in emails
+
+
 def test_power_bi_analytics_cross_filtering_and_rbac(client):
     login_as(client, "admin@glenmarieproperties.com")
     full = client.get("/api/analytics/bi-dataset")
