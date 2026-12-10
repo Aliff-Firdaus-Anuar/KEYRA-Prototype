@@ -70,6 +70,32 @@ def update_property(con: sqlite3.Connection, property_id: int, fields: dict) -> 
     con.execute(sql, [v for _, v in updates] + [property_id])
 
 
+def delete_property(con: sqlite3.Connection, property_id: int) -> None:
+    con.execute("DELETE FROM properties WHERE id = ?", (property_id,))
+
+
+def list_unit_ids_for_property(con: sqlite3.Connection, property_id: int) -> list[int]:
+    rows = con.execute("SELECT id FROM units WHERE property_id = ? ORDER BY id ASC", (property_id,)).fetchall()
+    return [int(r["id"]) for r in rows]
+
+
+def count_leases_for_property(con: sqlite3.Connection, property_id: int) -> int:
+    row = con.execute(
+        "SELECT COUNT(*) AS c FROM leases l JOIN units u ON u.id = l.unit_id WHERE u.property_id = ?",
+        (property_id,),
+    ).fetchone()
+    return int(row["c"])
+
+
+def delete_unit(con: sqlite3.Connection, unit_id: int) -> None:
+    con.execute("DELETE FROM units WHERE id = ?", (unit_id,))
+
+
+def count_leases_for_unit(con: sqlite3.Connection, unit_id: int) -> int:
+    row = con.execute("SELECT COUNT(*) AS c FROM leases WHERE unit_id = ?", (unit_id,)).fetchone()
+    return int(row["c"])
+
+
 def list_owners() -> list[dict]:
     with session() as con:
         rows = con.execute(

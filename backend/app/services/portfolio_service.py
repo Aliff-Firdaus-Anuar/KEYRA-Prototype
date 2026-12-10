@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import sqlite3
 from datetime import date, timedelta
 
 from openpyxl import load_workbook
@@ -117,6 +118,43 @@ def update_property(property_id: int, data: dict, actor: dict, ip: str = "") -> 
             ip=ip,
         )
         return portfolio_repo.get_property(con, property_id)
+
+
+def delete_property(property_id: int, actor: dict, ip: str = "") -> dict:
+    """Admin-only hard delete of a property and its units; blocked while leases or other records depend on it."""
+    with session(write=True) as con:
+        existing = portfolio_repo.get_property(con, property_id)
+        if not existing:
+            raise AppError(404, "Property not found.", "NOT_FOUND")
+        lease_count = portfolio_repo.count_leases_for_property(con, property_id)
+        if lease_count:
+            raise AppError(
+                409,
+                f"Cannot delete property '{existing['code']}': {lease_count} lease(s) still reference its units. End or remove those leases first.",
+                "DEPENDENT_RECORDS_EXIST",
+            )
+        unit_ids = portfolio_repo.list_unit_ids_for_property(con, property_id)
+        try:
+            for uid in unit_ids:
+                portfolio_repo.delete_unit(con, uid)
+            portfolio_repo.delete_property(con, property_id)
+        except sqlite3.IntegrityError:
+            raise AppError(
+                409,
+                f"Cannot delete property '{existing['code']}': dependent records (invoices, work orders, bookings or permits) still reference it.",
+                "DEPENDENT_RECORDS_EXIST",
+            )
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="property_deleted",
+            resource_type="property",
+            resource_id=property_id,
+            detail_redacted=f"code={existing['code']} units_deleted={len(unit_ids)}",
+            ip=ip,
+        )
+        return {"id": property_id, "code": existing["code"], "units_deleted": len(unit_ids)}
 
 
 def list_owners() -> list[dict]:
@@ -287,6 +325,40 @@ def update_unit(unit_id: int, data: dict, actor: dict, ip: str = "") -> dict:
             ip=ip,
         )
         return portfolio_repo.get_unit(con, unit_id)
+
+
+def delete_unit(unit_id: int, actor: dict, ip: str = "") -> dict:
+    """Admin-only hard delete of a unit; blocked while leases or other records depend on it."""
+    with session(write=True) as con:
+        existing = portfolio_repo.get_unit(con, unit_id)
+        if not existing:
+            raise AppError(404, "Unit not found.", "NOT_FOUND")
+        lease_count = portfolio_repo.count_leases_for_unit(con, unit_id)
+        if lease_count:
+            raise AppError(
+                409,
+                f"Cannot delete unit '{existing['unit_code']}': {lease_count} lease(s) still reference it. End or remove those leases first.",
+                "DEPENDENT_RECORDS_EXIST",
+            )
+        try:
+            portfolio_repo.delete_unit(con, unit_id)
+        except sqlite3.IntegrityError:
+            raise AppError(
+                409,
+                f"Cannot delete unit '{existing['unit_code']}': dependent records (invoices, work orders, bookings or permits) still reference it.",
+                "DEPENDENT_RECORDS_EXIST",
+            )
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="unit_deleted",
+            resource_type="unit",
+            resource_id=unit_id,
+            detail_redacted=f"unit={existing['unit_code']} property_id={existing['property_id']}",
+            ip=ip,
+        )
+        return {"id": unit_id, "unit_code": existing["unit_code"], "property_id": existing["property_id"]}
 
 
 def get_unit_360(unit_id: int) -> dict:

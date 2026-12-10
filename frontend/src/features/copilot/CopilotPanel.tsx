@@ -195,6 +195,7 @@ export function CopilotPanel({
     { id: "offline_rag", label: "Offline Mode", tier: "Instant", description: "Direct SOP & live ledger lookup — no LLM wait", available: true },
   ];
   const resolvedDefaultModel = caps && (
+    modelOptions.find((m) => m.id === "qwen3:8b" && m.available)?.id ??
     modelOptions.find((m) => m.id === caps.chat_model && m.available)?.id ??
     modelOptions.find((m) => m.available)?.id ??
     "offline_rag"

@@ -101,3 +101,55 @@ def test_xlsx_rent_roll_import_dry_run_commit_and_formula_sanitization(client: T
     assert bad.status_code == 200
     assert bad.json()["committed"] is False
     assert bad.json()["error_count"] == 1
+
+
+def test_admin_can_add_and_delete_property_and_unit(client: TestClient):
+    from datetime import date, timedelta
+
+    # PMO can add property/units but CANNOT delete them (Admin only)
+    login_as(client, "pmo@glenmarieproperties.com")
+    prop_res = client.post("/api/properties", json={"code": "TEST-DEL", "name": "Delete Me Tower"})
+    assert prop_res.status_code == 201, prop_res.text
+    prop = prop_res.json()["property"]
+    unit_res = client.post("/api/units", json={"property_id": prop["id"], "unit_code": "DEL-01", "sqft": 1000, "base_rent_rm": 3000})
+    assert unit_res.status_code == 201, unit_res.text
+    unit = unit_res.json()["unit"]
+
+    denied = client.delete(f"/api/units/{unit['id']}")
+    assert denied.status_code == 403
+
+    # Admin: delete without step-up is rejected
+    login_as(client, "aliff.firdaus@glenmarieproperties.com", "Admin@12345")
+    no_step = client.delete(f"/api/units/{unit['id']}")
+    assert no_step.status_code == 403, no_step.text
+    assert no_step.json()["detail"]["code"] == "STEPUP_REQUIRED"
+    assert client.post("/api/auth/reauth", json={"password": "Admin@12345"}).status_code == 200
+
+    # Unit with a lease cannot be deleted (409 guard)
+    tenant = client.post(
+        "/api/tenants",
+        json={"full_name": "Del Test Tenant", "tenant_type": "individual", "email": "del@example.com"},
+    ).json()["tenant"]
+    start = date.today().isoformat()
+    end = (date.today() + timedelta(days=365)).isoformat()
+    lease_res = client.post(
+        "/api/leases",
+        json={"unit_id": unit["id"], "tenant_id": tenant["id"], "start_date": start, "end_date": end, "monthly_rent_rm": 3000.0},
+    )
+    assert lease_res.status_code == 201, lease_res.text
+    blocked_unit = client.delete(f"/api/units/{unit['id']}")
+    assert blocked_unit.status_code == 409, blocked_unit.text
+    blocked_prop = client.delete(f"/api/properties/{prop['id']}")
+    assert blocked_prop.status_code == 409, blocked_prop.text
+
+    # Second empty property/unit pair deletes cleanly (Admin + step-up)
+    prop2 = client.post("/api/properties", json={"code": "TEST-DEL2", "name": "Delete Me Two"}).json()["property"]
+    unit2 = client.post("/api/units", json={"property_id": prop2["id"], "unit_code": "DEL-02"}).json()["unit"]
+    del_unit = client.delete(f"/api/units/{unit2['id']}")
+    assert del_unit.status_code == 200, del_unit.text
+    del_prop = client.delete(f"/api/properties/{prop2['id']}")
+    assert del_prop.status_code == 200, del_prop.text
+    codes = [p["code"] for p in client.get("/api/properties").json()["properties"]]
+    assert "TEST-DEL2" not in codes
+    gone = client.delete(f"/api/properties/{prop2['id']}")
+    assert gone.status_code == 404

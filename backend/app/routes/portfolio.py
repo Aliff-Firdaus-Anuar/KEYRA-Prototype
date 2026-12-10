@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 
-from routes.deps import client_ip, require_roles, require_user
+from routes.deps import client_ip, require_roles, require_stepup, require_user
 from services import portfolio_service
 
 router = APIRouter(tags=["portfolio"])
@@ -111,6 +111,15 @@ def update_property(
     }
 
 
+@router.delete("/api/properties/{property_id}", dependencies=[Depends(require_stepup)])
+def delete_property(
+    property_id: int,
+    request: Request,
+    actor: dict = Depends(require_roles("super_admin")),
+) -> dict:
+    return {"deleted": portfolio_service.delete_property(property_id, actor, ip=client_ip(request))}
+
+
 @router.post("/api/properties/import")
 async def import_rent_roll(
     request: Request,
@@ -187,6 +196,15 @@ def update_unit(
             unit_id, payload.model_dump(exclude_unset=True), actor, ip=client_ip(request)
         )
     }
+
+
+@router.delete("/api/units/{unit_id}", dependencies=[Depends(require_stepup)])
+def delete_unit(
+    unit_id: int,
+    request: Request,
+    actor: dict = Depends(require_roles("super_admin")),
+) -> dict:
+    return {"deleted": portfolio_service.delete_unit(unit_id, actor, ip=client_ip(request))}
 
 
 @router.get("/api/units/{unit_id}/360")

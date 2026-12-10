@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, List, Plus, Upload, X } from "lucide-react";
+import { LayoutGrid, List, Plus, Trash2, Upload, X } from "lucide-react";
 import { apiFetch, ApiError, formatRM } from "../../api/client";
 import type { Owner, Property, Unit } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
+import { StepUpModal } from "../../components/StepUpModal";
 import { Unit360Drawer } from "./Unit360Drawer";
 import { RentRollImportModal } from "./RentRollImportModal";
 
@@ -13,6 +14,7 @@ export function PropertiesPage() {
   const qc = useQueryClient();
   const canEdit = ["super_admin", "pmo_manager", "leasing_officer"].includes(user?.role ?? "");
   const canImport = user?.role === "super_admin";
+  const isAdmin = user?.role === "super_admin";
 
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("");
@@ -23,6 +25,10 @@ export function PropertiesPage() {
   const [showAddProp, setShowAddProp] = useState(false);
   const [showAddUnit, setShowAddUnit] = useState(false);
   const [formError, setFormError] = useState("");
+  const [pageMsg, setPageMsg] = useState("");
+  const [pageError, setPageError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<{ kind: "property" | "unit"; id: number; label: string } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ label: string; run: () => Promise<void> } | null>(null);
 
   // Add Property state
   const [propCode, setPropCode] = useState("");
@@ -59,6 +65,35 @@ export function PropertiesPage() {
       return apiFetch<{ units: Unit[] }>(`/api/units?${params.toString()}`);
     },
   });
+
+  async function runWithStepUp(label: string, fn: () => Promise<void>) {
+    setPageError("");
+    setPageMsg("");
+    try {
+      await fn();
+      await qc.invalidateQueries({ queryKey: ["properties"] });
+      await qc.invalidateQueries({ queryKey: ["units"] });
+      await qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "STEPUP_REQUIRED") {
+        setPendingAction({ label, run: fn });
+      } else {
+        setPageError(err instanceof ApiError ? err.message : "Delete failed.");
+      }
+    }
+  }
+
+  async function executeDelete(target: { kind: "property" | "unit"; id: number; label: string }) {
+    const path = target.kind === "property" ? `/api/properties/${target.id}` : `/api/units/${target.id}`;
+    await runWithStepUp(`Delete ${target.label}`, async () => {
+      await apiFetch(path, { method: "DELETE" });
+      setPageMsg(`Deleted ${target.label}.`);
+      setConfirmDelete(null);
+      if (target.kind === "property" && String(target.id) === selectedPropertyId) {
+        setSelectedPropertyId("");
+      }
+    });
+  }
 
   async function submitProperty(e: FormEvent) {
     e.preventDefault();
@@ -150,6 +185,26 @@ export function PropertiesPage() {
         )}
       </div>
 
+      {pageError && <div className="alert-banner" style={{ marginBottom: 16 }}>{pageError}</div>}
+      {pageMsg && <div className="alert-banner alert-ok" style={{ marginBottom: 16 }}>{pageMsg}</div>}
+
+      {confirmDelete && (
+        <div className="alert-banner" style={{ marginBottom: 16 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <span>
+              Delete <strong>{confirmDelete.label}</strong>? This permanently removes it
+              {confirmDelete.kind === "property" ? " and all its units" : ""}. Records with leases cannot be deleted.
+            </span>
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => void executeDelete(confirmDelete)}>
+              <Trash2 size={13} /> Confirm Delete
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="panel" style={{ marginBottom: 18 }}>
         <div className="row-actions">
           <input
@@ -216,7 +271,22 @@ export function PropertiesPage() {
                 }, {}),
               ).map(([propLabel, groupUnits]) => (
                 <div key={propLabel}>
-                  <div className="floor-group-title">{propLabel} ({groupUnits.length} units)</div>
+                  <div className="floor-group-title" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span>{propLabel} ({groupUnits.length} units)</span>
+                    {isAdmin && groupUnits[0] && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        style={{ marginLeft: "auto" }}
+                        onClick={() => {
+                          const p = propsQ.data?.properties.find((x) => x.id === groupUnits[0].property_id);
+                          if (p) setConfirmDelete({ kind: "property", id: p.id, label: `property ${p.code} — ${p.name}` });
+                        }}
+                      >
+                        <Trash2 size={13} /> Delete Property
+                      </button>
+                    )}
+                  </div>
                   <div className="unit-matrix">
                     {groupUnits.map((u) => (
                       <button
@@ -263,6 +333,7 @@ export function PropertiesPage() {
                   <th>Tenant / Lease</th>
                   <th>End Date</th>
                   <th>Status</th>
+                  {isAdmin && <th>Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -277,11 +348,25 @@ export function PropertiesPage() {
                       <td>{u.tenant_company || u.tenant_name || <span style={{ color: "var(--muted)" }}>Vacant</span>}</td>
                       <td className="tabular">{u.lease_end_date || "—"}</td>
                       <td><StatusBadge status={u.occupancy_status} /></td>
+                      {isAdmin && (
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDelete({ kind: "unit", id: u.id, label: `unit ${u.unit_code} (${u.property_code})` });
+                            }}
+                          >
+                            <Trash2 size={13} /> Delete
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={8} style={{ color: "var(--muted)" }}>
+                    <td colSpan={isAdmin ? 9 : 8} style={{ color: "var(--muted)" }}>
                       {unitsQ.isLoading ? "Loading units..." : "No units match your filter."}
                     </td>
                   </tr>
@@ -396,6 +481,16 @@ export function PropertiesPage() {
 
       <Unit360Drawer unitId={selectedUnitId} onClose={() => setSelectedUnitId(null)} />
       <RentRollImportModal open={showImport} onClose={() => setShowImport(false)} />
+      <StepUpModal
+        open={pendingAction !== null}
+        actionLabel={pendingAction?.label ?? ""}
+        onClose={() => setPendingAction(null)}
+        onVerified={async () => {
+          const act = pendingAction;
+          setPendingAction(null);
+          if (act) await act.run();
+        }}
+      />
     </div>
   );
 }
