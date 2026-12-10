@@ -2,7 +2,7 @@
 
 > **Status:** `On-Premise Internal AI Assistant · Ready for Pilot`
 
-**PAC · KEYRA** is Glenmarie Property Group's private, **on-premise Property Operating System (PropOS)** with an embedded offline agentic copilot. One shell covers four module groups — **Command** (dashboard KPIs, BI analytics), **Portfolio & Leasing** (properties, units, tenancies, finance/arrears), **Operations & Governance** (task hub, maintenance SLAs, operations desk, approvals, document vault), and **Intelligence** (bilingual EN/BM copilot with grounded RAG, training studio, AI war room, security ops) — running 24/7 with hourly verified backups, a 15-minute automation cycle, and live SSE alerts.
+**PAC · KEYRA** is PAC's private, **on-premise Property Operating System (PropOS)** with an embedded offline agentic copilot. One shell covers four module groups — **Command** (dashboard KPIs, BI analytics), **Portfolio & Leasing** (properties, units, tenancies, finance/arrears), **Operations & Governance** (task hub, maintenance SLAs, operations desk, approvals, document vault), and **Intelligence** (bilingual EN/BM copilot with grounded RAG, training studio, AI war room, security ops) — running 24/7 with hourly verified backups, a 15-minute automation cycle, and live SSE alerts.
 
 All business data, documents, SQLite (`secure_delete=ON`, WAL) storage, FTS5 + local vector search, Ollama inference, and Whisper transcription stay **100% on-premise** (zero external cloud data leakage, RM0 cloud cost). Modules start empty — no dummy business data is seeded by default; every screen fills only with real records staff create.
 
