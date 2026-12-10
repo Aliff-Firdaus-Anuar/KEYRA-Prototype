@@ -1,4 +1,4 @@
-"""KEYRA V3 — FastAPI application entry point."""
+"""PAC · KEYRA Prototype — FastAPI application entry point."""
 from __future__ import annotations
 
 import os
@@ -99,7 +99,7 @@ async def lifespan(_: FastAPI):
         backup_service.stop_hourly_scheduler()
 
 
-app = FastAPI(title="KEYRA V3 — Glenmarie Property Operating System", version="3.0.0", lifespan=lifespan)
+app = FastAPI(title="PAC · KEYRA Prototype", version="3.0.0", lifespan=lifespan)
 
 # Registered before the rate-limiting middleware so rate limits stay outermost, while still
 # rejecting oversized bodies before Starlette buffers them.
