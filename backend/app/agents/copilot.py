@@ -1,4 +1,4 @@
-"""Agentic Copilot orchestrator combining Live Property SQL/MCP Tools, Offline RAG v4, Traces & Follow-Ups."""
+"""Agentic Copilot orchestrator combining Live Property SQL/MCP Tools, Offline Mode, Traces & Follow-Ups."""
 from __future__ import annotations
 
 import json
@@ -51,7 +51,7 @@ def _build_available_models(online: bool) -> list[dict]:
             models.append({"id": tag, "label": label, "tier": tier, "description": desc, "available": False})
     models.append({
         "id": "offline_rag",
-        "label": "Offline RAG v4",
+        "label": "Offline Mode",
         "tier": "Instant",
         "description": "Direct SOP & live ledger lookup — no LLM wait",
         "available": True,
@@ -93,14 +93,14 @@ def _strip_source_filenames(text: str, sources: list[dict]) -> str:
 
 
 def get_copilot_capabilities(actor: dict) -> dict:
-    """Return active Offline RAG v4 capabilities, registered MCP/Agent tools, and role-safe slash commands."""
+    """Return active Offline Mode capabilities, registered MCP/Agent tools, and role-safe slash commands."""
     metrics = rag_repo.get_rag_engine_metrics()
     online = ollama_client.is_up(timeout=0.35)
     approved_pairs = len(training_repo.list_approved_pairs())
     is_admin = actor.get("role") in ("super_admin", "pmo_manager")
 
     mcp_tools = [
-        {"name": "keyra_search_sops", "scope": "all_staff", "description": "Offline RAG v4 bilingual EN/BM SOP search (RRF + Char-Trigram + MMR).", "sample_prompt": "What are the renovation deposit, hacking hours, and function hall rates?"},
+        {"name": "keyra_search_sops", "scope": "all_staff", "description": "Offline Mode bilingual EN/BM SOP search (RRF + Char-Trigram + MMR).", "sample_prompt": "What are the renovation deposit, hacking hours, and function hall rates?"},
         {"name": "keyra_get_unit_360", "scope": "all_staff", "description": "Inspect live Unit 360 rent, occupancy, deposits, and arrears.", "sample_prompt": "/unit A-08-02"},
         {"name": "tool_compute_deposit_refund", "scope": "finance_leasing", "description": "Deterministic net deposit refund deduction calculator (HITL).", "sample_prompt": "/deposit A-08-02"},
         {"name": "keyra_get_portfolio_kpis", "scope": "all_staff", "description": "Live portfolio occupancy, rent roll, arrears, and SLA snapshot.", "sample_prompt": "/kpi"},
@@ -339,7 +339,7 @@ def _build_agent_steps(
             steps.append({"step": f"MCP / SQL Tool: {tname}", "tool": tname, "status": "ok", "detail": "Scoped read-only lookup & deterministic calculation."})
     if mode != "data_tools":
         steps.append({
-            "step": "Offline Hybrid RAG v4",
+            "step": "Offline Mode",
             "tool": rag_engine,
             "status": "abstained" if abstained else "ok",
             "detail": f"Retrieved {sources_count} diversified SOP passage(s)." if sources_count else "No matching SOP clauses cleared threshold.",

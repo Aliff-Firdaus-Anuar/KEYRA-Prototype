@@ -93,7 +93,7 @@ def keyra_get_security_pulse() -> dict:
 
 @mcp.tool()
 def keyra_get_rag_training_status() -> dict:
-    """Return Offline Advanced RAG v4 status, local Ollama models, and curated training pair metrics."""
+    """Return Offline Mode status, local Ollama models, and curated training pair metrics."""
     _ensure_ready()
     return training_service.get_rag_status()
 

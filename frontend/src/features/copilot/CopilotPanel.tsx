@@ -192,7 +192,7 @@ export function CopilotPanel({
     { id: "qwen3:8b", label: "Qwen 3 8B", tier: "Everyday", description: "Balanced EN / BM reasoning for everyday tasks", available: Boolean(caps?.ollama_online) },
     { id: "gemma4:e2b", label: "Gemma 4 E2B", tier: "Fast", description: "Quick answers & vision — fastest response", available: Boolean(caps?.ollama_online) },
     { id: "gpt-oss:20b", label: "GPT-OSS 20B", tier: "Detailed · Slower", description: "Thorough, detailed analysis — takes longer", available: Boolean(caps?.ollama_online) },
-    { id: "offline_rag", label: "Offline RAG v4", tier: "Instant", description: "Direct SOP & live ledger lookup — no LLM wait", available: true },
+    { id: "offline_rag", label: "Offline Mode", tier: "Instant", description: "Direct SOP & live ledger lookup — no LLM wait", available: true },
   ];
   const resolvedDefaultModel = caps && (
     modelOptions.find((m) => m.id === caps.chat_model && m.available)?.id ??
@@ -543,7 +543,7 @@ export function CopilotPanel({
       });
       setTrainedIndices((prev) => ({
         ...prev,
-        [idx]: canAutoTrain ? "Trained & indexed into RAG v4" : "Queued for Admin/PMO approval",
+        [idx]: canAutoTrain ? "Trained & indexed into Offline Mode" : "Queued for Admin/PMO approval",
       }));
       setTeachIdx(null);
     } catch (err) {
@@ -1258,7 +1258,7 @@ export function CopilotPanel({
                                   ? "Instant Verified Cache"
                                   : t.rag_engine === "mcp_sql_tools"
                                     ? "Live MCP / SQL Tools"
-                                    : "Advanced Offline RAG v4"}
+                                    : "Offline Mode"}
                             </span>
                           ) : null}
                           {t.contextualized && <span className="badge badge-ok">Thread Context Linked</span>}

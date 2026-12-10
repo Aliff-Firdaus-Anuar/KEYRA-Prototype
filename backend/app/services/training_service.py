@@ -127,7 +127,7 @@ def review_pair(pair_id: int, decision: str, actor: dict, ip: str = "") -> dict:
 
 
 def get_rag_status() -> dict:
-    """Return offline RAG v4 corpus metrics and local Ollama model availability."""
+    """Return offline mode corpus metrics and local Ollama model availability."""
     metrics = rag_repo.get_rag_engine_metrics()
     online = ollama_client.is_up(timeout=0.4)
     models = ollama_client.list_models(timeout=0.4) if online else []

@@ -170,7 +170,7 @@ export function TrainingStudioPage() {
       setAnswer("");
       setNotice(
         canReview && autoApprove
-          ? "Verified Q&A approved and indexed immediately into Advanced Offline RAG v4."
+          ? "Verified Q&A approved and indexed immediately into Offline Mode."
           : "Verified Q&A correction queued for Admin/PMO approval.",
       );
       await qc.invalidateQueries({ queryKey: ["training-studio"] });
@@ -332,7 +332,7 @@ export function TrainingStudioPage() {
     <div>
       <div className="page-header">
         <div>
-          <div className="page-kicker">Offline Advanced Hybrid RAG v4 · Curated Learning &amp; Local Model Studio</div>
+          <div className="page-kicker">Offline Mode · Curated Learning &amp; Local Model Studio</div>
           <h1 className="page-title">AI Training Studio</h1>
           <p className="page-subtitle">
             Run 100% offline RRF + char-trigram + MMR retrieval, benchmark all 18 Golden RAG cases, teach KEYRA verified
@@ -532,7 +532,7 @@ export function TrainingStudioPage() {
             <Cpu size={17} style={{ color: "var(--primary)" }} />
             <h2 style={{ margin: 0, fontSize: "1rem" }}>Offline Advanced RAG &amp; Local Model Workbench</h2>
             <span className="badge badge-info mono">
-              {rag?.engine === "hybrid_rrf_ollama" ? "Hybrid RRF + Ollama Vectors" : "Offline Advanced RAG v4 (RRF + Trigram + MMR)"}
+              {rag?.engine === "hybrid_rrf_ollama" ? "Hybrid RRF + Ollama Vectors" : "Offline Mode (RRF + Trigram + MMR)"}
             </span>
             <span className={rag?.ollama_online ? "badge badge-ok" : "badge badge-warn"}>
               {rag?.ollama_online ? `Ollama Online (${rag.chat_model})` : "Offline Deterministic Engine Active"}
@@ -695,7 +695,7 @@ export function TrainingStudioPage() {
             {canReview ? (
               <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.84rem", cursor: "pointer" }}>
                 <input type="checkbox" checked={autoApprove} onChange={(e) => setAutoApprove(e.target.checked)} />
-                <span>Approve &amp; index into RAG v4 immediately</span>
+                <span>Approve &amp; index into Offline Mode immediately</span>
               </label>
             ) : (
               <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>Reviewed by Admin/PMO before entering shared memory.</span>
