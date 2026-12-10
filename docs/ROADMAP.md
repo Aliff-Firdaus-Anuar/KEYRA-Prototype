@@ -64,6 +64,6 @@
 ---
 
 ## Phase 5 — Optional External Expansions *(Post-V1)*
-- **M365 Sync:** Microsoft Entra SSO + Outlook Calendar sync for lease viewings and PM schedules.
+- **External Calendar Sync:** Removed/deferred — no Microsoft 365/Outlook sync. Tasks export generic local `.ics` files only; any future sync must be designed separately.
 - **Admin Digests:** Optional SMTP daily SLA/arrears digests & redacted Telegram alerts.
 - **External Intake & Portals:** Sandboxed Tenant/Owner Self-Service Portal and WhatsApp/Telegram intake bot (restricted to public FAQs + draft ticket creation, never direct DB writes).

@@ -35,7 +35,7 @@ DEFAULT_WORKSPACES = [
         "it",
         "IT & Information Security",
         "it",
-        "Microsoft Entra ID readiness, hourly GFS backups, 24h intrusion telemetry, and static code security.",
+        "Hourly GFS backups, 24h intrusion telemetry, and static code security.",
         "dept-it",
         "department",
     ),

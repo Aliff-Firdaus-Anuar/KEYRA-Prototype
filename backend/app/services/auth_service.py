@@ -200,9 +200,6 @@ def logout(raw_token: str, actor: dict, ip: str = "") -> None:
     if not raw_token:
         return
     token_hash = security.hash_token(raw_token)
-    from services import microsoft_sso_service
-
-    microsoft_sso_service.clear_graph_token(token_hash)
     with session(write=True) as con:
         users_repo.revoke_session(con, token_hash)
         audit_repo.record_audit(

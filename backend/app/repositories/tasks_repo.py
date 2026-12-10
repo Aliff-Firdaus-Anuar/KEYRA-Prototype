@@ -1,4 +1,4 @@
-"""Parameterized repository for KEYRA Task Hub & Outlook/Teams scheduled items."""
+"""Parameterized repository for KEYRA Task Hub & scheduled items."""
 from __future__ import annotations
 
 import sqlite3
@@ -63,7 +63,7 @@ def insert_task(
     unit_code: str,
     meeting_at: str,
     meeting_link: str,
-    outlook_sync_state: str,
+    calendar_state: str,
 ) -> int:
     now = time.time()
     cur = con.execute(
@@ -85,7 +85,7 @@ def insert_task(
             unit_code[:30],
             meeting_at[:30],
             meeting_link[:300],
-            outlook_sync_state[:30],
+            calendar_state[:30],
             now,
             now,
         ),
@@ -98,6 +98,8 @@ def update_task(con: sqlite3.Connection, task_id: int, updates: dict) -> None:
     sets: list[str] = []
     params: list = []
     for k, v in updates.items():
+        if k == "calendar_state":
+            k = "outlook_sync_state"
         if k in allowed:
             sets.append(f"{k} = ?")
             params.append(v)

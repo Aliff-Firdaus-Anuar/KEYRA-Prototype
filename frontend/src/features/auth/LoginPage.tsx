@@ -18,35 +18,10 @@ export function LoginPage() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
-  const [ssoStatus, setSsoStatus] = useState<{ configured: boolean; app_mode?: string; login_url?: string } | null>(null);
-  const [error, setError] = useState(() => {
-    const ssoErr = searchParams.get("sso_error");
-    if (ssoErr === "account_disabled") return "Your PAC account is currently disabled.";
-    if (ssoErr === "provider_cancelled") return "Microsoft 365 sign-in was cancelled or denied.";
-    return ssoErr ? "Microsoft 365 SSO verification failed." : "";
-  });
-  const [notice, setNotice] = useState(() => {
-    const ssoNote = searchParams.get("sso_notice");
-    if (ssoNote === "pending_approval") {
-      return "Microsoft 365 identity verified. Your account is pending administrator role activation.";
-    }
-    return "";
-  });
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<{ configured: boolean; app_mode?: string; login_url?: string }>("/api/auth/microsoft/status")
-      .then((res) => {
-        if (!cancelled) setSsoStatus(res);
-      })
-      .catch(() => {
-        if (!cancelled) setSsoStatus(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const [detectedStaff, setDetectedStaff] = useState<{
     name: string;
     email: string;
@@ -421,26 +396,16 @@ export function LoginPage() {
               {busy ? "Verifying..." : mode === "signin" ? "Sign In" : "Submit Access Request"}
             </button>
 
-            {ssoStatus?.configured ? (
-              <a
-                href={`${ssoStatus.login_url || "/api/auth/microsoft/login"}?next=${encodeURIComponent(nextPath)}`}
-                className="btn btn-secondary"
-                style={{ width: "100%", justifyContent: "center" }}
-              >
-                Sign in with Microsoft 365 (@glenmarieproperties.com)
-              </a>
-            ) : (
-              <div
-                style={{
-                  textAlign: "center",
-                  fontSize: "0.75rem",
-                  color: "var(--muted)",
-                  paddingTop: "0.15rem",
-                }}
-              >
-                Private PAC sign-in · Microsoft 365 SSO available when enabled by IT
-              </div>
-            )}
+            <div
+              style={{
+                textAlign: "center",
+                fontSize: "0.75rem",
+                color: "var(--muted)",
+                paddingTop: "0.15rem",
+              }}
+            >
+              Private PAC sign-in · local accounts only
+            </div>
           </form>
 
           <p style={{ marginTop: "0.85rem", fontSize: "0.78rem", color: "var(--muted)", lineHeight: 1.5 }}>

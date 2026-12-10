@@ -62,13 +62,10 @@ interface SystemOpsOverview {
     last_run_at: number | null;
     next_run_at: number | null;
     runs_total: number;
-    outlook_mode: string;
-    outlook_configured: boolean;
     last_summary?: {
       sla_escalations_created: number;
       lease_tasks_created: number;
       overdue_tasks: number;
-      outlook_mode: string;
     } | null;
   };
   telemetry_24h?: {
@@ -157,12 +154,12 @@ export function SystemOpsPage() {
     setErrorMsg("");
     setBackupNotice("");
     try {
-      const res = await apiFetch<{ summary: { sla_escalations_created: number; lease_tasks_created: number; outlook_mode: string } }>(
+      const res = await apiFetch<{ summary: { sla_escalations_created: number; lease_tasks_created: number } }>(
         "/api/system-ops/automation/run",
         { method: "POST" },
       );
       setBackupNotice(
-        `Automation cycle complete: ${res.summary.sla_escalations_created} SLA task(s), ${res.summary.lease_tasks_created} Lease/Refund task(s) (Outlook: ${res.summary.outlook_mode}).`,
+        `Automation cycle complete: ${res.summary.sla_escalations_created} SLA task(s), ${res.summary.lease_tasks_created} Lease/Refund task(s).`,
       );
       await qc.invalidateQueries({ queryKey: ["system-ops-overview"] });
     } catch (err) {
@@ -480,17 +477,15 @@ export function SystemOpsPage() {
         </div>
       </section>
 
-      <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="24/7 Automation Watchdog and Outlook Sync">
+      <section className="panel" style={{ marginBottom: "1.1rem" }} aria-label="24/7 Automation Watchdog">
         <div className="row-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.65rem", marginBottom: "0.75rem" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
             <Bot size={17} style={{ color: "var(--primary)" }} />
-            <h2 style={{ margin: 0, fontSize: "1.02rem" }}>24/7 SLA &amp; Lease Watchdog + Outlook Sync</h2>
+            <h2 style={{ margin: 0, fontSize: "1.02rem" }}>24/7 SLA &amp; Lease Watchdog</h2>
             <span className={data?.automation?.enabled ? "badge badge-ok" : "badge badge-warn"}>
               {data?.automation?.enabled ? "Active 24/7" : "Paused"}
             </span>
-            <span className="badge badge-info mono">
-              {data?.automation?.outlook_configured ? "M365 Graph Live" : "Outlook .ics + Domain Ready"}
-            </span>
+            <span className="badge badge-info mono">Local automation · no external sync</span>
           </div>
           <div className="row-actions" style={{ gap: "0.45rem" }}>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => void runAutomationNow()} disabled={autoBusy}>

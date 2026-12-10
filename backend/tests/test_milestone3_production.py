@@ -50,8 +50,7 @@ def test_production_bootstrap_rejects_weak_password_and_stays_clean(tmp_path: Pa
         assert "Strict-Transport-Security" in health.headers
 
         sso = tc.get("/api/auth/microsoft/status")
-        assert sso.status_code == 200
-        assert sso.json()["app_mode"] == "production"
+        assert sso.status_code == 404
 
         login = tc.post(
             "/api/auth/login",
@@ -124,24 +123,14 @@ def test_hourly_backup_and_bare_metal_restore_roundtrip(tmp_path: Path, monkeypa
         assert "DR Sentinel" in titles
 
 
-def test_env_aliases_for_ms_sso_and_telegram(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.delenv("KEYRA_AZURE_TENANT_ID", raising=False)
-    monkeypatch.delenv("KEYRA_AZURE_CLIENT_ID", raising=False)
-    monkeypatch.delenv("KEYRA_AZURE_CLIENT_SECRET", raising=False)
+def test_env_aliases_for_telegram_and_no_ms_sso(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("KEYRA_TELEGRAM_ADMIN_CHAT_IDS", raising=False)
 
-    monkeypatch.setenv("KEYRA_MS_TENANT_ID", "ms-tenant-alias")
-    monkeypatch.setenv("KEYRA_MS_CLIENT_ID", "ms-client-alias")
-    monkeypatch.setenv("KEYRA_MS_CLIENT_SECRET", "ms-secret-should-not-leak")
     monkeypatch.setenv("KEYRA_TELEGRAM_BOT_TOKEN", "bot123")
     monkeypatch.setenv("KEYRA_TELEGRAM_ADMIN_CHAT_ID", "99887766")
 
-    sso_cfg = config.get_microsoft_sso_config()
-    assert sso_cfg["configured"] is True
-    assert sso_cfg["tenant_id"] == "ms-tenant-alias"
-    assert sso_cfg["client_id"] == "ms-client-alias"
-    assert "ms-secret-should-not-leak" not in str(sso_cfg)
-    assert config.get_microsoft_sso_secret() == "ms-secret-should-not-leak"
+    assert not hasattr(config, "get_microsoft_sso_config")
+    assert not hasattr(config, "get_microsoft_sso_secret")
 
     tg_cfg = config.get_telegram_config()
     assert tg_cfg["configured"] is True

@@ -73,38 +73,3 @@ def get_telegram_config() -> dict:
         "chat_ids": chat_ids,
     }
 
-
-def get_microsoft_sso_secret() -> str:
-    """Return Azure Entra client secret for server-side token exchange only; never serialize to API responses."""
-    return (
-        os.environ.get("KEYRA_AZURE_CLIENT_SECRET", "").strip()
-        or os.environ.get("KEYRA_MS_CLIENT_SECRET", "").strip()
-    )
-
-
-def get_microsoft_sso_config() -> dict:
-    tenant_id = (
-        os.environ.get("KEYRA_AZURE_TENANT_ID", "").strip()
-        or os.environ.get("KEYRA_MS_TENANT_ID", "").strip()
-    )
-    client_id = (
-        os.environ.get("KEYRA_AZURE_CLIENT_ID", "").strip()
-        or os.environ.get("KEYRA_MS_CLIENT_ID", "").strip()
-    )
-    has_secret = bool(get_microsoft_sso_secret())
-    redirect_uri = (
-        os.environ.get("KEYRA_AZURE_REDIRECT_URI", "").strip()
-        or os.environ.get("KEYRA_MS_REDIRECT_URI", "").strip()
-        or "http://127.0.0.1:8030/api/auth/microsoft/callback"
-    )
-    configured = bool(tenant_id and client_id and has_secret)
-    return {
-        "configured": configured,
-        "tenant_id": tenant_id,
-        "client_id": client_id,
-        "redirect_uri": redirect_uri,
-        "allowed_domain": get_allowed_domain(),
-        "app_mode": get_app_mode(),
-        "mode": "entra_live" if configured else "ics_and_domain_ready",
-        "login_url": "/api/auth/microsoft/login",
-    }

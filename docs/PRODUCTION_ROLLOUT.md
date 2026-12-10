@@ -52,7 +52,7 @@ This initializes empty default department workspaces (`Finance`, `HR`, `Commerci
 1. Sign in as Super Admin at `/login`.
 2. Import real Glenmarie units, leases, and opening rent rolls via `/properties` or `/finance` Excel Rent-Roll Importer.
 3. Upload official Glenmarie SOP handbooks (`.pdf`, `.docx`, `.xlsx`, `.md`) into `/vault` (automatically converted to clean Markdown and indexed by department & access tier).
-4. Optional: Configure Microsoft 365 Entra ID SSO (`docs/MICROSOFT_365_SETUP.md`) and Admin Telegram notifications.
+4. Optional: Configure Admin Telegram notifications. Authentication is local password-based only — there is no Microsoft 365/Outlook sync.
 
 ### Step 4: Configure HTTPS Reverse Proxy (`keyra.glenmarieproperties.com`)
 - **Option A (Caddy — recommended for automatic TLS):** Use `deploy/Caddyfile` (pre-configured with `flush_interval -1` for live SSE `/api/events/stream`).

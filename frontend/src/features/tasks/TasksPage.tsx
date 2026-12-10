@@ -14,7 +14,7 @@ interface TaskItem {
   unit_code: string;
   meeting_at: string;
   meeting_link: string;
-  outlook_sync_state: string;
+  calendar_state: string;
   is_overdue: boolean;
   has_meeting: boolean;
   days_remaining?: number | null;
@@ -26,7 +26,6 @@ interface TasksResponse {
     total: number;
     overdue_count: number;
     upcoming_meetings_count: number;
-    m365: { configured: boolean; allowed_domain: string; mode: string };
   };
 }
 
@@ -239,7 +238,7 @@ export function TasksPage() {
           <h1 className="page-title">Task Hub & Meeting Scheduler</h1>
           <p className="page-subtitle">
             Quick-add with inline shortcuts (#category !high @tomorrow unit:A-08-01), drag cards across Kanban
-            stages or Week Calendar days, and export one-click .ics invites for Microsoft Outlook & Teams.
+            stages or Week Calendar days, and export one-click generic .ics calendar files.
           </p>
         </div>
 
@@ -247,11 +246,7 @@ export function TasksPage() {
           <span className="badge badge-ok" title="Server-Sent Events cross-tab sync active">
             <Radio size={12} /> Live SSE Sync
           </span>
-          <span className={sum?.m365.configured ? "badge badge-ok" : "badge badge-info"}>
-            {sum?.m365.configured
-              ? `Entra Live (${sum.m365.allowed_domain})`
-              : `Outlook / Teams .ics Ready (${sum?.m365.allowed_domain ?? "glenmarieproperties.com"})`}
-          </span>
+          <span className="badge badge-info">Local calendar · generic .ics export</span>
         </div>
       </div>
 
@@ -281,7 +276,7 @@ export function TasksPage() {
         <div className="kpi-card">
           <div className="kpi-label">Scheduled Meetings</div>
           <div className="kpi-value tabular">{sum?.upcoming_meetings_count ?? 0}</div>
-          <div className="kpi-sub">Ready for Outlook & Teams (.ics)</div>
+          <div className="kpi-sub">Generic calendar file (.ics) ready</div>
         </div>
       </div>
 
@@ -313,12 +308,12 @@ export function TasksPage() {
           </label>
 
           <label className="field" style={{ margin: 0 }}>
-            <span className="field-label">Teams / Location Link</span>
+            <span className="field-label">Meeting / Location Link</span>
             <input
               type="text"
               value={meetingLink}
               onChange={(e) => setMeetingLink(e.target.value)}
-              placeholder="Teams URL or Room 14A"
+              placeholder="Meeting URL or Room 14A"
             />
           </label>
 
@@ -429,7 +424,7 @@ export function TasksPage() {
                             className="btn btn-secondary btn-sm"
                             href={`/api/tasks/${t.id}/invite.ics`}
                             download
-                            title="Download Outlook / Microsoft Teams calendar invite"
+                            title="Download generic calendar invite (.ics)"
                           >
                             <Calendar size={12} /> .ics
                           </a>
@@ -636,9 +631,9 @@ export function TasksPage() {
                               className="btn btn-secondary btn-sm"
                               href={`/api/tasks/${t.id}/invite.ics`}
                               download
-                              title="Download Outlook / Microsoft Teams calendar invite"
+                            title="Download generic calendar invite (.ics)"
                             >
-                              <Calendar size={13} /> Outlook / Teams (.ics)
+                              <Calendar size={13} /> Calendar (.ics)
                             </a>
                             <button
                               type="button"

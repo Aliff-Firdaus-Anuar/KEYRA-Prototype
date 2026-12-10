@@ -1,11 +1,8 @@
-"""Milestone 2 verification tests: Live War Room diagnostics, Task Hub calendar math, and Entra OAuth2 + PKCE."""
+"""Milestone 2 verification tests: Live War Room diagnostics, Task Hub calendar math, and local-only auth (no Microsoft/Outlook sync)."""
 from __future__ import annotations
 
 import asyncio
 from datetime import date, timedelta
-from urllib.parse import parse_qs, urlparse
-
-import httpx
 
 from conftest import login_as
 from services import event_bus
@@ -86,115 +83,26 @@ def test_task_hub_calendar_days_and_due_date_reschedule(client):
     assert [ev["topic"] for ev in events] == ["task_updated", "task_deleted"]
 
 
-class _FakeResponse:
-    def __init__(self, status_code: int, payload: dict):
-        self.status_code = status_code
-        self._payload = payload
+def test_microsoft_sso_and_outlook_sync_removed(client):
+    # Entra SSO + Graph sync endpoints are gone entirely (local password auth only)
+    assert client.get("/api/auth/microsoft/status").status_code == 404
+    assert client.get("/api/auth/microsoft/login", follow_redirects=False).status_code == 404
+    assert client.get("/api/auth/microsoft/callback", follow_redirects=False).status_code == 404
 
-    def json(self) -> dict:
-        return self._payload
+    login_as(client, "admin@glenmarieproperties.com")
+    assert client.get("/api/identity/outlook-summary").status_code == 404
+
+    # Local directory preview still works without any Microsoft config payload
+    preview = client.get("/api/identity/directory-preview?username=admin")
+    assert preview.status_code == 200, preview.text
+    assert "m365" not in preview.json()
+
+    me = client.get("/api/identity/me")
+    assert me.status_code == 200, me.text
+    assert "m365" not in me.json()
+
+    tasks = client.get("/api/tasks")
+    assert tasks.status_code == 200, tasks.text
+    assert "m365" not in tasks.json()["summary"]
 
 
-def test_microsoft_sso_status_pkce_and_mocked_callback(client, monkeypatch):
-    # Unconfigured baseline: never expose secret, login returns 503
-    st0 = client.get("/api/auth/microsoft/status")
-    assert st0.status_code == 200
-    assert st0.json()["configured"] is False
-    assert "client_secret" not in st0.json()
-    assert client.get("/api/auth/microsoft/login", follow_redirects=False).status_code == 503
-
-    monkeypatch.setenv("KEYRA_AZURE_TENANT_ID", "11111111-2222-3333-4444-555555555555")
-    monkeypatch.setenv("KEYRA_AZURE_CLIENT_ID", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
-    monkeypatch.setenv("KEYRA_AZURE_CLIENT_SECRET", "super-secret-do-not-leak")
-    monkeypatch.setenv("KEYRA_AZURE_REDIRECT_URI", "http://testserver/api/auth/microsoft/callback")
-
-    st1 = client.get("/api/auth/microsoft/status")
-    assert st1.status_code == 200
-    assert st1.json()["configured"] is True
-    assert "super-secret-do-not-leak" not in st1.text
-
-    login_redirect = client.get("/api/auth/microsoft/login?next=/profile", follow_redirects=False)
-    assert login_redirect.status_code == 302
-    loc = login_redirect.headers["location"]
-    parsed = urlparse(loc)
-    qs = parse_qs(parsed.query)
-    assert parsed.netloc == "login.microsoftonline.com"
-    assert qs["code_challenge_method"] == ["S256"]
-    assert qs["domain_hint"] == ["glenmarieproperties.com"]
-    state = qs["state"][0]
-
-    # Invalid state must fail
-    bad_cb = client.get("/api/auth/microsoft/callback?code=abc&state=bogus", follow_redirects=False)
-    assert bad_cb.status_code == 400
-
-    # Mock Entra token + Graph profile + inbox + calendar
-    monkeypatch.setattr(
-        httpx,
-        "post",
-        lambda url, data=None, timeout=10.0: _FakeResponse(
-            200,
-            {"access_token": "mock-graph-token-xyz", "expires_in": 3600},
-        ),
-    )
-
-    def _fake_get(url: str, headers=None, timeout=10.0):
-        if "/v1.0/me?" in url:
-            return _FakeResponse(
-                200,
-                {
-                    "displayName": "PMO Manager",
-                    "mail": "pmo@glenmarieproperties.com",
-                    "jobTitle": "Senior PMO Manager (Synced)",
-                    "officeLocation": "Wisma DRB-Hicom - Level 5",
-                    "businessPhones": ["03-5569 8800"],
-                },
-            )
-        if "mailFolders/inbox" in url:
-            return _FakeResponse(200, {"unreadItemCount": 7, "totalItemCount": 42})
-        return _FakeResponse(
-            200,
-            {
-                "value": [
-                    {
-                        "subject": "Glenmarie Board Pack Review",
-                        "start": {"dateTime": "2026-12-10T10:00:00"},
-                        "location": {"displayName": "Microsoft Teams"},
-                        "isOnlineMeeting": True,
-                    }
-                ]
-            },
-        )
-
-    monkeypatch.setattr(httpx, "get", _fake_get)
-
-    cb = client.get(f"/api/auth/microsoft/callback?code=valid-code-1&state={state}", follow_redirects=False)
-    assert cb.status_code == 302, cb.text
-    assert cb.headers["location"] == "/profile"
-    assert client.cookies.get("keyra_v3_session")
-    assert client.cookies.get("keyra_v3_csrf")
-
-    # Reusing single-use state must be rejected
-    replay = client.get(f"/api/auth/microsoft/callback?code=valid-code-1&state={state}", follow_redirects=False)
-    assert replay.status_code == 400
-
-    # Outlook summary uses live Graph token in RAM without leaking/storing email bodies
-    outlook = client.get("/api/identity/outlook-summary")
-    assert outlook.status_code == 200, outlook.text
-    odata = outlook.json()
-    assert odata["mode"] == "graph_live"
-    assert odata["unread_count"] == 7
-    assert odata["calendar_events"][0]["subject"] == "Glenmarie Board Pack Review"
-
-    # External @gmail.com user must be blocked cleanly even via Graph
-    login2 = client.get("/api/auth/microsoft/login", follow_redirects=False)
-    state2 = parse_qs(urlparse(login2.headers["location"]).query)["state"][0]
-    monkeypatch.setattr(
-        httpx,
-        "get",
-        lambda url, headers=None, timeout=10.0: _FakeResponse(
-            200,
-            {"displayName": "External", "mail": "outsider@gmail.com"},
-        ),
-    )
-    ext_cb = client.get(f"/api/auth/microsoft/callback?code=ext-1&state={state2}", follow_redirects=False)
-    assert ext_cb.status_code == 403

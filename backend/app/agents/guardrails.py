@@ -48,6 +48,6 @@ def redact_pii_for_llm(text: str) -> str:
 
 def check_output_no_leaks(text: str) -> str:
     safe = _NRIC_RE.sub(lambda m: f"xxxxxx-xx-{m.group(3)}", text or "")
-    for marker in ("KEYRA_SMTP_PASSWORD", "KEYRA_MS_CLIENT_SECRET", "KEYRA_TELEGRAM_BOT_TOKEN"):
+    for marker in ("KEYRA_SMTP_PASSWORD", "KEYRA_TELEGRAM_BOT_TOKEN"):
         safe = safe.replace(marker, "[REDACTED]")
     return safe

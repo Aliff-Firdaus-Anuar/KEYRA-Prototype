@@ -51,7 +51,6 @@ erDiagram
 | **`audit_log`** | `id`, `ts`, `actor_id` (FK), `actor_email`, `action`, `resource_type`, `resource_id`, `detail_redacted`, `result`, `ip` | Append-only; `INDEX (ts DESC)`, `INDEX (action, ts)` |
 | **`notifications`** | `id`, `user_id` (FK), `kind`, `title`, `body`, `link`, `resource_type`, `resource_id`, `dedupe_key`, `created_at`, `read_at`, `emailed_at` | `UNIQUE (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL` |
 | **`notification_prefs`** | `user_id` (PK, FK), `in_app`, `email_assignments`, `email_digest`, `digest_hour`, `last_digest_date` | Per-staff alert preferences |
-| **`microsoft_identities`** | `user_id` (PK, FK), `tenant`, `object_id`, `email`, `display_name`, `department`, `job_title`, `office`, `updated_at` | `UNIQUE (tenant, object_id)` |
 
 ### B. Portfolio (3 tables)
 | Table | Key Columns | Constraints & Indexes |

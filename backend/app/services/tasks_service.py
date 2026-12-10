@@ -1,10 +1,9 @@
-"""Live Task Hub with inline shortcut parsing, overdue telemetry, and Outlook/Teams .ics export."""
+"""Live Task Hub with inline shortcut parsing, overdue telemetry, and generic .ics calendar export."""
 from __future__ import annotations
 
 import re
 from datetime import date, datetime, timedelta, timezone
 
-import config
 from db.connection import session
 from repositories import audit_repo, tasks_repo
 from services import event_bus, security
@@ -79,7 +78,9 @@ def _enrich_task(t: dict, today_iso: str) -> dict:
             days_remaining = None
     is_overdue = bool(days_remaining is not None and days_remaining < 0 and t.get("status") != "done")
     has_meeting = bool((t.get("meeting_at") or "").strip())
-    return {**t, "is_overdue": is_overdue, "has_meeting": has_meeting, "days_remaining": days_remaining}
+    out = {**t, "is_overdue": is_overdue, "has_meeting": has_meeting, "days_remaining": days_remaining}
+    out["calendar_state"] = out.pop("outlook_sync_state", "local")
+    return out
 
 
 def list_tasks_with_reminders(*, status: str | None = None, category: str | None = None) -> dict:
@@ -96,7 +97,6 @@ def list_tasks_with_reminders(*, status: str | None = None, category: str | None
             "total": len(tasks),
             "overdue_count": overdue_count,
             "upcoming_meetings_count": meetings_count,
-            "m365": config.get_microsoft_sso_config(),
         },
     }
 
@@ -134,7 +134,7 @@ def create_task(payload: dict, actor: dict, ip: str = "") -> dict:
             unit_code=unit,
             meeting_at=meeting_at,
             meeting_link=meeting_link,
-            outlook_sync_state=sync_state,
+            calendar_state=sync_state,
         )
         audit_repo.record_audit(
             con,
@@ -173,7 +173,7 @@ def update_task(task_id: int, payload: dict, actor: dict, ip: str = "") -> dict:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", clean["due_date"]):
             raise AppError(422, "Due date must follow YYYY-MM-DD format.", "INVALID_DUE_DATE")
     if clean.get("meeting_at") or clean.get("due_date"):
-        clean["outlook_sync_state"] = "ics_ready"
+        clean["calendar_state"] = "ics_ready"
 
     with session(write=True) as con:
         tasks_repo.update_task(con, task_id, clean)

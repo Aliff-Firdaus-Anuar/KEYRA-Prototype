@@ -17,18 +17,14 @@ import type { User } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import { UserAvatar } from "../../components/UserAvatar";
 
-interface OutlookSummaryResponse {
-  mode: "graph_live" | "local_ics_ready";
-  sso_configured: boolean;
-  allowed_domain: string;
-  unread_count: number | null;
-  overdue_tasks: number;
-  upcoming_meetings: number;
-  calendar_events: Array<{
-    subject: string;
-    start: string;
-    location: string;
-    is_online: boolean;
+interface CalendarSummaryResponse {
+  summary: { overdue_count: number; upcoming_meetings_count: number };
+  tasks: Array<{
+    id: number;
+    title: string;
+    meeting_at?: string;
+    meeting_link?: string;
+    status: string;
   }>;
 }
 
@@ -44,7 +40,6 @@ interface ProfileResponse {
     result: string;
     ip: string;
   }>;
-  m365: { configured: boolean; allowed_domain: string; mode: string };
 }
 
 const DEPARTMENT_LABELS: Record<string, string> = {
@@ -108,9 +103,9 @@ export function ProfilePage() {
     queryFn: () => apiFetch<ProfileResponse>("/api/identity/me"),
   });
 
-  const outlookQ = useQuery({
-    queryKey: ["my-outlook-summary"],
-    queryFn: () => apiFetch<OutlookSummaryResponse>("/api/identity/outlook-summary"),
+  const calendarQ = useQuery({
+    queryKey: ["my-calendar-summary"],
+    queryFn: () => apiFetch<CalendarSummaryResponse>("/api/tasks"),
   });
 
   const [fullName, setFullName] = useState("");
@@ -139,8 +134,8 @@ export function ProfilePage() {
 
   const p = profQ.data?.profile;
   const activity = profQ.data?.activity ?? [];
-  const m365 = profQ.data?.m365;
-  const outlook = outlookQ.data;
+  const calendar = calendarQ.data;
+  const upcomingMeetings = (calendar?.tasks ?? []).filter((t) => t.meeting_at && t.status !== "done");
 
   const completion = p
     ? [p.name, p.department, p.job_title, p.office_location, p.phone, p.avatar_updated_at].filter(Boolean).length
@@ -246,11 +241,7 @@ export function ProfilePage() {
             Your photo, department and contact details — plus the activity recorded on your PAC account.
           </p>
         </div>
-        <span className={m365?.configured ? "badge badge-ok" : "badge badge-info"}>
-          {m365?.configured
-            ? "Microsoft Entra ID linked"
-            : `PAC directory · @${m365?.allowed_domain ?? "glenmarieproperties.com"}`}
-        </span>
+        <span className="badge badge-info">PAC directory · @glenmarieproperties.com · local account</span>
       </div>
 
       {notice && <div className="alert-banner alert-ok" style={{ marginBottom: "1rem" }}>{notice}</div>}
@@ -410,12 +401,8 @@ export function ProfilePage() {
             <div><dt>Member since</dt><dd>{formatDate(p?.created_at)}</dd></div>
             <div><dt>Last sign-in</dt><dd>{formatDate(p?.last_login)}</dd></div>
             <div>
-              <dt>Microsoft 365</dt>
-              <dd>
-                <span className={m365?.configured ? "badge badge-ok" : "badge badge-info"}>
-                  {m365?.configured ? "Connected" : "Not connected"}
-                </span>
-              </dd>
+              <dt>Sign-in method</dt>
+              <dd><span className="badge badge-info">Local PAC password</span></dd>
             </div>
           </dl>
           <div className="profile-security-note">
@@ -425,16 +412,14 @@ export function ProfilePage() {
         </section>
       </div>
 
-      <section className="panel profile-section" aria-label="Outlook and Calendar Sync">
+      <section className="panel profile-section" aria-label="Calendar and Task Radar">
         <div className="profile-section-head profile-section-head--row">
           <div>
-            <h2>Outlook &amp; Teams calendar</h2>
-            <p>Read-only meeting and inbox counts. Mail bodies are never stored on this server.</p>
+            <h2>Calendar &amp; task radar</h2>
+            <p>Local Task Hub schedule only. Export a generic .ics file from any task to add it to a calendar app.</p>
           </div>
           <div className="row-actions" style={{ gap: "0.45rem" }}>
-            <span className={outlook?.mode === "graph_live" ? "badge badge-ok" : "badge badge-info"}>
-              {outlook?.mode === "graph_live" ? "Microsoft Graph live" : "Local .ics ready"}
-            </span>
+            <span className="badge badge-info">Local .ics ready</span>
             <Link to="/tasks" className="btn btn-secondary btn-sm">Open Task Hub</Link>
           </div>
         </div>
@@ -444,37 +429,26 @@ export function ProfilePage() {
           style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", marginBottom: "0.85rem" }}
         >
           <div className="kpi-card">
-            <div className="kpi-label">Inbox unread</div>
-            <div className="kpi-value tabular">
-              {outlook?.unread_count !== null && outlook?.unread_count !== undefined ? outlook.unread_count : "Local"}
-            </div>
-            <div className="kpi-sub">
-              {outlook?.mode === "graph_live" ? "Read-only count · zero mail body storage" : "Connect Microsoft 365 for live counts"}
-            </div>
-          </div>
-          <div className="kpi-card">
             <div className="kpi-label">Overdue tasks</div>
-            <div className="kpi-value tabular" style={{ color: (outlook?.overdue_tasks ?? 0) > 0 ? "var(--danger)" : "var(--ok)" }}>
-              {outlook?.overdue_tasks ?? 0}
+            <div className="kpi-value tabular" style={{ color: (calendar?.summary.overdue_count ?? 0) > 0 ? "var(--danger)" : "var(--ok)" }}>
+              {calendar?.summary.overdue_count ?? 0}
             </div>
-            <div className="kpi-sub">From the Task Hub calendar radar</div>
+            <div className="kpi-sub">From the local Task Hub</div>
           </div>
           <div className="kpi-card">
             <div className="kpi-label">Upcoming meetings</div>
-            <div className="kpi-value tabular">{outlook?.upcoming_meetings ?? 0}</div>
-            <div className="kpi-sub">Outlook &amp; Microsoft Teams schedule</div>
+            <div className="kpi-value tabular">{calendar?.summary.upcoming_meetings_count ?? 0}</div>
+            <div className="kpi-sub">Scheduled in the local Task Hub</div>
           </div>
         </div>
 
-        {(outlook?.calendar_events ?? []).length > 0 ? (
+        {upcomingMeetings.length > 0 ? (
           <div className="profile-events">
-            {outlook!.calendar_events.map((ev, idx) => (
-              <div key={`${ev.subject}-${idx}`} className="profile-event">
-                <div className="profile-event-subject">{ev.subject}</div>
-                <div className="mono tabular profile-event-time">{ev.start || "Scheduled"}</div>
-                <div className="profile-event-location">
-                  {ev.location || (ev.is_online ? "Microsoft Teams" : "PAC HQ")}
-                </div>
+            {upcomingMeetings.map((ev) => (
+              <div key={ev.id} className="profile-event">
+                <div className="profile-event-subject">{ev.title}</div>
+                <div className="mono tabular profile-event-time">{ev.meeting_at || "Scheduled"}</div>
+                <div className="profile-event-location">{ev.meeting_link || "PAC HQ"}</div>
               </div>
             ))}
           </div>

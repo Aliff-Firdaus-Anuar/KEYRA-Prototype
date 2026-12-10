@@ -47,7 +47,6 @@ def directory_preview(username_or_email: str, *, ip: str = "") -> dict:
     return {
         "detected": True,
         "profile": profile,
-        "m365": config.get_microsoft_sso_config(),
     }
 
 
@@ -60,7 +59,6 @@ def get_my_profile(actor: dict) -> dict:
     return {
         "profile": fresh,
         "activity": activity,
-        "m365": config.get_microsoft_sso_config(),
     }
 
 

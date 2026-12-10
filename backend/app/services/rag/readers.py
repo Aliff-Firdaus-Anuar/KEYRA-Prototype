@@ -112,7 +112,7 @@ def validate_upload_bytes(filename: str, content: bytes) -> str:
 
 
 def _try_markitdown(filename: str, content: bytes, ext: str) -> str | None:
-    """Use optional Microsoft markitdown library when available, else None."""
+    """Use optional markitdown library when available, else None."""
     if ext in (".md", ".txt"):
         return None
     try:

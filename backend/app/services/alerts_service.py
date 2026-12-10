@@ -133,7 +133,7 @@ def get_proactive_alerts(actor: dict) -> dict:
             }
         )
 
-    # 4. Overdue Tasks & Upcoming Outlook/Teams Meetings
+    # 4. Overdue Tasks & Upcoming Meetings
     task_feed = tasks_service.list_tasks_with_reminders()
     for t in task_feed.get("tasks", []):
         if t.get("is_overdue"):
@@ -155,7 +155,7 @@ def get_proactive_alerts(actor: dict) -> dict:
                     "kind": "meeting",
                     "severity": "info",
                     "title": f"Meeting Reminder: {t['title']}",
-                    "detail": f"Scheduled {t['meeting_at']} | Outlook / Teams .ics ready",
+                    "detail": f"Scheduled {t['meeting_at']} | Calendar .ics ready",
                     "route": "/tasks",
                     "action_label": "View Meeting",
                 }

@@ -1,4 +1,4 @@
-"""Live Task Hub, Smart Shortcut Parsing & Outlook/Teams .ics calendar export routes."""
+"""Live Task Hub, Smart Shortcut Parsing & generic .ics calendar export routes."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request, Response

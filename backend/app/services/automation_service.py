@@ -1,4 +1,4 @@
-"""24/7 Background Automation Engine: SLA/Lease Watchdog, Task Hub auto-triage & Outlook Sync heartbeat."""
+"""24/7 Background Automation Engine: SLA/Lease Watchdog & Task Hub auto-triage."""
 from __future__ import annotations
 
 import os
@@ -6,7 +6,6 @@ import threading
 import time
 from datetime import date, timedelta
 
-import config
 from db.connection import session
 from repositories import audit_repo, rag_repo, tasks_repo
 from services import event_bus, leasing_service, maintenance_service
@@ -55,14 +54,14 @@ def _create_auto_task_if_missing(
             unit_code=unit_code,
             meeting_at="",
             meeting_link="",
-            outlook_sync_state=sync_state,
+            calendar_state=sync_state,
         )
     existing_prefixes.add(prefix)
     return True
 
 
 def run_cycle(actor: dict | None = None, *, trigger: str = "scheduled", ip: str = "") -> dict:
-    """Execute one idempotent SLA + Lease/Refund + Outlook Sync monitoring cycle."""
+    """Execute one idempotent SLA + Lease/Refund monitoring cycle."""
     today = date.today()
     today_iso = today.isoformat()
     actor_id = int(actor["id"]) if actor and actor.get("id") is not None else None
@@ -133,7 +132,6 @@ def run_cycle(actor: dict | None = None, *, trigger: str = "scheduled", ip: str 
         ):
             lease_created += 1
 
-    m365 = config.get_microsoft_sso_config()
     now = time.time()
     with session(write=True) as con:
         retention = rag_repo.run_conversation_retention(con, inactive_days=7, delete_after_days=14)
@@ -145,8 +143,6 @@ def run_cycle(actor: dict | None = None, *, trigger: str = "scheduled", ip: str 
         "overdue_tasks": overdue_tasks,
         "chats_archived": retention["archived_count"],
         "chats_deleted": retention["deleted_count"],
-        "outlook_mode": m365.get("mode", "ics_and_domain_ready"),
-        "outlook_configured": bool(m365.get("configured")),
     }
     with session(write=True) as con:
         audit_repo.record_audit(
@@ -156,7 +152,7 @@ def run_cycle(actor: dict | None = None, *, trigger: str = "scheduled", ip: str 
             action="automation_cycle",
             resource_type="automation",
             resource_id="watchdog",
-            detail_redacted=f"trigger={trigger} sla={sla_created} lease={lease_created} outlook={summary['outlook_mode']}",
+            detail_redacted=f"trigger={trigger} sla={sla_created} lease={lease_created}",
             ip=ip,
         )
     with _LOCK:
@@ -234,10 +230,5 @@ def set_enabled(enabled: bool, actor: dict, ip: str = "") -> dict:
 
 
 def get_status() -> dict:
-    m365 = config.get_microsoft_sso_config()
     with _LOCK:
-        return {
-            **_STATE,
-            "outlook_mode": m365.get("mode", "ics_and_domain_ready"),
-            "outlook_configured": bool(m365.get("configured")),
-        }
+        return {**_STATE}

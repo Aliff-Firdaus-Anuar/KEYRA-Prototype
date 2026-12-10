@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from routes.deps import client_ip, require_roles, require_user
-from services import avatar_service, event_bus, identity_service, microsoft_sso_service
+from services import avatar_service, event_bus, identity_service
 
 router = APIRouter(tags=["identity"])
 
@@ -83,10 +83,6 @@ async def update_my_avatar(
 def remove_my_avatar(request: Request, actor: dict = Depends(require_roles("super_admin"))) -> dict:
     return identity_service.remove_my_avatar(actor, ip=client_ip(request))
 
-
-@router.get("/api/identity/outlook-summary")
-def outlook_summary(request: Request, actor: dict = Depends(require_user)) -> dict:
-    return microsoft_sso_service.get_outlook_summary(getattr(request.state, "session_token", ""), actor)
 
 
 @router.get("/api/events/stream")
