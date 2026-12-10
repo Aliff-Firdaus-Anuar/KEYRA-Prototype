@@ -103,8 +103,6 @@ export function LoginPage() {
     return <Navigate to={nextPath} replace />;
   }
 
-  const isLight = document.documentElement.getAttribute("data-theme") === "light";
-
   function handleUsernameChange(raw: string) {
     const cleaned = raw.replace(/\s+/g, "");
     const lower = cleaned.toLowerCase();
@@ -178,11 +176,10 @@ export function LoginPage() {
               <ArrowLeft size={14} /> Back to Home
             </Link>
           </div>
-          <img
-            src={isLight ? "/brand/logo-word-teal.png" : "/brand/logo-word-light.png"}
-            alt="PAC KEYRA"
-            className="auth-wordmark"
-          />
+          <div className="auth-brand-lockup" aria-label="Glenmarie PAC">
+            <img src="/brand/logo-mark.png" alt="Glenmarie" className="auth-brand-mark" />
+            <span className="auth-brand-word">PAC</span>
+          </div>
           <div>
             <div className="page-kicker">PAC · KEYRA</div>
             <h1 className="auth-headline">Welcome to PAC · KEYRA.</h1>

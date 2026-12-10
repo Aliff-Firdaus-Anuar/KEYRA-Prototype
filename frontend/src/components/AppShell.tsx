@@ -32,6 +32,7 @@ import type { DashboardSummary } from "../types";
 import { useAuth } from "../features/auth/AuthContext";
 import { CopilotPanel } from "../features/copilot/CopilotPanel";
 import { AlertCenterDrawer, type AlertsFeedResponse } from "./AlertCenterDrawer";
+import { UserAvatar } from "./UserAvatar";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
@@ -239,11 +240,19 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NavLink
                 to="/profile"
                 onClick={() => setMobileOpen(false)}
-                title="View Staff Profile & Activity"
-                style={{ minWidth: 0, flex: 1, display: "block" }}
+                title="View your profile"
+                style={{ minWidth: 0, flex: 1, display: "flex", alignItems: "center", gap: "0.55rem" }}
               >
-                <div className="user-name">{user?.name}</div>
-                <div className="user-role">{user?.role === "super_admin" ? "Admin" : user?.role.replace(/_/g, " ")} · Profile</div>
+                <UserAvatar
+                  userId={user?.id}
+                  name={user?.name}
+                  avatarUpdatedAt={user?.avatar_updated_at}
+                  size={30}
+                />
+                <div style={{ minWidth: 0 }}>
+                  <div className="user-name">{user?.name}</div>
+                  <div className="user-role">{user?.role === "super_admin" ? "Admin" : user?.role.replace(/_/g, " ")} · Profile</div>
+                </div>
               </NavLink>
               <button
                 type="button"

@@ -30,7 +30,7 @@
 | :--- | :--- |
 | **SQL Injection** | `100%` parameterized `?` SQL queries; zero string interpolation or f-strings in SQL |
 | **Stored / Reflected XSS** | React JSX auto-escaping; **zero `dangerouslySetInnerHTML`**; strict Content-Security-Policy (CSP) headers |
-| **Malicious File Uploads** | Verify file magic bytes (not extension alone); reject executables/macros; stage in temp dir before atomic commit |
+| **Malicious File Uploads** | Verify file magic bytes (not extension alone); reject executables/macros; stage in temp dir before atomic commit. Profile photos are limited to JPEG/PNG/WebP, 4 MB, 64×64 minimum, 40 MP maximum, then re-encoded to 512×512 WebP so EXIF/GPS metadata and polyglot payloads never reach storage |
 | **ZIP Bombs & Zip-Slip** | Enforce max entry count (`2,500` per batch), max uncompressed size (`600 MB`, ops-tunable via `KEYRA_BULK_UNCOMPRESSED_MB`, clamped 50–4096), reject symlinks, absolute paths & `..` traversal, and stream extraction entry-by-entry |
 | **Oversized Request Bodies** | `BodySizeLimitMiddleware` rejects bodies by `Content-Length` (and mid-stream for chunked uploads) before Starlette buffers them: 512 MB for `/api/documents/bulk`, 64 MB for single/copilot/policy uploads, 16 MB for JSON APIs. Reverse proxy limits mirror these values |
 | **Spreadsheet Formula Injection** | Every exported `.xlsx` / `.csv` cell starting with `=`, `+`, `-`, `@`, `\t`, `\r` is typed/escaped as literal text |

@@ -1,11 +1,12 @@
 """Phase 1 SQLite schema DDL and idempotent initialization."""
 from __future__ import annotations
 
+import sqlite3
 import time
 
-from db.connection import session
+from db.connection import connect, session
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -21,7 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL DEFAULT 'front_desk'
         CHECK (role IN ('super_admin','pmo_manager','leasing_officer','maintenance_tech','finance_officer','front_desk')),
     department TEXT NOT NULL DEFAULT 'front_desk'
-        CHECK (department IN ('management','pmo','leasing','maintenance','finance','front_desk')),
+        CHECK (department IN ('management','pmo','leasing','maintenance','finance','front_desk','general','hr','sales','it','project')),
     status TEXT NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending','active','disabled')),
     job_title TEXT NOT NULL DEFAULT '',
@@ -721,6 +722,63 @@ _DEFAULT_OFFICES = {
     "front_desk": "Main Lobby Concierge Desk",
 }
 
+# Rebuild target for pre-v6 databases whose users.department CHECK only allowed six values.
+# Child tables keep their `REFERENCES users(id)` clauses because the table is dropped and the new
+# one renamed into place, rather than renaming the legacy table (which would rewrite child FKs).
+_USERS_REBUILD_SQL = """
+CREATE TABLE users_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'front_desk'
+        CHECK (role IN ('super_admin','pmo_manager','leasing_officer','maintenance_tech','finance_officer','front_desk')),
+    department TEXT NOT NULL DEFAULT 'front_desk'
+        CHECK (department IN ('management','pmo','leasing','maintenance','finance','front_desk','general','hr','sales','it','project')),
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','active','disabled')),
+    job_title TEXT NOT NULL DEFAULT '',
+    office_location TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    voice_enabled INTEGER NOT NULL DEFAULT 0,
+    avatar_updated_at REAL,
+    created_at REAL NOT NULL,
+    approved_at REAL,
+    approved_by INTEGER REFERENCES users(id),
+    last_login REAL
+);
+"""
+
+
+def _migrate_users_departments() -> None:
+    """Expand the users.department CHECK in place, preserving every row and id."""
+    con = connect()
+    try:
+        row = con.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+        ).fetchone()
+        if not row or "'general'" in (row["sql"] or ""):
+            return
+
+        # Foreign keys must be disabled before the transaction starts, otherwise DROP TABLE users
+        # fails while 30+ child tables still reference it.
+        con.execute("PRAGMA foreign_keys = OFF")
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            con.execute("DROP TABLE IF EXISTS users_new")
+            con.execute(_USERS_REBUILD_SQL)
+            columns = [r["name"] for r in con.execute("PRAGMA table_info(users)").fetchall()]
+            quoted = ", ".join(f'"{c}"' for c in columns)
+            con.execute(f"INSERT INTO users_new ({quoted}) SELECT {quoted} FROM users")
+            con.execute("DROP TABLE users")
+            con.execute("ALTER TABLE users_new RENAME TO users")
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+    finally:
+        con.close()
+
 
 def init_db() -> None:
     with session(write=True) as con:
@@ -743,3 +801,4 @@ def init_db() -> None:
             "INSERT OR REPLACE INTO schema_version(version, applied_at) VALUES (?, ?)",
             (SCHEMA_VERSION, time.time()),
         )
+    _migrate_users_departments()

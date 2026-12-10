@@ -12,7 +12,20 @@ import type { AiCard, ConversationSummary, CopilotPersona, KnowledgeDoc } from "
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge } from "../../components/StatusBadge";
 import { InteractiveAiCards } from "../../components/InteractiveAiCards";
+import { UserAvatar } from "../../components/UserAvatar";
 import { CopilotPanel, type ChatTurn } from "./CopilotPanel";
+
+const PERSONA_HELP: Record<CopilotPersona, string> = {
+  executive: "Direct answer first, short executive highlights, no filler.",
+  jarvis: "Calm, precise and polished — a crisp chief-of-staff briefing.",
+  friendly_my: "Warm Malaysian office tone in English or Bahasa Melayu.",
+};
+
+const AGENT_MODE_HELP: Record<"auto" | "sop_only" | "data_tools", string> = {
+  auto: "Searches approved policies and checks live property records, then answers from whichever is relevant.",
+  sop_only: "Answers only from approved SOP documents, with citations. Best for official policy questions.",
+  data_tools: "Uses live records and tools only — KPIs, arrears, unit status and tasks. No policy lookup.",
+};
 
 export function CopilotPage() {
   const { user, logout } = useAuth();
@@ -410,18 +423,17 @@ export function CopilotPage() {
                   style={{
                     width: 26,
                     height: 26,
-                    borderRadius: "50%",
-                    background: "var(--primary-soft)",
-                    border: "1px solid var(--border-brass)",
-                    color: "var(--primary)",
                     display: "grid",
                     placeItems: "center",
-                    fontSize: "0.76rem",
-                    fontWeight: 700,
                     flexShrink: 0,
                   }}
                 >
-                  {(user?.name || "A").slice(0, 1).toUpperCase()}
+                  <UserAvatar
+                    userId={user?.id}
+                    name={user?.name}
+                    avatarUpdatedAt={user?.avatar_updated_at}
+                    size={26}
+                  />
                 </span>
                 <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0 }}>
                   <strong style={{ fontSize: "0.78rem", color: "var(--text-strong)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 150 }}>
@@ -452,24 +464,43 @@ export function CopilotPage() {
                   gap: "0.55rem",
                 }}
               >
-                <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--primary)", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                  Intelligence &amp; Voice Settings
+                <div>
+                  <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--primary)", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                    Copilot Preferences
+                  </div>
+                  <p className="copilot-setting-note">Choose how KEYRA answers. Changes apply to new replies in this session.</p>
                 </div>
-                <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem", color: "var(--muted)" }}>
-                  Persona
-                  <select className="select" value={persona} onChange={(e) => setPersona(e.target.value as CopilotPersona)}>
+                <label className="copilot-setting-field">
+                  <span className="copilot-setting-label">Reply style (persona)</span>
+                  <select
+                    className="select"
+                    value={persona}
+                    onChange={(e) => setPersona(e.target.value as CopilotPersona)}
+                    aria-describedby="copilot-persona-help"
+                  >
                     <option value="executive">Executive Advisor</option>
-                    <option value="jarvis">J.A.R.V.I.S. Tone</option>
+                    <option value="jarvis">J.A.R.V.I.S.</option>
                     <option value="friendly_my">Friendly MY (EN/BM)</option>
                   </select>
+                  <span id="copilot-persona-help" className="copilot-setting-help">
+                    {PERSONA_HELP[persona]}
+                  </span>
                 </label>
-                <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem", color: "var(--muted)" }}>
-                  Agent Mode
-                  <select className="select" value={agentMode} onChange={(e) => setAgentMode(e.target.value as "auto" | "sop_only" | "data_tools")}>
-                    <option value="auto">Auto Agent (RAG + MCP)</option>
-                    <option value="sop_only">SOP RAG Only</option>
-                    <option value="data_tools">Live SQL Tools Only</option>
+                <label className="copilot-setting-field">
+                  <span className="copilot-setting-label">Answer source (agent mode)</span>
+                  <select
+                    className="select"
+                    value={agentMode}
+                    onChange={(e) => setAgentMode(e.target.value as "auto" | "sop_only" | "data_tools")}
+                    aria-describedby="copilot-agent-help"
+                  >
+                    <option value="auto">Auto — policies + live data (recommended)</option>
+                    <option value="sop_only">Policy documents only</option>
+                    <option value="data_tools">Live data only</option>
                   </select>
+                  <span id="copilot-agent-help" className="copilot-setting-help">
+                    {AGENT_MODE_HELP[agentMode]}
+                  </span>
                 </label>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
                   <button
@@ -489,7 +520,7 @@ export function CopilotPage() {
                 </div>
                 <div style={{ borderTop: "1px solid var(--border)", paddingTop: "0.45rem", display: "flex", flexDirection: "column", gap: "0.2rem" }}>
                   <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => navigate("/profile")}>
-                    <UserIcon size={13} /> My Staff Profile
+                    <UserIcon size={13} /> Profile
                   </button>
                   {canSeeAdminOps && (
                     <>

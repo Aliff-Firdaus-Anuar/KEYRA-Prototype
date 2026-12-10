@@ -23,6 +23,8 @@ export interface User {
   job_title: string;
   office_location?: string;
   phone: string;
+  avatar_updated_at?: number | null;
+  last_login?: number | null;
   last_reauth_at?: number | null;
   created_at?: number;
 }

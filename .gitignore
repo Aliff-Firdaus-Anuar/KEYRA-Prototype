@@ -46,9 +46,15 @@ htmlcov/
 playwright-report/
 test-results/
 
+# Unsigned Task Scheduler installers are intentionally shipped as documented inline commands
+# (deploy/README.md) to avoid corporate EDR false positives.
+deploy/install_hourly_backup_task.ps1
+deploy/install_keyra_service_task.ps1
+
 # OS & IDE
 .DS_Store
 Thumbs.db
 desktop.ini
 .vscode/settings.json
 .idea/
+.omx/

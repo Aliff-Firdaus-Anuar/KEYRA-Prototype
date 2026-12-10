@@ -94,7 +94,9 @@ def me(user: dict = Depends(require_user)) -> dict:
             "department": user["department"],
             "status": user["status"],
             "job_title": user["job_title"],
+            "office_location": user.get("office_location", ""),
             "phone": user["phone"],
+            "avatar_updated_at": user.get("avatar_updated_at"),
             "last_reauth_at": user.get("last_reauth_at"),
         }
     }

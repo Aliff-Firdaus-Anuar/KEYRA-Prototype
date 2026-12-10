@@ -44,7 +44,7 @@ erDiagram
 ### A. Identity & Security (8 tables)
 | Table | Key Columns | Constraints & Indexes |
 | :--- | :--- | :--- |
-| **`users`** | `id`, `email`, `name`, `password_hash`, `role`, `department`, `status`, `job_title`, `phone`, `voice_enabled`, `avatar_updated_at`, `created_at`, `approved_at`, `approved_by`, `last_login` | `email UNIQUE NOCASE`; `role IN ('super_admin','pmo_manager','leasing_officer','maintenance_tech','finance_officer','front_desk')`; `status IN ('pending','active','disabled')` |
+| **`users`** | `id`, `email`, `name`, `password_hash`, `role`, `department`, `status`, `job_title`, `office_location`, `phone`, `voice_enabled`, `avatar_updated_at`, `created_at`, `approved_at`, `approved_by`, `last_login` | `email UNIQUE NOCASE`; `role IN ('super_admin','pmo_manager','leasing_officer','maintenance_tech','finance_officer','front_desk')`; `department IN ('management','pmo','leasing','maintenance','finance','front_desk','general','hr','sales','it','project')`; `status IN ('pending','active','disabled')` |
 | **`sessions`** | `token_hash`, `user_id` (FK), `ip`, `user_agent`, `created_at`, `expires_at`, `revoked_at`, `last_reauth_at` | `PRIMARY KEY (token_hash)`; `INDEX (user_id, expires_at)` |
 | **`password_recovery`** | `user_id` (PK, FK), `reset_requested`, `requested_at`, `otp_hash`, `otp_expires`, `otp_attempts`, `recovery_key_hash`, `recovery_key_set_at` | Salted PBKDF2 hashes only |
 | **`account_flags`** | `user_id` (PK, FK), `must_change_password`, `failed_attempts`, `locked_until`, `temp_set_at`, `temp_set_by` | Enforces lockouts & forced password rotation |
@@ -127,6 +127,6 @@ erDiagram
 
 ## 04 Storage & Backup Invariants
 
-1. **External Data Root:** All files (`keyra_v3.db`, `vault/`, `attachments/`, `backups/`, `logs/`) live in `GlenmarieV3Data/` outside the git repo.
-2. **Additive Migrations:** Schema upgrades are strictly additive (`ALTER TABLE ... ADD COLUMN ... DEFAULT ...`) recorded in `schema_version`.
+1. **External Data Root:** All files (`keyra_v3.db`, `vault/`, `attachments/`, `avatars/`, `backups/`, `logs/`) live in `GlenmarieV3Data/` outside the git repo. Profile photos are stored as re-encoded 512×512 WebP files named by user id — never by a client-supplied filename.
+2. **Additive Migrations:** Schema upgrades are additive (`ALTER TABLE ... ADD COLUMN ... DEFAULT ...`) recorded in `schema_version`. The one exception is a `users` table rebuild when a SQLite `CHECK` constraint must be widened; it preserves ids/rows, disables foreign keys only for that atomic copy, and is covered by a migration test.
 3. **Forensic Safety & Backups:** `PRAGMA secure_delete = ON`; automated GFS backups (`hourly`/`daily`/`weekly`) ship with SHA-256 manifests and create a pre-restore safety snapshot.

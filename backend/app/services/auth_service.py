@@ -18,7 +18,10 @@ ROLES = (
     "finance_officer",
     "front_desk",
 )
-DEPARTMENTS = ("management", "pmo", "leasing", "maintenance", "finance", "front_desk")
+DEPARTMENTS = (
+    "management", "pmo", "leasing", "maintenance", "finance", "front_desk",
+    "general", "hr", "sales", "it", "project",
+)
 PII_REVEAL_ROLES = frozenset({"super_admin", "pmo_manager", "leasing_officer", "finance_officer"})
 
 SESSION_TTL_SECONDS = 8 * 3600

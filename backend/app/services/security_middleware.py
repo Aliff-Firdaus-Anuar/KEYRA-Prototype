@@ -18,6 +18,7 @@ _RULES: tuple[tuple[str, str, int, int], ...] = (
     ("/api/documents/bulk", "bulk_upload", 15, 60),
     ("/api/documents", "doc_upload", 120, 60),
     ("/api/copilot/chat-upload", "chat_upload", 60, 60),
+    ("/api/identity/me/avatar", "avatar_upload", 20, 60),
     # Policy learning and re-indexing drive real Ollama inference over every clause; letting a
     # single session queue dozens of runs starves interactive chat users.
     ("/api/training/learn-policy", "policy_learning", 3, 60),

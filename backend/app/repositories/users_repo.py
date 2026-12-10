@@ -8,7 +8,7 @@ from db.connection import session
 
 _USER_PUBLIC_COLS = (
     "id, email, name, role, department, status, job_title, office_location, phone, "
-    "voice_enabled, created_at, approved_at, approved_by, last_login"
+    "voice_enabled, avatar_updated_at, created_at, approved_at, approved_by, last_login"
 )
 
 
@@ -68,6 +68,10 @@ def update_user_profile(
             "UPDATE users SET job_title = ?, office_location = ?, phone = ? WHERE id = ?",
             (job_title[:80], office_location[:120], phone[:40], user_id),
         )
+
+
+def set_avatar_updated_at(con: sqlite3.Connection, user_id: int, updated_at: float | None) -> None:
+    con.execute("UPDATE users SET avatar_updated_at = ? WHERE id = ?", (updated_at, user_id))
 
 
 def list_users() -> list[dict]:
@@ -207,7 +211,8 @@ def get_session_with_user(token_hash: str) -> dict | None:
         row = con.execute(
             """
             SELECT s.token_hash, s.csrf_token, s.expires_at, s.revoked_at, s.last_reauth_at,
-                   u.id, u.email, u.name, u.role, u.department, u.status, u.job_title, u.phone
+                   u.id, u.email, u.name, u.role, u.department, u.status, u.job_title,
+                   u.office_location, u.phone, u.avatar_updated_at
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?

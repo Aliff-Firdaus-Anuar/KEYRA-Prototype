@@ -8,7 +8,7 @@ from collections import defaultdict, deque
 import config
 from db.connection import session
 from repositories import audit_repo, users_repo
-from services import auth_service, event_bus, security
+from services import auth_service, avatar_service, event_bus, security
 from services.errors import AppError
 from services.rag import rag_service
 
@@ -106,3 +106,40 @@ def update_my_profile(
         fresh = users_repo.get_by_id(con, actor["id"])
     event_bus.publish("profile_updated", {"user_id": actor["id"]})
     return {"profile": fresh}
+
+
+def update_my_avatar(actor: dict, content: bytes, ip: str = "") -> dict:
+    """Store a validated, re-encoded profile photo and clear any cached copy."""
+    avatar_service.save_avatar(actor["id"], content)
+    updated_at = time.time()
+    with session(write=True) as con:
+        users_repo.set_avatar_updated_at(con, actor["id"], updated_at)
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="avatar_updated",
+            resource_type="user",
+            resource_id=actor["id"],
+            detail_redacted=f"bytes={len(content)}",
+            ip=ip,
+        )
+    event_bus.publish("profile_updated", {"user_id": actor["id"], "avatar": True})
+    return {"avatar_updated_at": updated_at}
+
+
+def remove_my_avatar(actor: dict, ip: str = "") -> dict:
+    avatar_service.delete_avatar(actor["id"])
+    with session(write=True) as con:
+        users_repo.set_avatar_updated_at(con, actor["id"], None)
+        audit_repo.record_audit(
+            con,
+            actor_id=actor["id"],
+            actor_email=actor["email"],
+            action="avatar_removed",
+            resource_type="user",
+            resource_id=actor["id"],
+            ip=ip,
+        )
+    event_bus.publish("profile_updated", {"user_id": actor["id"], "avatar": True})
+    return {"avatar_updated_at": None}

@@ -4,12 +4,13 @@ from __future__ import annotations
 import asyncio
 import json
 
-from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from routes.deps import client_ip, require_user
-from services import event_bus, identity_service, microsoft_sso_service
+from services import avatar_service, event_bus, identity_service, microsoft_sso_service
 
 router = APIRouter(tags=["identity"])
 
@@ -47,6 +48,40 @@ def update_my_profile(
         phone=payload.phone,
         ip=client_ip(request),
     )
+
+
+@router.get("/api/identity/avatar/{user_id}")
+def get_avatar(user_id: int, _: dict = Depends(require_user)) -> FileResponse:
+    """Authenticated staff-directory photo. The stored file is always re-encoded WebP."""
+    path = avatar_service.avatar_path(user_id)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Profile photo not found.")
+    return FileResponse(
+        path,
+        media_type="image/webp",
+        headers={
+            "Cache-Control": "private, max-age=300",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/api/identity/me/avatar")
+async def update_my_avatar(
+    request: Request,
+    file: UploadFile = File(...),
+    actor: dict = Depends(require_user),
+) -> dict:
+    content = await file.read(avatar_service.MAX_AVATAR_BYTES + 1)
+    # Pillow decoding and LANCZOS re-encoding are CPU-bound; keep them off the event loop.
+    return await run_in_threadpool(
+        identity_service.update_my_avatar, actor, content, ip=client_ip(request)
+    )
+
+
+@router.delete("/api/identity/me/avatar")
+def remove_my_avatar(request: Request, actor: dict = Depends(require_user)) -> dict:
+    return identity_service.remove_my_avatar(actor, ip=client_ip(request))
 
 
 @router.get("/api/identity/outlook-summary")
