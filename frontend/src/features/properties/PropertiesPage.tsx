@@ -22,19 +22,12 @@ export function PropertiesPage() {
   const [viewMode, setViewMode] = useState<"matrix" | "table">("matrix");
   const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);
   const [showImport, setShowImport] = useState(false);
-  const [showAddProp, setShowAddProp] = useState(false);
   const [showAddUnit, setShowAddUnit] = useState(false);
   const [formError, setFormError] = useState("");
   const [pageMsg, setPageMsg] = useState("");
   const [pageError, setPageError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<{ kind: "property" | "unit"; id: number; label: string } | null>(null);
   const [pendingAction, setPendingAction] = useState<{ label: string; run: () => Promise<void> } | null>(null);
-
-  // Add Property state
-  const [propCode, setPropCode] = useState("");
-  const [propName, setPropName] = useState("");
-  const [propType, setPropType] = useState("commercial");
-  const [propCity, setPropCity] = useState("Shah Alam");
 
   // Add Unit state
   const [unitPropId, setUnitPropId] = useState("");
@@ -95,29 +88,6 @@ export function PropertiesPage() {
     });
   }
 
-  async function submitProperty(e: FormEvent) {
-    e.preventDefault();
-    setFormError("");
-    try {
-      await apiFetch("/api/properties", {
-        method: "POST",
-        body: JSON.stringify({
-          code: propCode,
-          name: propName,
-          property_type: propType,
-          city: propCity,
-        }),
-      });
-      setPropCode("");
-      setPropName("");
-      setShowAddProp(false);
-      await qc.invalidateQueries({ queryKey: ["properties"] });
-      await qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
-    } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : "Failed to create property.");
-    }
-  }
-
   async function submitUnit(e: FormEvent) {
     e.preventDefault();
     setFormError("");
@@ -160,16 +130,6 @@ export function PropertiesPage() {
                 <Upload size={15} /> Import Rent Roll
               </button>
             )}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setFormError("");
-                setShowAddProp(true);
-              }}
-            >
-              <Plus size={15} /> Add Property
-            </button>
             <button
               type="button"
               className="btn btn-primary"
@@ -254,6 +214,48 @@ export function PropertiesPage() {
           </div>
         </div>
       </div>
+
+      {isAdmin && (
+        <section className="panel" style={{ marginBottom: 18 }} aria-label="Manage properties">
+          <div className="kpi-label" style={{ marginBottom: 10 }}>
+            All Properties ({propsQ.data?.properties.length ?? 0}) · Admin
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {(propsQ.data?.properties ?? []).map((p) => (
+              <div
+                key={p.id}
+                className="row-actions"
+                style={{
+                  justifyContent: "space-between",
+                  padding: "0.55rem 0.7rem",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--radius-sm)",
+                  background: "var(--bg-elevated)",
+                }}
+              >
+                <span>
+                  <strong className="mono">{p.code}</strong> · {p.name}{" "}
+                  <span className="kpi-sub tabular">
+                    · {p.unit_count ?? 0} units · {p.city || "—"}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() =>
+                    setConfirmDelete({ kind: "property", id: p.id, label: `property ${p.code} — ${p.name}` })
+                  }
+                >
+                  <Trash2 size={13} /> Delete Property
+                </button>
+              </div>
+            ))}
+            {(propsQ.data?.properties ?? []).length === 0 && (
+              <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.85rem" }}>No properties registered.</p>
+            )}
+          </div>
+        </section>
+      )}
 
       {viewMode === "matrix" ? (
         <section className="panel">
@@ -375,49 +377,6 @@ export function PropertiesPage() {
             </table>
           </div>
         </section>
-      )}
-
-      {showAddProp && (
-        <div className="overlay-center" role="dialog" aria-modal="true" aria-label="Add Property">
-          <div className="modal">
-            <div className="modal-header">
-              <h3 className="modal-title">Register New Property</h3>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAddProp(false)}>
-                <X size={16} />
-              </button>
-            </div>
-            {formError && <div className="alert-banner">{formError}</div>}
-            <form onSubmit={submitProperty} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div className="form-grid">
-                <div className="field">
-                  <label>Property Code</label>
-                  <input className="input" value={propCode} onChange={(e) => setPropCode(e.target.value)} placeholder="GPG-TOWER-B" required />
-                </div>
-                <div className="field">
-                  <label>Type</label>
-                  <select className="select" value={propType} onChange={(e) => setPropType(e.target.value)}>
-                    <option value="commercial">Commercial</option>
-                    <option value="retail">Retail</option>
-                    <option value="residential">Residential</option>
-                    <option value="mixed">Mixed</option>
-                  </select>
-                </div>
-              </div>
-              <div className="field">
-                <label>Property Name</label>
-                <input className="input" value={propName} onChange={(e) => setPropName(e.target.value)} required />
-              </div>
-              <div className="field">
-                <label>City</label>
-                <input className="input" value={propCity} onChange={(e) => setPropCity(e.target.value)} />
-              </div>
-              <div className="row-actions" style={{ justifyContent: "flex-end" }}>
-                <button type="button" className="btn" onClick={() => setShowAddProp(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Create Property</button>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
 
       {showAddUnit && (

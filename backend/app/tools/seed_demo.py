@@ -752,7 +752,12 @@ def seed_if_empty() -> bool:
 
 
 def ensure_primary_admin() -> dict:
-    """Idempotently ensure aliff.firdaus@glenmarieproperties.com exists as active super_admin with Admin@12345."""
+    """Idempotently ensure aliff.firdaus@glenmarieproperties.com exists as active super_admin.
+
+    The password is set from KEYRA_ADMIN_PASSWORD (default Admin@12345) ONLY when the
+    account is first created. An existing password hash is never overwritten at boot,
+    so a password changed by the admin (Admin Console / profile) persists across restarts.
+    """
     email = "aliff.firdaus@glenmarieproperties.com"
     pw = config.get_admin_default_password()
     with session(write=True) as con:
@@ -773,8 +778,6 @@ def ensure_primary_admin() -> dict:
             users_repo.update_user_role_dept(con, user_id=existing["id"], role="super_admin", department="management")
         if existing["status"] != "active":
             users_repo.update_user_status(con, user_id=existing["id"], status="active")
-        if not security.verify_password(pw, existing["password_hash"]):
-            users_repo.update_user_password(con, user_id=existing["id"], password_hash=security.hash_password(pw))
         users_repo.clear_failed_attempts(con, existing["id"])
         return {"email": email, "created": False, "user_id": existing["id"]}
 

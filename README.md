@@ -149,7 +149,7 @@ flowchart TB
 
 - **Dates are `DD/MM/YYYY` everywhere** in the UI (Malaysian calendar order, 24-hour timestamps) — tables, drawers, calendar headers, audit logs, and exported board-pack stamps. Machine/API values stay ISO; only display is localized.
 - **Department Workspaces are self-service:** any signed-in staff or Admin can create a workspace by picking a department (department-only or open-to-all-staff visibility) and becomes its owner; colleagues are invited through a searchable picker (type to find by name, email, department, or job title) instead of hand-typing usernames.
-- **BI Analytics runs over live ledgers:** the property slicer and per-property charts only list properties that still have units — delete a property's last unit and the empty property shell leaves the BI Studio immediately (it remains in the registry until an Admin deletes the property itself). Admins can add/delete properties and units from **Portfolio & Unit Registry** (step-up confirmed, blocked while leases depend on them).
+- **BI Analytics runs over live ledgers:** the property slicer and per-property charts only list properties that still have units — delete a property's last unit and the empty property shell leaves the BI Studio immediately (it remains in the registry until an Admin deletes the property itself). Admins manage the property list from **Portfolio & Unit Registry** — step-up-confirmed deletes cover every property (including empty ones with no units, which never appear in the unit matrix) and units, blocked while leases depend on them. Property creation is intentionally not offered in the UI.
 - **AI War Room is mission control:** live diagnostics/Telegram/awaiting-approval status chips, command KPI strip, status-railed mission board, and specialist deliberation cards with the mandatory Admin approve/reject gate.
 - **Local AI defaults:** Copilot everyday chat defaults to `qwen3:8b` (GPT-OSS 20B stays selectable per-thread); Ollama auto-starts at Windows sign-in on this workstation.
 - **Complete user manual:** [`docs/USER_MANUAL.md`](docs/USER_MANUAL.md) — sign-in, daily workflows, and every module.
@@ -166,3 +166,5 @@ flowchart TB
 6. **[AI Agents & Governance (`docs/AGENTS.md`)](docs/AGENTS.md)** — Level 2/3 autonomy matrix, tool risk tiers, RM approval thresholds, prompt rules.
 7. **[Testing & Golden Evals (`docs/TESTING.md`)](docs/TESTING.md)** — Pytest, RBAC/security tests, Playwright E2E, bilingual RAG faithfulness evals.
 8. **[Implementation Roadmap (`docs/ROADMAP.md`)](docs/ROADMAP.md)** — Phased vertical-slice build plan from Phase 0 through Phase 5.
+9. **[Security Audit (`docs/SECURITY_AUDIT.md`)](docs/SECURITY_AUDIT.md)** — 9-point "vibe-coder sins" checklist verified against code + live probes + pentest suite (9/9), incl. the bootstrap-password persistence fix.
+10. **[User Manual (`docs/USER_MANUAL.md`)](docs/USER_MANUAL.md)** — Complete operator guide: sign-in, daily workflows, all modules, troubleshooting.
