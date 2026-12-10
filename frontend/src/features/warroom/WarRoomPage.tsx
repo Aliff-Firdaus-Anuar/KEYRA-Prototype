@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Bot, CheckCircle2, RefreshCw, ShieldAlert, XCircle } from "lucide-react";
+import { Activity, Bot, CheckCircle2, Crosshair, Radio, RefreshCw, ShieldAlert, XCircle } from "lucide-react";
 import { apiFetch, ApiError } from "../../api/client";
 
 interface DiagnosticProbe {
@@ -135,6 +135,8 @@ export function WarRoomPage() {
   const messages = detailQ.data?.messages ?? [];
   const diag = diagQ.data;
   const tg = telegramQ.data;
+  const awaitingCount = missions.filter((m) => m.status === "awaiting_approval").length;
+  const approvedCount = missions.filter((m) => m.status === "approved").length;
 
   function statusBadgeClass(st: string) {
     if (st === "pass") return "badge badge-ok";
@@ -146,14 +148,51 @@ export function WarRoomPage() {
     <div>
       <div className="page-header">
         <div>
-          <div className="page-kicker">6-Specialist AI Engineering Team · HITL Gate</div>
+          <div className="page-kicker">6-Specialist AI Engineering Team · HITL Gate · Mission Control</div>
           <h1 className="page-title">AI Engineering War Room</h1>
           <p className="page-subtitle">
             Assign work to KEYRA&apos;s Solution Architect, Developer, AI Engineer, QA Tester, Debugger, and
             Cybersecurity Auditor on one page with mandatory Admin sign-off.
           </p>
+          <div className="row-actions" style={{ marginTop: "0.65rem", gap: "0.45rem", flexWrap: "wrap" }}>
+            <span className="badge badge-info"><Radio size={12} /> Live</span>
+            {diag && <span className={statusBadgeClass(diag.overall)}>Diagnostics: {diag.overall.toUpperCase()}</span>}
+            <span className={tg?.configured ? "badge badge-ok" : "badge badge-info"}>
+              {tg?.configured ? `Telegram linked (${tg.admin_chat_count})` : "Telegram ledger local"}
+            </span>
+            <span className={awaitingCount > 0 ? "badge badge-warn" : "badge badge-ok"}>
+              {awaitingCount} awaiting approval
+            </span>
+          </div>
         </div>
       </div>
+
+      <section className="kpi-grid" aria-label="War Room command metrics" style={{ marginBottom: "1.1rem" }}>
+        <div className="kpi-card">
+          <div className="kpi-label"><Crosshair size={12} style={{ verticalAlign: "-2px" }} /> Diagnostics</div>
+          <div className="kpi-value" style={{ fontSize: "1.25rem", color: diag?.overall === "pass" ? "var(--ok)" : diag?.overall === "fail" ? "var(--danger)" : "var(--warning)" }}>
+            {diag ? diag.overall.toUpperCase() : "—"}
+          </div>
+          <div className="kpi-sub tabular">
+            {diag ? `${diag.summary_counts.pass} pass · ${diag.summary_counts.warn} warn · ${diag.summary_counts.fail} fail` : "Scanning specialists…"}
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Missions</div>
+          <div className="kpi-value tabular">{missions.length}</div>
+          <div className="kpi-sub">{approvedCount} approved · {missions.filter((m) => m.status === "rejected").length} rejected</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Awaiting your sign-off</div>
+          <div className="kpi-value tabular" style={{ color: awaitingCount > 0 ? "var(--warning)" : undefined }}>{awaitingCount}</div>
+          <div className="kpi-sub">HITL gate — nothing executes without Admin approval</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Dispatches logged</div>
+          <div className="kpi-value tabular">{tg?.dispatches.length ?? 0}</div>
+          <div className="kpi-sub">PDPA-redacted ops notifications</div>
+        </div>
+      </section>
 
       {notice && (
         <div className="panel" style={{ marginBottom: "1rem", borderColor: "var(--ok-border)", color: "var(--ok)" }}>
@@ -209,7 +248,19 @@ export function WarRoomPage() {
               }}
             >
               <div className="row-actions" style={{ justifyContent: "space-between", gap: "0.4rem" }}>
-                <strong style={{ fontSize: "0.86rem", color: "var(--text-strong)" }}>{probe.specialist_name}</strong>
+                <strong style={{ fontSize: "0.86rem", color: "var(--text-strong)", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: "50%",
+                      display: "inline-block",
+                      background: probe.status === "pass" ? "var(--ok)" : probe.status === "fail" ? "var(--danger)" : "var(--warning)",
+                    }}
+                  />
+                  {probe.specialist_name}
+                </strong>
                 <span className={statusBadgeClass(probe.status)}>{probe.status}</span>
               </div>
               <div className="mono" style={{ fontSize: "0.76rem", color: "var(--primary)" }}>
@@ -261,7 +312,7 @@ export function WarRoomPage() {
       >
         <aside className="panel" aria-label="Recent Missions">
           <div className="kpi-label" style={{ marginBottom: "0.7rem" }}>
-            Deliberation Missions ({missions.length})
+            Mission Board ({missions.length})
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
             {missions.map((m) => (
@@ -274,6 +325,7 @@ export function WarRoomPage() {
                   padding: "0.72rem",
                   borderRadius: "var(--radius-sm)",
                   border: m.id === activeId ? "1px solid var(--border-brass)" : "1px solid var(--border)",
+                  borderLeft: `3px solid ${m.status === "approved" ? "var(--ok)" : m.status === "rejected" ? "var(--danger)" : "var(--warning)"}`,
                   background: m.id === activeId ? "var(--primary-soft)" : "var(--bg-elevated)",
                   cursor: "pointer",
                 }}
@@ -305,8 +357,13 @@ export function WarRoomPage() {
             <>
               <div className="row-actions" style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: "1.12rem" }}>{activeMission.title}</h2>
+                  <h2 style={{ margin: 0, fontSize: "1.12rem" }}>#{activeMission.id} · {activeMission.title}</h2>
                   <p style={{ margin: "0.25rem 0 0", color: "var(--muted)", fontSize: "0.88rem" }}>{activeMission.prompt}</p>
+                  <p className="kpi-sub tabular" style={{ margin: "0.3rem 0 0" }}>
+                    {messages.length} specialist reviews
+                    {activeMission.requested_by_name ? ` · requested by ${activeMission.requested_by_name}` : ""}
+                    {activeMission.approved_by_name ? ` · decided by ${activeMission.approved_by_name}` : ""}
+                  </p>
                 </div>
                 <span className={activeMission.status === "approved" ? "badge badge-ok" : activeMission.status === "rejected" ? "badge badge-danger" : "badge badge-warn"}>
                   {activeMission.status}
@@ -321,6 +378,7 @@ export function WarRoomPage() {
                       padding: "0.85rem",
                       borderRadius: "var(--radius-sm)",
                       border: "1px solid var(--border)",
+                      borderLeft: "3px solid var(--primary)",
                       background: "var(--bg-elevated)",
                     }}
                   >
