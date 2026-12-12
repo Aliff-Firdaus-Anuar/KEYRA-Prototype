@@ -22,14 +22,19 @@ export function PropertiesPage() {
   const [viewMode, setViewMode] = useState<"matrix" | "table">("matrix");
   const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);
   const [showImport, setShowImport] = useState(false);
-  const [showAddUnit, setShowAddUnit] = useState(false);
+  const [showAddProperty, setShowAddProperty] = useState(false);
   const [formError, setFormError] = useState("");
   const [pageMsg, setPageMsg] = useState("");
   const [pageError, setPageError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<{ kind: "property" | "unit"; id: number; label: string } | null>(null);
   const [pendingAction, setPendingAction] = useState<{ label: string; run: () => Promise<void> } | null>(null);
 
-  // Add Unit state
+  // Combined Add Property & Unit state (new property, or unit under an existing property)
+  const [propMode, setPropMode] = useState<"new" | "existing">("new");
+  const [propCode, setPropCode] = useState("");
+  const [propName, setPropName] = useState("");
+  const [propType, setPropType] = useState("commercial");
+  const [propCity, setPropCity] = useState("Shah Alam");
   const [unitPropId, setUnitPropId] = useState("");
   const [unitOwnerId, setUnitOwnerId] = useState("");
   const [unitCode, setUnitCode] = useState("");
@@ -67,6 +72,7 @@ export function PropertiesPage() {
       await qc.invalidateQueries({ queryKey: ["properties"] });
       await qc.invalidateQueries({ queryKey: ["units"] });
       await qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      await qc.invalidateQueries({ queryKey: ["bi-dataset"] });
     } catch (err) {
       if (err instanceof ApiError && err.code === "STEPUP_REQUIRED") {
         setPendingAction({ label, run: fn });
@@ -85,33 +91,61 @@ export function PropertiesPage() {
       if (target.kind === "property" && String(target.id) === selectedPropertyId) {
         setSelectedPropertyId("");
       }
+      if (target.kind === "unit" && target.id === selectedUnitId) {
+        setSelectedUnitId(null);
+      }
     });
   }
 
-  async function submitUnit(e: FormEvent) {
+  async function submitAddProperty(e: FormEvent) {
     e.preventDefault();
     setFormError("");
     try {
-      await apiFetch("/api/units", {
-        method: "POST",
-        body: JSON.stringify({
-          property_id: Number(unitPropId || propsQ.data?.properties[0]?.id),
-          owner_id: unitOwnerId ? Number(unitOwnerId) : null,
-          unit_code: unitCode,
-          floor: unitFloor,
-          sqft: Number(unitSqft),
-          base_rent_rm: Number(unitRent),
-          service_charge_rm: Number(unitSc),
-        }),
-      });
+      let propertyId: number;
+      if (propMode === "new") {
+        const res = await apiFetch<{ property: Property }>("/api/properties", {
+          method: "POST",
+          body: JSON.stringify({
+            code: propCode,
+            name: propName,
+            property_type: propType,
+            city: propCity,
+          }),
+        });
+        propertyId = res.property.id;
+      } else {
+        propertyId = Number(unitPropId || propsQ.data?.properties[0]?.id);
+      }
+      if (unitCode.trim()) {
+        await apiFetch("/api/units", {
+          method: "POST",
+          body: JSON.stringify({
+            property_id: propertyId,
+            owner_id: unitOwnerId ? Number(unitOwnerId) : null,
+            unit_code: unitCode.trim(),
+            floor: unitFloor,
+            sqft: Number(unitSqft),
+            base_rent_rm: Number(unitRent),
+            service_charge_rm: Number(unitSc),
+          }),
+        });
+      }
+      setPageMsg(
+        unitCode.trim()
+          ? `Property registered with unit ${unitCode.trim()}.`
+          : "Property registered (no unit added)."
+      );
+      setPropCode("");
+      setPropName("");
       setUnitCode("");
       setUnitFloor("");
-      setShowAddUnit(false);
-      await qc.invalidateQueries({ queryKey: ["units"] });
+      setShowAddProperty(false);
       await qc.invalidateQueries({ queryKey: ["properties"] });
+      await qc.invalidateQueries({ queryKey: ["units"] });
       await qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      await qc.invalidateQueries({ queryKey: ["bi-dataset"] });
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : "Failed to create unit.");
+      setFormError(err instanceof ApiError ? err.message : "Failed to create property.");
     }
   }
 
@@ -135,11 +169,12 @@ export function PropertiesPage() {
               className="btn btn-primary"
               onClick={() => {
                 setFormError("");
+                setPropMode("new");
                 setUnitPropId(String(propsQ.data?.properties[0]?.id ?? ""));
-                setShowAddUnit(true);
+                setShowAddProperty(true);
               }}
             >
-              <Plus size={15} /> Add Unit
+              <Plus size={15} /> Add Property
             </button>
           </div>
         )}
@@ -379,59 +414,99 @@ export function PropertiesPage() {
         </section>
       )}
 
-      {showAddUnit && (
-        <div className="overlay-center" role="dialog" aria-modal="true" aria-label="Add Unit">
+      {showAddProperty && (
+        <div className="overlay-center" role="dialog" aria-modal="true" aria-label="Add Property">
           <div className="modal">
             <div className="modal-header">
-              <h3 className="modal-title">Add Unit</h3>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAddUnit(false)}>
+              <h3 className="modal-title">Add Property &amp; Unit</h3>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAddProperty(false)}>
                 <X size={16} />
               </button>
             </div>
             {formError && <div className="alert-banner">{formError}</div>}
-            <form onSubmit={submitUnit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div className="form-grid">
+            <form onSubmit={submitAddProperty} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div className="field">
+                <label>Property</label>
+                <select className="select" value={propMode} onChange={(e) => setPropMode(e.target.value as "new" | "existing")}>
+                  <option value="new">Register new property</option>
+                  <option value="existing">Add unit to existing property</option>
+                </select>
+              </div>
+
+              {propMode === "new" ? (
+                <div className="form-grid">
+                  <div className="field">
+                    <label>Property Code</label>
+                    <input className="input" value={propCode} onChange={(e) => setPropCode(e.target.value)} placeholder="GPG-TOWER-B" required />
+                  </div>
+                  <div className="field">
+                    <label>Type</label>
+                    <select className="select" value={propType} onChange={(e) => setPropType(e.target.value)}>
+                      <option value="commercial">Commercial</option>
+                      <option value="retail">Retail</option>
+                      <option value="residential">Residential</option>
+                      <option value="mixed">Mixed</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Property Name</label>
+                    <input className="input" value={propName} onChange={(e) => setPropName(e.target.value)} required />
+                  </div>
+                  <div className="field">
+                    <label>City</label>
+                    <input className="input" value={propCity} onChange={(e) => setPropCity(e.target.value)} />
+                  </div>
+                </div>
+              ) : (
                 <div className="field">
-                  <label>Property</label>
+                  <label>Existing Property</label>
                   <select className="select" value={unitPropId} onChange={(e) => setUnitPropId(e.target.value)} required>
                     {propsQ.data?.properties.map((p) => (
                       <option key={p.id} value={String(p.id)}>{p.code} — {p.name}</option>
                     ))}
                   </select>
                 </div>
-                <div className="field">
-                  <label>Owner</label>
-                  <select className="select" value={unitOwnerId} onChange={(e) => setUnitOwnerId(e.target.value)}>
-                    <option value="">Unassigned</option>
-                    {ownersQ.data?.owners.map((o) => (
-                      <option key={o.id} value={String(o.id)}>{o.full_name}</option>
-                    ))}
-                  </select>
+              )}
+
+              <div>
+                <div className="kpi-label" style={{ marginBottom: 8 }}>Unit (optional)</div>
+                <div className="form-grid">
+                  <div className="field">
+                    <label>Owner</label>
+                    <select className="select" value={unitOwnerId} onChange={(e) => setUnitOwnerId(e.target.value)}>
+                      <option value="">Unassigned</option>
+                      {ownersQ.data?.owners.map((o) => (
+                        <option key={o.id} value={String(o.id)}>{o.full_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Unit Code</label>
+                    <input className="input" value={unitCode} onChange={(e) => setUnitCode(e.target.value)} placeholder="A-12-08" />
+                  </div>
+                  <div className="field">
+                    <label>Floor</label>
+                    <input className="input" value={unitFloor} onChange={(e) => setUnitFloor(e.target.value)} placeholder="12" />
+                  </div>
+                  <div className="field">
+                    <label>Area (sqft)</label>
+                    <input type="number" step="0.01" min="0" className="input" value={unitSqft} onChange={(e) => setUnitSqft(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label>Base Rent (RM)</label>
+                    <input type="number" step="0.01" min="0" className="input" value={unitRent} onChange={(e) => setUnitRent(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label>Service Charge (RM)</label>
+                    <input type="number" step="0.01" min="0" className="input" value={unitSc} onChange={(e) => setUnitSc(e.target.value)} />
+                  </div>
                 </div>
-                <div className="field">
-                  <label>Unit Code</label>
-                  <input className="input" value={unitCode} onChange={(e) => setUnitCode(e.target.value)} placeholder="A-12-08" required />
-                </div>
-                <div className="field">
-                  <label>Floor</label>
-                  <input className="input" value={unitFloor} onChange={(e) => setUnitFloor(e.target.value)} placeholder="12" />
-                </div>
-                <div className="field">
-                  <label>Area (sqft)</label>
-                  <input type="number" step="0.01" min="0" className="input" value={unitSqft} onChange={(e) => setUnitSqft(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label>Base Rent (RM)</label>
-                  <input type="number" step="0.01" min="0" className="input" value={unitRent} onChange={(e) => setUnitRent(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label>Service Charge (RM)</label>
-                  <input type="number" step="0.01" min="0" className="input" value={unitSc} onChange={(e) => setUnitSc(e.target.value)} />
-                </div>
+                <p className="kpi-sub" style={{ margin: "6px 0 0" }}>Leave Unit Code blank to register the property only.</p>
               </div>
+
               <div className="row-actions" style={{ justifyContent: "flex-end" }}>
-                <button type="button" className="btn" onClick={() => setShowAddUnit(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Create Unit</button>
+                <button type="button" className="btn" onClick={() => setShowAddProperty(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">Create Property &amp; Unit</button>
               </div>
             </form>
           </div>

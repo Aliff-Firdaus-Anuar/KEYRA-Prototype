@@ -5,7 +5,9 @@ import csv
 import io
 import sqlite3
 from datetime import date, timedelta
+from urllib.parse import quote
 
+import qrcode
 from openpyxl import load_workbook
 
 from db.connection import session
@@ -372,6 +374,22 @@ def get_unit_360(unit_id: int) -> dict:
         by_type[d["deposit_type"]] = round(by_type.get(d["deposit_type"], 0.0) + sign * float(d["amount_rm"]), 2)
     data["deposit_summary_rm"] = {**by_type, "total_held_rm": round(sum(by_type.values()), 2)}
     return data
+
+
+def portal_qr_png(unit_id: int, base_url: str) -> bytes:
+    """Render a scannable QR PNG pointing at the public tenant portal for this unit."""
+    data = portfolio_repo.get_unit_360_raw(unit_id)
+    if not data:
+        raise AppError(404, "Unit not found.", "NOT_FOUND")
+    unit_code = quote(str(data["unit"]["unit_code"]), safe="")
+    url = f"{(base_url or '').rstrip('/')}/portal/{unit_code}"
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=2)
+    qr.add_data(url)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
 
 
 def _map_header(raw_headers: list[object]) -> dict[int, str]:

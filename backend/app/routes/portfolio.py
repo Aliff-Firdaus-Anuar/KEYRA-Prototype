@@ -1,7 +1,7 @@
 """Portfolio, Units, Unit 360°, Owners, Dashboard Summary & Rent-Roll Import HTTP routes."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from routes.deps import client_ip, require_roles, require_stepup, require_user
@@ -210,3 +210,9 @@ def delete_unit(
 @router.get("/api/units/{unit_id}/360")
 def get_unit_360(unit_id: int, _: dict = Depends(require_user)) -> dict:
     return portfolio_service.get_unit_360(unit_id)
+
+
+@router.get("/api/units/{unit_id}/portal-qr")
+def get_unit_portal_qr(unit_id: int, request: Request, _: dict = Depends(require_user)) -> Response:
+    png = portfolio_service.portal_qr_png(unit_id, str(request.base_url))
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "private, max-age=300"})

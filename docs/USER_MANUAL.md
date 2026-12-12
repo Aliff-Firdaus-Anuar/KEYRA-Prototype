@@ -67,7 +67,7 @@ Interactive charts over the live ledgers: rent roll by property, arrears aging b
 - **Floor Matrix** view: one tile per unit, colour-coded by occupancy status, grouped by property. Click a tile for **Unit 360°**.
 - **Table** view: searchable/sortable list (search by unit code, property, tenant).
 - **Filters:** property, occupancy status.
-- **Add Unit** (Admin, PMO, Leasing): register a unit under an existing property with code, area, rent, service charge, owner. (Properties are provisioned by your system administrator outside this screen — there is no Add Property button.)
+- **Add Property** (Admin, PMO, Leasing): one combined form — register a new property (code, type, name, city) and optionally its first unit (code, floor, area, rent, service charge, owner), or add a unit under an existing property.
 - **Import Rent Roll** (Admin): upload an Excel/CSV rent roll (dry-run preview, then commit).
 - **Delete Property / Delete Unit** (Admin only, password step-up confirmed): permanent; blocked automatically while leases or other records still reference the unit/property. The **All Properties · Admin** list shows every property — including empty ones with no units — each with its own Delete button.
 - **Unit 360° drawer:** lease, tenant, deposit summary, notices, work orders, permits and access passes for one unit in a single view.

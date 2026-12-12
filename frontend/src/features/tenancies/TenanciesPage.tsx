@@ -16,17 +16,8 @@ export function TenanciesPage() {
   const [tab, setTab] = useState<"leases" | "alerts" | "tenants" | "owners">("leases");
   const [selectedLeaseId, setSelectedLeaseId] = useState<number | null>(null);
   const [showCreateLease, setShowCreateLease] = useState(false);
-  const [showAddTenant, setShowAddTenant] = useState(false);
   const [showAddOwner, setShowAddOwner] = useState(false);
   const [formError, setFormError] = useState("");
-
-  // Tenant modal state
-  const [tName, setTName] = useState("");
-  const [tCompany, setTCompany] = useState("");
-  const [tType, setTType] = useState("corporate");
-  const [tIdNo, setTIdNo] = useState("");
-  const [tEmail, setTEmail] = useState("");
-  const [tPhone, setTPhone] = useState("");
 
   // Owner modal state
   const [oName, setOName] = useState("");
@@ -55,31 +46,6 @@ export function TenanciesPage() {
     queryKey: ["units"],
     queryFn: () => apiFetch<{ units: Unit[] }>("/api/units"),
   });
-
-  async function submitTenant(e: FormEvent) {
-    e.preventDefault();
-    setFormError("");
-    try {
-      await apiFetch("/api/tenants", {
-        method: "POST",
-        body: JSON.stringify({
-          full_name: tName,
-          company_name: tCompany,
-          tenant_type: tType,
-          id_number: tIdNo,
-          email: tEmail,
-          phone: tPhone,
-        }),
-      });
-      setTName("");
-      setTCompany("");
-      setTIdNo("");
-      setShowAddTenant(false);
-      await qc.invalidateQueries({ queryKey: ["tenants"] });
-    } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : "Failed to register tenant.");
-    }
-  }
 
   async function submitOwner(e: FormEvent) {
     e.preventDefault();
@@ -118,11 +84,8 @@ export function TenanciesPage() {
             <button type="button" className="btn" onClick={() => { setFormError(""); setShowAddOwner(true); }}>
               <Plus size={15} /> Add Owner
             </button>
-            <button type="button" className="btn" onClick={() => { setFormError(""); setShowAddTenant(true); }}>
+            <button type="button" className="btn btn-primary" onClick={() => { setFormError(""); setShowCreateLease(true); }}>
               <Plus size={15} /> Add Tenant
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => setShowCreateLease(true)}>
-              <Plus size={15} /> New Lease
             </button>
           </div>
         )}
@@ -259,38 +222,6 @@ export function TenanciesPage() {
             </table>
           </div>
         </section>
-      )}
-
-      {showAddTenant && (
-        <div className="overlay-center" role="dialog" aria-modal="true" aria-label="Add Tenant">
-          <div className="modal">
-            <div className="modal-header">
-              <h3 className="modal-title">Register Tenant (PDPA Encrypted)</h3>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAddTenant(false)}><X size={16} /></button>
-            </div>
-            {formError && <div className="alert-banner">{formError}</div>}
-            <form onSubmit={submitTenant} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div className="form-grid">
-                <div className="field"><label>Full Name</label><input className="input" value={tName} onChange={(e) => setTName(e.target.value)} required /></div>
-                <div className="field"><label>Company</label><input className="input" value={tCompany} onChange={(e) => setTCompany(e.target.value)} /></div>
-                <div className="field">
-                  <label>Type</label>
-                  <select className="select" value={tType} onChange={(e) => setTType(e.target.value)}>
-                    <option value="corporate">Corporate</option>
-                    <option value="individual">Individual</option>
-                  </select>
-                </div>
-                <div className="field"><label>NRIC / SSM</label><input className="input" value={tIdNo} onChange={(e) => setTIdNo(e.target.value)} /></div>
-                <div className="field"><label>Email</label><input className="input" value={tEmail} onChange={(e) => setTEmail(e.target.value)} /></div>
-                <div className="field"><label>Phone</label><input className="input" value={tPhone} onChange={(e) => setTPhone(e.target.value)} /></div>
-              </div>
-              <div className="row-actions" style={{ justifyContent: "flex-end" }}>
-                <button type="button" className="btn" onClick={() => setShowAddTenant(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Save Tenant</button>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
 
       {showAddOwner && (

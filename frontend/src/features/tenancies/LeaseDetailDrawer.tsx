@@ -52,6 +52,8 @@ export function LeaseDetailDrawer({ leaseId, onClose }: { leaseId: number | null
     await qc.invalidateQueries({ queryKey: ["lease-detail", leaseId] });
     await qc.invalidateQueries({ queryKey: ["leases"] });
     await qc.invalidateQueries({ queryKey: ["lease-alerts"] });
+    await qc.invalidateQueries({ queryKey: ["units"] });
+    await qc.invalidateQueries({ queryKey: ["bi-dataset"] });
   }
 
   async function submitNotice(e: FormEvent) {
@@ -73,6 +75,8 @@ export function LeaseDetailDrawer({ leaseId, onClose }: { leaseId: number | null
       await qc.invalidateQueries({ queryKey: ["leases"] });
       await qc.invalidateQueries({ queryKey: ["lease-alerts"] });
       await qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      await qc.invalidateQueries({ queryKey: ["units"] });
+      await qc.invalidateQueries({ queryKey: ["bi-dataset"] });
     } catch (err) {
       setNoticeError(err instanceof ApiError ? err.message : "Failed to record notice.");
     }
