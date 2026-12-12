@@ -364,7 +364,7 @@ Run these first. Every row is P0.
 | SYS-02 | Audit | Run the audit | Report returns; no secrets | P1 |
 | SYS-03 | Automation | Run one cycle; toggle | Tasks generated; toggle persists | P1 |
 | SYS-04 | Pentest | Admin runs pentest | Scorecard passes | P1 |
-| SYS-05 | Backup | Create and verify a backup | New archive; SHA-256 valid | P0 |
+| SYS-05 | Backup | Create and verify a backup | Encrypted archive; DB + `vault/`/`avatars/`/`voices/` hashes valid | P0 |
 | SYS-06 | Health | `GET /api/health/ready` | `200` ready or clear `503` degraded | P0 |
 
 ---

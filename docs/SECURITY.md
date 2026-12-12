@@ -36,7 +36,9 @@
 | **ZIP Bombs & Zip-Slip** | Enforce max entry count (`2,500` per batch), max uncompressed size (`600 MB`, ops-tunable via `KEYRA_BULK_UNCOMPRESSED_MB`, clamped 50–4096), reject symlinks, absolute paths & `..` traversal, and stream extraction entry-by-entry |
 | **Oversized Request Bodies** | `BodySizeLimitMiddleware` rejects bodies by `Content-Length` (and mid-stream for chunked uploads) before Starlette buffers them: 512 MB for `/api/documents/bulk`, 64 MB for single/copilot/policy uploads, 16 MB for JSON APIs. Reverse proxy limits mirror these values |
 | **Spreadsheet Formula Injection** | Every exported `.xlsx` / `.csv` cell starting with `=`, `+`, `-`, `@`, `\t`, `\r` is typed/escaped as literal text |
-| **Secrets / `.env` Exposure** | `.env` and `GlenmarieV3Data/` excluded from git and AI agent file-read tools; zero API keys in frontend bundle |
+| **Secrets / `.env` Exposure** | `.env` and `GlenmarieV3Data/` excluded from git and AI agent file-read tools; the backend loads `.env` itself (`config.py`) and never logs values; zero API keys in the frontend bundle; preflight scans every tracked file for private keys, AWS keys, API keys, and bot tokens |
+| **External Push** | Third-party notification (Telegram) is disabled unless `KEYRA_ALLOW_EXTERNAL_NOTIFICATIONS=1`; preflight blocks that combination in production because it would send company data off-premise |
+| **API Surface** | `/docs`, `/redoc`, and `/openapi.json` are disabled when `KEYRA_MODE=production` |
 | **DDoS / Abuse** | Per-IP and per-user rate limits on auth, upload, and LLM streaming endpoints; reverse proxy (Caddy) TLS termination |
 | **Spoofed Client IP (rate-limit evasion)** | `X-Forwarded-For` is honoured only when the socket peer is loopback (the local proxy); both shipped proxy configs **overwrite** the header rather than append, so callers cannot choose their own rate-limit bucket |
 
@@ -47,7 +49,7 @@
 1. **PII Classification & Masking:** Owner and tenant `NRIC` (`xxxxxx-xx-5678`), `SSM` registration, and `bank_account` (`****1234`) are stored encrypted at rest (`*_enc`) alongside masked display columns (`*_masked`).
 2. **Role-Gated Reveal + Audit:** Only `super_admin`, `pmo_manager`, `leasing_officer`, and `finance_officer` can trigger `POST /api/pii/reveal`, which logs an entry in `audit_log` with reason and actor ID.
 3. **Zero PII in LLM Prompts & Logs:** Masked values only (never full NRIC or bank numbers) are passed into Ollama prompts. Application logs never record user questions, document passages, or transcripts (`log_content = false`).
-4. **Forensic Erasure & Backups:** SQLite runs with `PRAGMA secure_delete = ON`. Automated backups include SHA-256 checksums and are encrypted before offsite copy.
+4. **Forensic Erasure & Backups:** SQLite runs with `PRAGMA secure_delete = ON`. Every backup bundles the database **and** `vault/`, `avatars/` and `voices/`, carries a per-file SHA-256 manifest, and is encrypted with AES-256-GCM (key in `.backup.key` or `KEYRA_BACKUP_KEY`) before it leaves the host.
 
 ---
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -228,6 +229,15 @@ def _check_backups(rep: Report) -> None:
     else:
         rep.warn("backup scheduler", "disabled in .env - rely only on the Task Scheduler job")
 
+    if config.backup_encryption_enabled():
+        key_path = config.get_backup_key_path()
+        if key_path.is_file():
+            rep.ok("backup encryption", "AES-256-GCM enabled, key file present")
+        else:
+            rep.ok("backup encryption", "AES-256-GCM enabled, key will be generated on first backup")
+    else:
+        rep.fail("backup encryption", "KEYRA_BACKUP_ENCRYPTION=0 - archives hold the full ledger in plaintext")
+
     backups_dir = config.get_data_root() / "backups"
     archives = sorted(backups_dir.glob("*.zip")) if backups_dir.is_dir() else []
     if not archives:
@@ -240,6 +250,70 @@ def _check_backups(rep: Report) -> None:
         rep.warn("restore point", detail + " - hourly job may not be running")
     else:
         rep.ok("restore point", detail)
+
+
+_SECRET_PATTERNS = (
+    (re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"), "private key block", True),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS access key", True),
+    (re.compile(r"\bsk-[A-Za-z0-9]{20,}\b"), "API secret key", True),
+    (re.compile(r"\bbot[0-9]{8,}:[A-Za-z0-9_-]{30,}\b"), "Telegram bot token", True),
+    (re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"), "Slack token", False),
+)
+_SCAN_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".json", ".ps1", ".bat", ".yml", ".yaml", ".txt", ".md", ".conf", ".env"}
+
+
+def _check_secret_hygiene(rep: Report, repo_root: Path) -> None:
+    """Scan tracked source for leaked credentials. Never prints the matched value."""
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        if listed.returncode != 0:
+            rep.warn("secret scan", "git unavailable - run a manual credential scan")
+            return
+        tracked = [p for p in listed.stdout.split("\x00") if p]
+    except Exception:
+        rep.warn("secret scan", "git unavailable - run a manual credential scan")
+        return
+
+    critical: list[str] = []
+    advisory: list[str] = []
+    for rel in tracked:
+        path = repo_root / rel
+        if not path.is_file() or path.suffix.lower() not in _SCAN_SUFFIXES:
+            continue
+        if rel in {".env.example"} or rel.startswith("docs/"):
+            continue
+        try:
+            if path.stat().st_size > 512 * 1024:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for pattern, label, is_critical in _SECRET_PATTERNS:
+            if pattern.search(text):
+                (critical if is_critical else advisory).append(f"{rel} ({label})")
+
+    if critical:
+        rep.fail("secret scan", f"{len(critical)} tracked file(s) contain a credential: " + ", ".join(critical[:5]))
+    elif advisory:
+        rep.warn("secret scan", f"{len(advisory)} possible credential string(s): " + ", ".join(advisory[:5]))
+    else:
+        rep.ok("secret scan", f"{len(tracked)} tracked files scanned, no credentials found")
+
+    if config.external_notifications_allowed() and config.is_production_mode():
+        rep.fail(
+            "external notifications",
+            "KEYRA_ALLOW_EXTERNAL_NOTIFICATIONS=1 in production - sends company data to a third party",
+        )
+    elif os.environ.get("KEYRA_TELEGRAM_BOT_TOKEN", "").strip() and not config.external_notifications_allowed():
+        rep.ok("external notifications", "token configured but sending is blocked by policy (local-only)")
+    else:
+        rep.ok("external notifications", "local-only, no third-party push configured")
 
 
 def _check_git_hygiene(rep: Report, repo_root: Path) -> None:
@@ -307,6 +381,7 @@ def main(argv: list[str] | None = None) -> int:
     _check_local_ai(rep)
     _check_backups(rep)
     _check_git_hygiene(rep, repo_root)
+    _check_secret_hygiene(rep, repo_root)
     _check_tls(rep, repo_root)
 
     exit_code = 1 if rep.failures else (2 if rep.warnings else 0)

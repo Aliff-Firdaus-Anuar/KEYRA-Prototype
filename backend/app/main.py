@@ -102,7 +102,15 @@ async def lifespan(_: FastAPI):
         backup_service.stop_hourly_scheduler()
 
 
-app = FastAPI(title="PAC · KEYRA Prototype", version="3.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="PAC · KEYRA Prototype",
+    version="3.0.0",
+    lifespan=lifespan,
+    # Interactive API docs reveal the full attack surface, so they are dev-only.
+    docs_url=None if config.is_production_mode() else "/docs",
+    redoc_url=None if config.is_production_mode() else "/redoc",
+    openapi_url=None if config.is_production_mode() else "/openapi.json",
+)
 
 # Registered before the rate-limiting middleware so rate limits stay outermost, while still
 # rejecting oversized bodies before Starlette buffers them.
@@ -196,6 +204,8 @@ if (_dist / "assets").is_dir():
 def spa_fallback(full_path: str):
     if full_path.startswith("api/"):
         raise HTTPException(status_code=404, detail="API endpoint not found.")
+    if config.is_production_mode() and full_path.split("/", 1)[0] in {"docs", "redoc", "openapi.json"}:
+        raise HTTPException(status_code=404, detail="Not found.")
     dist_dir: Path = config.get_frontend_dist()
     if dist_dir.is_dir():
         candidate = (dist_dir / full_path).resolve()

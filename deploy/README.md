@@ -17,7 +17,11 @@ cd "D:\KEYRA V3"
 python backend/app/tools/preflight_deploy.py
 ```
 
-Exit `0` = ready, `2` = ready with warnings, `1` = blocked. It checks `.env`/mode/seeding, admin password strength, data-dir location and free space, SQLite integrity + WAL, frontend build freshness, local Ollama models, backup freshness, git secret hygiene, and TLS certificate paths — and never prints a secret.
+Exit `0` = ready, `2` = ready with warnings, `1` = blocked. It checks `.env`/mode/seeding, admin password strength, data-dir location and free space, SQLite integrity + WAL, frontend build freshness, local Ollama models, backup freshness and encryption, tracked-file secret scan, git secret hygiene, and TLS certificate paths — and never prints a secret.
+
+The backend loads `.env` itself at startup, so the same file drives both the
+preflight and the server. Keep every secret there: bootstrap password, backup
+key, Ollama endpoints, and the external-notification flag.
 
 Then probe the running service:
 

@@ -25,9 +25,10 @@ def notify_admins(event_kind: str, severity: str, message: str) -> dict:
     safe_msg = redact_pdpa(message)
     cfg = config.get_telegram_config()
     delivered = False
+    external_ok = config.external_notifications_allowed()
     note = "Logged locally (set KEYRA_TELEGRAM_BOT_TOKEN & KEYRA_TELEGRAM_ADMIN_CHAT_IDS for live push)"
 
-    if cfg["configured"]:
+    if cfg["configured"] and external_ok:
         ok_count = 0
         url = f"https://api.telegram.org/bot{cfg['bot_token']}/sendMessage"
         payload_text = f"[KEYRA V3 | {severity.upper()}] {event_kind}\n{safe_msg}"
@@ -40,6 +41,8 @@ def notify_admins(event_kind: str, severity: str, message: str) -> dict:
                 pass
         delivered = ok_count > 0
         note = f"Delivered to {ok_count}/{len(cfg['chat_ids'])} admin chat(s)"
+    elif cfg["configured"]:
+        note = "Logged locally (external notifications blocked by policy - set KEYRA_ALLOW_EXTERNAL_NOTIFICATIONS=1 only with written PDPA approval)"
 
     with session(write=True) as con:
         did = war_room_repo.insert_telegram_dispatch(

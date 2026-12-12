@@ -55,7 +55,7 @@ Pass condition:
 | P0-07 | Security audit | Pentest output | Overall pass, no critical finding | ☐ |
 | P0-08 | AI models | Preflight output | Chat, vision and embedding models pulled locally | ☐ |
 | P0-09 | Backup + restore | Backup output + restore log | New verified backup, restore drill passed | ☐ |
-| P0-10 | File backup coverage | File backup log | `vault/`, `avatars/`, `attachments/` covered | ☐ |
+| P0-10 | File backup coverage | Backup output | `vault/`, `avatars/`, `voices/` included and encrypted | ☐ |
 | P0-11 | TLS reverse proxy | Browser + curl | HTTPS works, HTTP redirects, SSE works | ☐ |
 | P0-12 | Network exposure | Port scan | Only 80/443 exposed, 8030 bound to loopback | ☐ |
 | P0-13 | RBAC + step-up | QA evidence | Role matrix and step-up checks pass | ☐ |
@@ -81,7 +81,9 @@ python backend/app/tools/preflight_deploy.py --json
 
 Required:
 
-- `.env` exists at the repo root and is git-ignored.
+- `.env` exists at the repo root and is git-ignored. The backend loads it
+  automatically at startup (`config.py`), so every secret stays in one file and
+  never appears in source code or the browser bundle.
 - `KEYRA_MODE=production`.
 - `KEYRA_AUTO_SEED=0`.
 - `KEYRA_DATA_DIR` is absolute and outside `D:\KEYRA V3`.
@@ -182,16 +184,21 @@ Required:
 - A restore drill has been performed on a separate machine.
 - RPO and RTO are agreed with management.
 
-**Important gap:** the current backup archive contains only `keyra_v3.db` and
-`manifest.json`. The `vault/`, `avatars/` and `attachments/` folders are not in
-the archive. Before go-live, choose one:
+Archives are now **AES-256-GCM encrypted** and include the database plus
+`vault/`, `avatars/` and `voices/`, with a per-file SHA-256 manifest. Keep the
+key separate from the archive:
 
-- Extend `backup_service` to include those folders, or
-- Schedule a filesystem backup (VSS or `robocopy`) that captures the whole
-  `KEYRA_DATA_DIR`, and test a restore of a document and an avatar.
+- Auto-generated at `<KEYRA_DATA_DIR>/.backup.key` on first backup, or
+- Supplied as `KEYRA_BACKUP_KEY` (64 hex chars) from a password manager.
 
-Without this, a database restore brings back metadata that points to missing
-files.
+Record the key location in the DR runbook. A restore without the key is
+impossible, and that is the point.
+
+Also store a copy of `<KEYRA_DATA_DIR>/.pii.key` in the DR safe. It is
+deliberately **not** inside the archive: without it, every restored NRIC and
+bank-account column stays encrypted and unreadable.
+
+Restore verifies every file hash before writing and refuses a tampered archive.
 
 ### 4.7 TLS and Reverse Proxy
 

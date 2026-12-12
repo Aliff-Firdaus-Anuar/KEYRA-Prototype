@@ -46,6 +46,16 @@ drift, operations, adoption.
 **Overall: a strong security core around a system that is not yet operationally
 ready.** The gap is not cleverness. It is the unglamorous work.
 
+### Remediation status
+
+| Finding | Status | Change |
+| --- | --- | --- |
+| P0-2 backup file coverage | Fixed | Backups now include `vault/`, `avatars/`, `voices/` with per-file SHA-256 |
+| P0-3 unencrypted backups | Fixed | AES-256-GCM chunked encryption, key file/`KEYRA_BACKUP_KEY` |
+| P0-4 external Telegram push | Fixed | Sending requires `KEYRA_ALLOW_EXTERNAL_NOTIFICATIONS=1`; preflight blocks it in production |
+| Secrets scattered in code | Fixed | `.env` is loaded by `config.py`; preflight scans tracked files for credentials |
+| P0-1, P0-5 and all P1 items | Open | See the 30/60/90 plan in [`ADOPTION_PLAN.md`](ADOPTION_PLAN.md) |
+
 ---
 
 ## 3. P0 — Fix Before Any Real Company Use
