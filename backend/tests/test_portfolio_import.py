@@ -103,6 +103,28 @@ def test_xlsx_rent_roll_import_dry_run_commit_and_formula_sanitization(client: T
     assert bad.json()["error_count"] == 1
 
 
+def test_shipped_rent_roll_templates_parse_with_zero_errors():
+    """The templates we hand to Finance must always match the live header aliases."""
+    from pathlib import Path
+
+    from services import portfolio_service
+
+    template_dir = Path(__file__).resolve().parents[2] / "docs" / "templates"
+    actor = {"id": 1, "email": "template.check@example.com"}
+
+    # The blank template must expose every canonical header the importer understands.
+    header = (template_dir / "rent_roll_template.csv").read_text(encoding="utf-8").strip()
+    mapped = set(portfolio_service._map_header(header.split(",")).values())
+    assert mapped == set(portfolio_service._HEADER_ALIASES), mapped
+
+    for name in ("rent_roll_example.csv", "rent_roll_template.xlsx"):
+        path = template_dir / name
+        assert path.is_file(), f"missing template {name}"
+        result = portfolio_service.import_rent_roll(path.read_bytes(), name, actor, dry_run=True)
+        assert result["error_count"] == 0, (name, result["errors"])
+        assert result["valid_count"] >= 1, name
+
+
 def test_admin_can_add_and_delete_property_and_unit(client: TestClient):
     from datetime import date, timedelta
 

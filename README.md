@@ -168,3 +168,4 @@ flowchart TB
 8. **[Implementation Roadmap (`docs/ROADMAP.md`)](docs/ROADMAP.md)** — Phased vertical-slice build plan from Phase 0 through Phase 5.
 9. **[Security Audit (`docs/SECURITY_AUDIT.md`)](docs/SECURITY_AUDIT.md)** — 9-point "vibe-coder sins" checklist verified against code + live probes + pentest suite (9/9), incl. the bootstrap-password persistence fix.
 10. **[User Manual (`docs/USER_MANUAL.md`)](docs/USER_MANUAL.md)** — Complete operator guide: sign-in, daily workflows, all modules, troubleshooting.
+11. **[Rent Roll Import Guide (`docs/RENT_ROLL_IMPORT_GUIDE.md`)](docs/RENT_ROLL_IMPORT_GUIDE.md)** — Column mapping, template files, dry-run workflow, error fixes, rollback.

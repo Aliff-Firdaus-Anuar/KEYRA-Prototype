@@ -1,0 +1,6 @@
+property_code,property_name,unit_code,floor,zone,category,sqft,base_rent_rm,service_charge_rm,owner_name,owner_email,owner_phone
+QA-BLD,QA Test Building,QA-01-01,Level 1,Block A,office,1200,3500,450,QA Owner Sdn Bhd,owner.qa@example.com,03-1234 5678
+QA-BLD,QA Test Building,QA-01-02,Level 1,Block A,office,950,2800,380,QA Owner Sdn Bhd,owner.qa@example.com,03-1234 5678
+QA-BLD,QA Test Building,QA-02-01,Level 2,Block B,retail,1600,5200,640,Second Owner,owner2.qa@example.com,03-8765 4321
+QA-BLD,QA Test Building,QA-02-02,Level 2,Block B,retail,1600,5200,640,Second Owner,owner2.qa@example.com,03-8765 4321
+QA-BLD,QA Test Building,QA-03-01,Level 3,Block C,office,2100,6800,820,,,

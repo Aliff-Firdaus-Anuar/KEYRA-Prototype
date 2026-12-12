@@ -68,7 +68,7 @@ export function RentRollImportModal({ open, onClose }: { open: boolean; onClose:
           <div>
             <h3 className="modal-title">Import Rent Roll (.xlsx / .csv)</h3>
             <p className="page-subtitle">
-              Required columns: <code>property_code</code>, <code>unit_code</code>. Optional: <code>property_name</code>, <code>floor</code>, <code>sqft</code>, <code>base_rent_rm</code>, <code>service_charge_rm</code>, <code>owner_name</code>.
+              Required columns: <code>property_code</code>, <code>unit_code</code>. Optional: <code>property_name</code>, <code>floor</code>, <code>zone</code>, <code>category</code>, <code>sqft</code>, <code>base_rent_rm</code>, <code>service_charge_rm</code>, <code>owner_name</code>, <code>owner_email</code>, <code>owner_phone</code>. Template: <code>docs/templates/rent_roll_template.xlsx</code>.
             </p>
           </div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">
