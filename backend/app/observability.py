@@ -27,7 +27,7 @@ def get_request_id() -> str:
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())[:12]
+        rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())[:16]
         _request_id_var.set(rid)
         response = await call_next(request)
         response.headers["X-Request-ID"] = rid

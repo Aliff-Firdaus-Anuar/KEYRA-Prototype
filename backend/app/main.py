@@ -187,7 +187,7 @@ async def request_logging(request: Request, call_next):
     started = time.perf_counter()
     status_code = 500
     # Generate request_id and set in contextvar so downstream logging can access it
-    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())[:12]
+    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())[:16]
     from observability import _request_id_var
     _request_id_var.set(request_id)
     request.state.request_id = request_id
