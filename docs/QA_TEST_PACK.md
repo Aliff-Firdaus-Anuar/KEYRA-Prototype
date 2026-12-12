@@ -366,6 +366,7 @@ Run these first. Every row is P0.
 | SYS-04 | Pentest | Admin runs pentest | Scorecard passes | P1 |
 | SYS-05 | Backup | Create and verify a backup | Encrypted archive; DB + `vault/`/`avatars/`/`voices/` hashes valid | P0 |
 | SYS-06 | Health | `GET /api/health/ready` | `200` ready or clear `503` degraded | P0 |
+| SYS-07 | App log | Sign in, open a page, read `logs\app.jsonl` | `http_request` lines with route template; no query string, body or PII | P0 |
 
 ---
 

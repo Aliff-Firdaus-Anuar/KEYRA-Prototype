@@ -24,6 +24,12 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("KEYRA_AUTOMATION_SCHEDULER", "0")
     monkeypatch.setenv("KEYRA_DISABLE_RATE_LIMIT", "1")
     monkeypatch.setenv("KEYRA_ENABLE_TEST_USER", "1")
+    # Tests must never inherit the operator's real repo-root .env (production mode, real admin password).
+    monkeypatch.setenv("KEYRA_MODE", "demo")
+    monkeypatch.setenv("KEYRA_DB_ENGINE", "sqlite")
+    monkeypatch.setenv("KEYRA_ADMIN_PASSWORD", "Admin@12345")
+    monkeypatch.setenv("KEYRA_TEST_PASSWORD", "Test@12345")
+    monkeypatch.setenv("KEYRA_STRICT_STARTUP", "0")
 
     import main  # noqa: E402
     with TestClient(main.app) as tc:

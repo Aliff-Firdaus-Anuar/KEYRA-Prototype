@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import threading
 import time
+import sqlite3
 from collections import defaultdict, deque
 
 import config
@@ -87,6 +88,27 @@ def update_my_profile(
             "INVALID_OFFICE_LOCATION",
         )
     clean_phone = security.sanitize_cell(phone).strip()[:40]
+    try:
+        return _apply_profile_update(
+            actor, clean_name, clean_dept, clean_title, clean_office, clean_phone, ip
+        )
+    except sqlite3.IntegrityError as exc:
+        raise AppError(
+            422,
+            "That department is not available on this server yet. Please contact the Admin.",
+            "PROFILE_CONSTRAINT",
+        ) from exc
+
+
+def _apply_profile_update(
+    actor: dict,
+    clean_name: str,
+    clean_dept: str,
+    clean_title: str,
+    clean_office: str,
+    clean_phone: str,
+    ip: str,
+) -> dict:
     with session(write=True) as con:
         users_repo.update_user_profile(
             con,

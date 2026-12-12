@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -15,15 +16,22 @@ from db.connection import session
 from db.schema import init_db
 from routes import admin_users, analytics, approvals, auth, copilot, finance, identity, leasing, maintenance, operations, portal, portfolio, reports, system_ops, tasks, training, war_room, workspaces
 from routes.deps import client_ip
-from services import automation_service, backup_service, security_middleware
+from services import app_logging, automation_service, backup_service, security_middleware
 from services.errors import AppError
 from services.rag import ollama_client
 from services.request_guard import BodySizeLimitMiddleware
 from tools import bootstrap_production, seed_demo
+from observability import RequestIdFilter, get_request_id, setup_telemetry
+
+setup_telemetry()
 
 
 _PREFLIGHT_TTL_SECONDS = 30.0
 _PREFLIGHT_CACHE: dict = {"at": 0.0, "value": None, "key": ""}
+# Health probes run every few seconds; a degraded host must not flood the log.
+_DEGRADED_LOG: dict = {"at": 0.0, "sig": ""}
+# Static assets and health polls are noise; every other API call is logged.
+_UNLOGGED_PATHS = frozenset({"/api/health", "/api/health/ready"})
 
 
 def _preflight(*, force: bool = False) -> dict:
@@ -64,6 +72,13 @@ def _preflight(*, force: bool = False) -> dict:
     return checks
 
 
+def _route_template(request: Request) -> str:
+    """Return the matched route pattern, so `/api/units/17` logs as `/api/units/{unit_id}`."""
+    route = request.scope.get("route")
+    template = getattr(route, "path", None) or request.url.path
+    return str(template)[:120]
+
+
 def _enforce_strict_startup(checks: dict) -> None:
     """Fail fast on a broken production host when KEYRA_STRICT_STARTUP=1."""
     if os.environ.get("KEYRA_STRICT_STARTUP", "0").strip() != "1":
@@ -82,6 +97,10 @@ def _enforce_strict_startup(checks: dict) -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     config.ensure_storage()
+    # Attach request_id filter to app_logging logger so all structured logs include request_id
+    from services import app_logging
+    logger = app_logging._logger()
+    logger.addFilter(RequestIdFilter())
     init_db()
     _enforce_strict_startup(_preflight(force=True))
     if config.is_production_mode():
@@ -95,9 +114,16 @@ async def lifespan(_: FastAPI):
         seed_demo.ensure_test_user()
     backup_service.start_hourly_scheduler()
     automation_service.start_scheduler()
+    app_logging.log_event(
+        "app_start",
+        mode=config.get_app_mode(),
+        version="3.0.0",
+        logging_ok=app_logging.status()["ok"],
+    )
     try:
         yield
     finally:
+        app_logging.log_event("app_stop")
         automation_service.stop_scheduler()
         backup_service.stop_hourly_scheduler()
 
@@ -150,6 +176,52 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+@app.middleware("http")
+async def request_logging(request: Request, call_next):
+    """Log one content-free line per API call, including unhandled failures.
+
+    Deliberately outermost: a flood rejected by the rate limiter must appear in
+    the log, because that is the signal an operator needs at 2 a.m.
+    """
+    path = request.url.path
+    started = time.perf_counter()
+    status_code = 500
+    # Generate request_id and set in contextvar so downstream logging can access it
+    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())[:12]
+    from observability import _request_id_var
+    _request_id_var.set(request_id)
+    request.state.request_id = request_id
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    except Exception as exc:
+        app_logging.log_exception(
+            exc,
+            event="unhandled_exception",
+            request_id=request_id,
+            method=request.method,
+            route=_route_template(request),
+            ip=client_ip(request),
+        )
+        raise
+    finally:
+        if path.startswith("/api/") and path not in _UNLOGGED_PATHS:
+            actor = getattr(request.state, "session_info", None) or {}
+            app_logging.log_event(
+                "http_request",
+                request_id=request_id,
+                method=request.method,
+                route=_route_template(request),
+                status=status_code,
+                duration_ms=round((time.perf_counter() - started) * 1000, 1),
+                ip=client_ip(request),
+                actor_id=actor.get("id"),
+                actor_role=actor.get("role"),
+            )
+
+
 @app.exception_handler(AppError)
 async def app_error_handler(_: Request, exc: AppError):
     return JSONResponse(status_code=exc.status, content={"detail": exc.message, "code": exc.code})
@@ -164,16 +236,28 @@ def health() -> dict:
 def health_ready() -> JSONResponse:
     """Content-free readiness probe for the reverse proxy / Task Scheduler watchdog."""
     checks = _preflight()
-    ready = checks["data_dir_writable"] and checks["db_integrity"] == "ok"
-    return JSONResponse(
-        status_code=200 if ready else 503,
-        content={
-            "status": "ready" if ready else "degraded",
-            "db": checks["db_integrity"],
-            "data_dir": "ok" if checks["data_dir_writable"] else "unwritable",
-            "ollama": "online" if checks["ollama_online"] else "offline",
-        },
-    )
+    logging_ok = app_logging.status()["ok"]
+    ready = checks["data_dir_writable"] and checks["db_integrity"] == "ok" and logging_ok
+    body = {
+        "status": "ready" if ready else "degraded",
+        "db": checks["db_integrity"],
+        "data_dir": "ok" if checks["data_dir_writable"] else "unwritable",
+        "ollama": "online" if checks["ollama_online"] else "offline",
+        "logging": "ok" if logging_ok else "degraded",
+    }
+    if not ready:
+        signature = "|".join(str(body[key]) for key in ("db", "data_dir", "logging"))
+        now = time.monotonic()
+        if signature != _DEGRADED_LOG["sig"] or (now - _DEGRADED_LOG["at"]) > 60:
+            _DEGRADED_LOG.update({"at": now, "sig": signature})
+            app_logging.log_event(
+                "readiness_degraded",
+                level="warning",
+                db=body["db"],
+                data_dir=body["data_dir"],
+                logging=body["logging"],
+            )
+    return JSONResponse(status_code=200 if ready else 503, content=body)
 
 
 app.include_router(auth.router)

@@ -71,7 +71,6 @@ Unregister-ScheduledTask -TaskName "KEYRA-V3-Server" -Confirm:$false
 ```
 
 ### 2. Register 1-Hour Online SQLite Backup (`KEYRA-V3-Hourly-Backup`)
-
 ```powershell
 $RepoRoot = "D:\KEYRA V3"
 $PythonExe = (Get-Command python).Source
@@ -87,3 +86,26 @@ To remove later:
 ```powershell
 Unregister-ScheduledTask -TaskName "KEYRA-V3-Hourly-Backup" -Confirm:$false
 ```
+
+---
+
+## Application Log
+
+The app writes one JSON object per line to
+`<KEYRA_DATA_DIR>\logs\app.jsonl`, rotated at 5 MB with 5 files kept.
+
+```powershell
+Get-Content "D:\GlenmarieV3Data\logs\app.jsonl" -Tail 40
+Get-Content "D:\GlenmarieV3Data\logs\app.jsonl" | Select-String '"level": "error"'
+```
+
+- `KEYRA_LOG_LEVEL` (default `INFO`) controls verbosity.
+- `KEYRA_LOG_DIR` moves the log; it defaults to `<data root>\logs`.
+- `KEYRA_DISABLE_APP_LOG=1` turns it off entirely — do not do that in production.
+- Preflight fails if the log cannot be written, and `/api/health/ready` reports
+  `"logging": "ok" | "degraded"`.
+
+The log records route templates, status, duration, actor id/role and failure
+type. It never records bodies, query strings, prompts, documents or PII. Rotate
+your monitoring around these events: `unhandled_exception`,
+`readiness_degraded`, and `"status": 429` on `/api/auth/login`.

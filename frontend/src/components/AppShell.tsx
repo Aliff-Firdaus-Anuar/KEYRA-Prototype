@@ -168,7 +168,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       items: [
         { to: "/copilot", label: "KEYRA Copilot", icon: Sparkles, badge: 0, show: true },
         { to: "/training", label: "AI Training Studio", icon: GraduationCap, badge: 0, show: true },
-        { to: "/war-room", label: "AI War Room", icon: Bot, badge: 0, show: isAdmin },
+        { to: "/war-room", label: "AI War Room", icon: Bot, badge: 0, show: false },
         { to: "/system-ops", label: "Security & AI Ops", icon: Activity, badge: 0, show: isAdmin },
         { to: "/intro", label: "KEYRA Showcase", icon: PlayCircle, badge: 0, show: true },
         { to: "/admin", label: "Admin Console", icon: Shield, badge: 0, show: isAdmin },

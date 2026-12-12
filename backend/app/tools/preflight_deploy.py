@@ -252,6 +252,28 @@ def _check_backups(rep: Report) -> None:
         rep.ok("restore point", detail)
 
 
+def _check_logging(rep: Report) -> None:
+    """An app you cannot observe is an app you cannot operate."""
+    try:
+        from services import app_logging
+    except Exception as exc:  # pragma: no cover - defensive
+        rep.fail("application log", f"logging module failed to import ({type(exc).__name__})")
+        return
+    info = app_logging.status()
+    if not info["ok"]:
+        rep.fail(
+            "application log",
+            f"cannot write {info['path']} ({info['error']}) - failures would be invisible",
+        )
+        return
+    level = os.environ.get("KEYRA_LOG_LEVEL", "INFO").strip().upper() or "INFO"
+    size_kb = 0
+    target = Path(info["path"])
+    if target.is_file():
+        size_kb = target.stat().st_size // 1024
+    rep.ok("application log", f"JSON lines, level {level}, {size_kb} KB at {info['path']}")
+
+
 _SECRET_PATTERNS = (
     (re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"), "private key block", True),
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS access key", True),
@@ -380,6 +402,7 @@ def main(argv: list[str] | None = None) -> int:
     _check_frontend(rep, repo_root)
     _check_local_ai(rep)
     _check_backups(rep)
+    _check_logging(rep)
     _check_git_hygiene(rep, repo_root)
     _check_secret_hygiene(rep, repo_root)
     _check_tls(rep, repo_root)

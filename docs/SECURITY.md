@@ -39,6 +39,7 @@
 | **Secrets / `.env` Exposure** | `.env` and `GlenmarieV3Data/` excluded from git and AI agent file-read tools; the backend loads `.env` itself (`config.py`) and never logs values; zero API keys in the frontend bundle; preflight scans every tracked file for private keys, AWS keys, API keys, and bot tokens |
 | **External Push** | Third-party notification (Telegram) is disabled unless `KEYRA_ALLOW_EXTERNAL_NOTIFICATIONS=1`; preflight blocks that combination in production because it would send company data off-premise |
 | **API Surface** | `/docs`, `/redoc`, and `/openapi.json` are disabled when `KEYRA_MODE=production` |
+| **Observability Without Leakage** | Structured JSON-lines application log at `<KEYRA_DATA_DIR>/logs/app.jsonl` (5 MB × 5 rotation). Each request records route *template*, status, duration, actor id/role and caller IP — never bodies, query strings, prompts, documents or PII; free-form values are still passed through an email/digit masker. Preflight fails if the log cannot be written |
 | **DDoS / Abuse** | Per-IP and per-user rate limits on auth, upload, and LLM streaming endpoints; reverse proxy (Caddy) TLS termination |
 | **Spoofed Client IP (rate-limit evasion)** | `X-Forwarded-For` is honoured only when the socket peer is loopback (the local proxy); both shipped proxy configs **overwrite** the header rather than append, so callers cannot choose their own rate-limit bucket |
 
@@ -50,6 +51,13 @@
 2. **Role-Gated Reveal + Audit:** Only `super_admin`, `pmo_manager`, `leasing_officer`, and `finance_officer` can trigger `POST /api/pii/reveal`, which logs an entry in `audit_log` with reason and actor ID.
 3. **Zero PII in LLM Prompts & Logs:** Masked values only (never full NRIC or bank numbers) are passed into Ollama prompts. Application logs never record user questions, document passages, or transcripts (`log_content = false`).
 4. **Forensic Erasure & Backups:** SQLite runs with `PRAGMA secure_delete = ON`. Every backup bundles the database **and** `vault/`, `avatars/` and `voices/`, carries a per-file SHA-256 manifest, and is encrypted with AES-256-GCM (key in `.backup.key` or `KEYRA_BACKUP_KEY`) before it leaves the host.
+
+### Operating the log
+
+- **Where:** `<KEYRA_DATA_DIR>\logs\app.jsonl`, one JSON object per line, rotated at 5 MB and 5 files kept. `KEYRA_LOG_LEVEL` sets verbosity; `KEYRA_LOG_DIR` moves it.
+- **What to watch:** `unhandled_exception`, `readiness_degraded`, repeated `status: 429` on `/api/auth/login`, and `status: 500` on any route.
+- **What it cannot do:** it is not an alerting system. Someone must own it and check it — weekly at minimum, daily during the first month after go-live. `docs/PRE_DEPLOY_CHECKLIST.md` tracks that owner.
+- **What it never contains:** request or response bodies, query strings, user prompts, retrieved passages, transcripts, emails, NRIC, SSM or bank numbers.
 
 ---
 

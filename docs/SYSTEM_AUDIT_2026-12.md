@@ -54,6 +54,7 @@ ready.** The gap is not cleverness. It is the unglamorous work.
 | P0-3 unencrypted backups | Fixed | AES-256-GCM chunked encryption, key file/`KEYRA_BACKUP_KEY` |
 | P0-4 external Telegram push | Fixed | Sending requires `KEYRA_ALLOW_EXTERNAL_NOTIFICATIONS=1`; preflight blocks it in production |
 | Secrets scattered in code | Fixed | `.env` is loaded by `config.py`; preflight scans tracked files for credentials |
+| No application logging | Fixed | JSON-lines request log at `logs/app.jsonl`, PII-masking, preflight check, `ready` reports `logging` |
 | P0-1, P0-5 and all P1 items | Open | See the 30/60/90 plan in [`ADOPTION_PLAN.md`](ADOPTION_PLAN.md) |
 
 ---
@@ -156,6 +157,14 @@ complains.
 Fix: add structured JSON logging with rotation, log the `request_id`, route
 5xx and failed jobs to a local alert file plus one named owner, and monitor
 `/api/health/ready` every minute.
+
+**Status (2026-12-12): partly fixed.** `services/app_logging.py` now writes
+JSON lines to `<data root>/logs/app.jsonl` (5 MB × 5, PII-masked, route
+templates only), preflight fails when the log is unwritable, and
+`/api/health/ready` reports `logging`. Still open: a request id, a machine
+alert channel, and the named owner for the checklist.
+
+**Operability score moves 4/10 → 6/10.**
 
 ### P1-2. Single-process assumptions are baked in
 

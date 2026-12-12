@@ -62,7 +62,7 @@ Pass condition:
 | P0-14 | Demo data removed | Admin console | No demo tenants, users, SOPs or passwords | ☐ |
 | P0-15 | Scheduled tasks | Task Scheduler | Server auto-start and hourly backup registered | ☐ |
 | P0-16 | Reboot test | Reboot log | App, Ollama and scheduler return after reboot | ☐ |
-| P0-17 | Monitoring + alerts | Screenshot | Uptime check and disk/backup alert reach an owner | ☐ |
+| P0-17 | Monitoring + alerts | Screenshot + `logs\app.jsonl` | Uptime check, disk/backup alert, and an app-log owner | ☐ |
 | P0-18 | Rollback plan | Runbook | Previous release + DB restore tested on staging | ☐ |
 
 ---
@@ -244,11 +244,35 @@ Required:
 ### 4.10 Monitoring and Alerts
 
 - `/api/health` and `/api/health/ready` are monitored every minute.
+  `ready` now also reports `logging`, so a broken log is a visible failure.
 - Disk free space is monitored; upload paths refuse writes under the configured
   floor.
 - A failed backup or stale backup raises an alert.
 - Ollama down raises an alert or is visible in Security & AI Ops.
 - One named owner receives the alerts, with a backup owner.
+
+#### Application log
+
+KEYRA writes one JSON object per line to
+`<KEYRA_DATA_DIR>\logs\app.jsonl` (5 MB, 5 files kept). Inspect it with:
+
+```powershell
+cd "D:\GlenmarieV3Data\logs"
+Get-Content app.jsonl -Tail 40
+# Failures only
+Get-Content app.jsonl | Select-String '"level": "error"'
+# Rate-limit pressure on sign-in
+Get-Content app.jsonl | Select-String '"route": "/api/auth/login", "status": 429'
+# Degraded readiness
+Get-Content app.jsonl | Select-String 'readiness_degraded'
+```
+
+Required:
+
+- The log file grows while staff use the system.
+- `app_start` appears after every restart, with the correct `mode`.
+- No request body, query string, prompt, document text or PII appears in it.
+- A named person checks it weekly, and daily for the first month.
 
 ### 4.11 Rollback
 
